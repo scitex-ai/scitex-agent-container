@@ -5,12 +5,10 @@ PA-306 no-mocks coverage closure. Collaborators are real:
 * ``CliRunner`` invokes the real Click commands.
 * A yield-based ``home_in_tmp`` fixture sets ``$HOME`` directly via
   ``os.environ`` (no ``monkeypatch``) so ``Path.home()`` lands in the
-  test sandbox -- the cache-based install actually writes
-  ``~/.scitex/agent-container/runtime/completion/<binary>``, symlinks
-  ``~/.local/share/bash-completion/scitex/<binary>``, and appends to
-  the real ``~/.bashrc`` / ``~/.zshrc`` under tmp_path.
-* The ``scitex-agent-container`` and ``sac`` binaries shipped in the
-  project venv generate real completion scripts via subprocess.
+  test sandbox -- the install actually writes the drop-ins
+  ``~/.local/share/bash-completion/completions/<binary>`` and must leave
+  the real ``~/.bashrc`` / ``~/.zshrc`` under tmp_path untouched
+  (scitex-ai/scitex-dev#1127).
 * The off-tree ``PackageNotFoundError`` branch is exercised by passing
   a real ``importlib.metadata.version`` call pinned to a dist name
   that genuinely doesn't exist -- no monkey-patching.
@@ -46,9 +44,18 @@ def home_in_tmp(tmp_path):
     process env isn't permanently mutated. No ``monkeypatch``.
     """
     # Arrange
-    prior = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE")}
+    keys = (
+        "HOME",
+        "USERPROFILE",
+        "XDG_DATA_HOME",
+        "XDG_CONFIG_HOME",
+        "BASH_COMPLETION_USER_DIR",
+    )
+    prior = {k: os.environ.get(k) for k in keys}
     os.environ["HOME"] = str(tmp_path)
     os.environ["USERPROFILE"] = str(tmp_path)
+    for k in keys[2:]:
+        os.environ.pop(k, None)
     try:
         yield tmp_path
     finally:
@@ -158,139 +165,107 @@ def test_list_commands_includes_print_completion():
 
 
 # ---------------------------------------------------------------------------
-# Completion cache install -- dry-run
+# Completion install -- drop-ins only, never an rc edit
 # ---------------------------------------------------------------------------
 
+_RC_TEXT = "# user rc\n"
 
-def test_dry_run_announces_write(home_in_tmp):
+
+def _completions(home):
+    return home / ".local" / "share" / "bash-completion" / "completions"
+
+
+def test_dry_run_names_both_dropins_and_writes_nothing(home_in_tmp):
     # Arrange
     runner = CliRunner()
     # Act
     result = runner.invoke(main, ["install-shell-completion", "--dry-run", "-y"])
     # Assert
-    assert "Would write" in result.output
+    assert (
+        str(_completions(home_in_tmp) / "scitex-agent-container") in result.output,
+        str(_completions(home_in_tmp) / "sac") in result.output,
+        (home_in_tmp / ".local").exists(),
+        (home_in_tmp / ".bashrc").exists(),
+    ) == (True, True, False, False)
 
 
-def test_dry_run_does_not_create_cache_dir(home_in_tmp):
-    # Arrange
-    cache_dir = home_in_tmp / ".scitex" / "agent-container" / "runtime" / "completion"
-    runner = CliRunner()
-    # Act
-    runner.invoke(main, ["install-shell-completion", "--dry-run", "-y"])
-    # Assert
-    assert not cache_dir.exists()
-
-
-def test_dry_run_does_not_create_rc_file(home_in_tmp):
-    # Arrange
-    rc_file = home_in_tmp / ".bashrc"
-    runner = CliRunner()
-    # Act
-    runner.invoke(main, ["install-shell-completion", "--dry-run", "-y"])
-    # Assert
-    assert not rc_file.exists()
-
-
-def test_dry_run_mentions_xdg_symlink(home_in_tmp):
+def test_install_writes_one_dropin_per_binary(home_in_tmp):
     # Arrange
     runner = CliRunner()
     # Act
-    result = runner.invoke(main, ["install-shell-completion", "--dry-run", "-y"])
+    result = runner.invoke(main, ["install-shell-completion", "--shell", "bash", "-y"])
     # Assert
-    assert "Would symlink" in result.output
+    assert (
+        result.exit_code,
+        "_SCITEX_AGENT_CONTAINER_COMPLETE"
+        in (_completions(home_in_tmp) / "scitex-agent-container").read_text(),
+        "_SAC_COMPLETE" in (_completions(home_in_tmp) / "sac").read_text(),
+    ) == (0, True, True)
 
 
-def test_dry_run_mentions_rc_append(home_in_tmp):
+def test_install_leaves_rc_files_untouched(home_in_tmp):
     # Arrange
-    runner = CliRunner()
-    # Act
-    result = runner.invoke(main, ["install-shell-completion", "--dry-run", "-y"])
-    # Assert
-    assert "Would append to" in result.output
-
-
-# ---------------------------------------------------------------------------
-# Completion cache install -- real writes
-# ---------------------------------------------------------------------------
-
-
-def test_install_writes_bash_cache_file(home_in_tmp):
-    # Arrange
-    cache_path = (
-        home_in_tmp / ".scitex" / "agent-container" / "runtime" / "completion" / "sac"
-    )
+    for name in (".bashrc", ".zshrc"):
+        (home_in_tmp / name).write_text(_RC_TEXT)
     runner = CliRunner()
     # Act
     runner.invoke(main, ["install-shell-completion", "--shell", "bash", "-y"])
-    # Assert
-    assert cache_path.is_file()
-
-
-def test_install_creates_xdg_symlink(home_in_tmp):
-    # Arrange
-    xdg_link = home_in_tmp / ".local" / "share" / "bash-completion" / "scitex" / "sac"
-    runner = CliRunner()
-    # Act
-    runner.invoke(main, ["install-shell-completion", "--shell", "bash", "-y"])
-    # Assert
-    assert xdg_link.is_symlink()
-
-
-def test_install_appends_source_line_to_bashrc(home_in_tmp):
-    # Arrange
-    rc_file = home_in_tmp / ".bashrc"
-    runner = CliRunner()
-    # Act
-    runner.invoke(main, ["install-shell-completion", "--shell", "bash", "-y"])
-    # Assert
-    assert "sac-completion: sac" in rc_file.read_text()
-
-
-def test_install_skips_duplicate_rc_append(home_in_tmp):
-    # Arrange: pre-existing bashrc with the marker already present.
-    rc_file = home_in_tmp / ".bashrc"
-    rc_file.write_text(
-        "# sac-completion: sac\n# sac-completion: scitex-agent-container\n"
-    )
-    runner = CliRunner()
-    # Act
-    runner.invoke(main, ["install-shell-completion", "--shell", "bash", "-y"])
-    # Assert: marker count unchanged (no duplicate append).
-    assert rc_file.read_text().count("sac-completion: sac\n") == 1
-
-
-def test_install_zsh_writes_zshrc_marker(home_in_tmp):
-    # Arrange
-    zshrc = home_in_tmp / ".zshrc"
-    runner = CliRunner()
-    # Act
     runner.invoke(main, ["install-shell-completion", "--shell", "zsh", "-y"])
     # Assert
-    assert "sac-completion" in zshrc.read_text()
+    assert (
+        (home_in_tmp / ".bashrc").read_text(),
+        (home_in_tmp / ".zshrc").read_text(),
+    ) == (_RC_TEXT, _RC_TEXT)
 
 
-def test_install_unsupported_shell_emits_error(home_in_tmp):
+def test_zsh_install_writes_site_functions(home_in_tmp):
     # Arrange
+    site = home_in_tmp / ".local" / "share" / "zsh" / "site-functions"
     runner = CliRunner()
-    # Act: ``fish`` is in click's choice list but unsupported by cache install.
-    result = runner.invoke(main, ["install-shell-completion", "--shell", "fish", "-y"])
+    # Act
+    result = runner.invoke(main, ["install-shell-completion", "--shell", "zsh", "-y"])
     # Assert
-    assert "cache install supports bash/zsh" in result.output
+    assert (result.exit_code, (site / "_sac").read_text().startswith("#compdef")) == (
+        0,
+        True,
+    )
 
 
-def test_install_replaces_stale_xdg_symlink(home_in_tmp):
-    # Arrange: a stale symlink pointing somewhere else.
-    xdg_dir = home_in_tmp / ".local" / "share" / "bash-completion" / "scitex"
-    xdg_dir.mkdir(parents=True)
-    stale_target = home_in_tmp / "stale-target"
-    stale_target.write_text("old")
-    xdg_link = xdg_dir / "sac"
-    xdg_link.symlink_to(stale_target)
+def test_legacy_sac_rc_line_is_reported_not_edited(home_in_tmp):
+    # Arrange: the line sac's old installer appended.
+    legacy = (
+        f"[ -f {home_in_tmp}/.scitex/agent-container/runtime/completion/sac ] && "
+        f"source {home_in_tmp}/.scitex/agent-container/runtime/completion/sac  "
+        "# sac-completion: sac"
+    )
+    rc = home_in_tmp / ".bashrc"
+    rc.write_text(legacy + "\n")
     runner = CliRunner()
     # Act
     runner.invoke(main, ["install-shell-completion", "--shell", "bash", "-y"])
-    # Assert: link now resolves into the sac cache dir.
-    assert "runtime/completion/sac" in str(xdg_link.resolve())
+    # Assert: the rc is byte-identical; nothing appended or stripped.
+    assert rc.read_text() == legacy + "\n"
+
+
+def test_install_refuses_completion_dir_inside_a_git_work_tree(home_in_tmp):
+    # Arrange: a real dotfiles repo manages ~/.local/share/bash-completion.
+    import subprocess
+
+    dotfiles = home_in_tmp / "dotfiles"
+    subprocess.run(["git", "init", "-q", str(dotfiles)], check=True)
+    (dotfiles / "bash-completion").mkdir()
+    (home_in_tmp / ".local" / "share").mkdir(parents=True)
+    (home_in_tmp / ".local" / "share" / "bash-completion").symlink_to(
+        dotfiles / "bash-completion"
+    )
+    runner = CliRunner()
+    # Act
+    result = runner.invoke(main, ["install-shell-completion", "--shell", "bash", "-y"])
+    # Assert
+    assert (result.exit_code, list((dotfiles / "bash-completion").iterdir())) == (
+        1,
+        [],
+    )
 
 
 # ---------------------------------------------------------------------------
