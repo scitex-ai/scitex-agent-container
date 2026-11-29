@@ -6,6 +6,15 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- `sac install-shell-completion` no longer appends `source` lines to
+  `~/.bashrc` / `~/.zshrc` (#1813). The sac-specific override is gone; the
+  shared scitex-dev helper writes one drop-in per binary
+  (`~/.local/share/bash-completion/completions/{scitex-agent-container,sac}`,
+  zsh `site-functions/_<binary>`), generated in-process, idempotent, refusing
+  git work trees. Old `# sac-completion:` rc lines are reported, never edited;
+  they can be deleted. Requires `scitex-dev>=0.68.1`.
+
 ## [0.42.2] - 2026-11-29
 
 ### Security
@@ -24,13 +33,6 @@ versioning follows [SemVer](https://semver.org/).
   `scitex-config>=0.4.0`.
 
 ### Fixed
-- `sac install-shell-completion` no longer appends `source` lines to
-  `~/.bashrc` / `~/.zshrc` (#1813). The sac-specific override is gone; the
-  shared scitex-dev helper writes one drop-in per binary
-  (`~/.local/share/bash-completion/completions/{scitex-agent-container,sac}`,
-  zsh `site-functions/_<binary>`), generated in-process, idempotent, refusing
-  git work trees. Old `# sac-completion:` rc lines are reported, never edited;
-  they can be deleted. Requires `scitex-dev>=0.68.1`.
 - Qualify the GUI and development extras with SDK 0.3.26 (exact pin) so they
   resolve with Hub's cohort, which now requires `scitex-sdk>=0.3.26`. SDK
   0.3.26 is additive (host storage gate, API operation/serving/MCP layer) and
