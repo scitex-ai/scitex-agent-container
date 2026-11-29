@@ -93,7 +93,9 @@ dependencies = [
     # the earlier Store correctness floors are recorded in the history below.
     # 0.62.24 adds native nested-path deprecated_alias forwarding, required
     # by the retained Stop entry's real `dev hooks decide-stop` route.
-    "scitex-dev>=0.62.24",
+    # 0.68.1 adds attach_shell_completion(aliases=...) and the drop-in-only
+    # install contract (scitex-ai/scitex-dev#1127).
+    "scitex-dev>=0.68.1",
     # SAC directly opens PostgreSQL channel connections and classifies lost
     # connections with psycopg exceptions. Match scitex_dev.store's driver
     # floor and binary extra so a bare install does not require system libpq.
