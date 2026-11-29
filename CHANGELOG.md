@@ -6,6 +6,8 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.42.2] - 2026-11-29
+
 ### Security
 - Stop copying the whole `$HOME/.env` into sac's process environment when
   a provider or engine key is resolved (scitex-config#47). Before this
