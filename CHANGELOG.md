@@ -6,6 +6,21 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- Stop copying the whole `$HOME/.env` into sac's process environment when
+  a provider or engine key is resolved (scitex-config#47). Before this
+  release, `provider_env_flags`, `openai_env_flags` and the engine-honour
+  token check called `scitex_config.load_dotenv(dotenv_path=$HOME/.env)`,
+  which exported every variable in that file, unrelated credentials
+  included. Every tmux pane, container and probe sac spawned afterwards
+  inherited them. With scitex-config 0.4.x the same call also raised
+  `FileNotFoundError` when `~/.env` was missing. The new
+  `config._host_env.resolve_host_env(name)` reads only the named variable
+  with `scitex_config.read_dotenv`, treats a missing `~/.env` as a no-op,
+  and exports nothing. Precedence is unchanged: shell export, then
+  `$HOME/.env`, then empty (which still fails loud). Requires
+  `scitex-config>=0.4.0`.
+
 ### Fixed
 - Qualify the GUI and development extras with SDK 0.3.26 (exact pin) so they
   resolve with Hub's cohort, which now requires `scitex-sdk>=0.3.26`. SDK
