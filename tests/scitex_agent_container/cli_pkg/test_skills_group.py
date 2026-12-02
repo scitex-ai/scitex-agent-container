@@ -30,17 +30,19 @@ def sandbox_home(tmp_path):
     """Sandbox $HOME so install commands never touch the real one. PA-306."""
     import os
 
-    saved = os.environ.get("HOME")
+    saved = {key: os.environ.get(key) for key in ("HOME", "SCITEX_DIR")}
     home = tmp_path / "home"
     home.mkdir()
     os.environ["HOME"] = str(home)
+    os.environ.pop("SCITEX_DIR", None)
     try:
         yield tmp_path
     finally:
-        if saved is None:
-            os.environ.pop("HOME", None)
-        else:
-            os.environ["HOME"] = saved
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
 
 @pytest.fixture
@@ -216,7 +218,9 @@ def test_install_dry_run_exits_zero(fake_skills_root, tmp_path):
     # Arrange
     runner = CliRunner()
     # Act
-    result = runner.invoke(skills_group, ["install", "--dry-run"])
+    result = runner.invoke(
+        skills_group, ["install", "--dest", str(tmp_path / "d"), "--dry-run"]
+    )
     # Assert
     assert result.exit_code == 0
 
@@ -225,7 +229,9 @@ def test_install_dry_run_announces_symlink(fake_skills_root, tmp_path):
     # Arrange
     runner = CliRunner()
     # Act
-    result = runner.invoke(skills_group, ["install", "--dry-run"])
+    result = runner.invoke(
+        skills_group, ["install", "--dest", str(tmp_path / "d"), "--dry-run"]
+    )
     # Assert
     assert "would symlink" in result.output
 
@@ -235,7 +241,8 @@ def test_install_dry_run_with_claude_symlink_exits_zero(fake_skills_root):
     runner = CliRunner()
     # Act
     result = runner.invoke(
-        skills_group, ["install", "--dry-run", "--claude-symlink", "--no-link"]
+        skills_group,
+        ["install", "--dest", "flat", "--dry-run", "--claude-symlink", "--no-link"],
     )
     # Assert
     assert result.exit_code == 0
@@ -247,7 +254,8 @@ def test_install_dry_run_with_claude_symlink_announces(fake_skills_root, fragmen
     runner = CliRunner()
     # Act
     result = runner.invoke(
-        skills_group, ["install", "--dry-run", "--claude-symlink", "--no-link"]
+        skills_group,
+        ["install", "--dest", "flat", "--dry-run", "--claude-symlink", "--no-link"],
     )
     # Assert
     assert fragment in result.output
@@ -668,3 +676,40 @@ def test_install_no_skills_dir_reports_missing(empty_skills_root):
     result = runner.invoke(skills_group, ["install"])
     # Assert
     assert "no skills directory" in result.output
+
+
+# ---------------------------------------------------------------------------
+# install — default target (no --dest)
+# ---------------------------------------------------------------------------
+
+HAS_LAYOUT = sg._layout_installer() is not None
+
+
+@pytest.mark.skipif(not HAS_LAYOUT, reason="scitex-dev predates the skills layout")
+def test_install_default_writes_layout_public_side(sandbox_home):
+    # Arrange
+    skill = sg._layout_skill_dir() / "SKILL.md"
+    # Act
+    result = CliRunner().invoke(skills_group, ["install", "--no-link"])
+    # Assert
+    assert (result.exit_code, skill.is_file()) == (0, True), result.output
+
+
+@pytest.mark.skipif(not HAS_LAYOUT, reason="scitex-dev predates the skills layout")
+def test_install_default_points_hermes_at_layout(sandbox_home):
+    # Arrange
+    hermes_link = sandbox_home / "home" / ".hermes" / "skills" / sg.PKG
+    # Act
+    CliRunner().invoke(skills_group, ["install", "--no-link"])
+    # Assert
+    assert hermes_link.resolve() == sg._layout_skill_dir().resolve()
+
+
+@pytest.mark.skipif(HAS_LAYOUT, reason="fallback only runs on an older scitex-dev")
+def test_install_default_falls_back_to_old_store(fake_skills_root, sandbox_home):
+    # Arrange
+    old = sandbox_home / "home" / ".scitex" / "dev" / "skills" / sg.PKG
+    # Act
+    result = CliRunner().invoke(skills_group, ["install"])
+    # Assert
+    assert (result.exit_code, old.is_symlink()) == (0, True), result.output
