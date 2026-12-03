@@ -187,8 +187,12 @@ def test_cleanup_preserves_user_keys(tmp_path):
     setup_settings_json(cfg, str(tmp_path))
     # Act
     cleanup_settings_json(cfg, str(tmp_path))
-    # Assert
-    assert json.loads(sp.read_text()) == {"userCustomKey": "keep me"}
+    # Assert — the board identity deliberately outlives a stop (see the
+    # identity tests below); every managed key is gone, the user key stays.
+    assert json.loads(sp.read_text()) == {
+        "userCustomKey": "keep me",
+        "env": {"SCITEX_CARDS_AGENT_ID": "test-agent"},
+    }
 
 
 def test_managed_keys_includes_hooks():

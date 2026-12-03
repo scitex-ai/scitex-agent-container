@@ -57,6 +57,7 @@ from pathlib import Path
 import scitex_logging as slogging
 
 from ..config import AgentConfig
+from ._board_identity_env import BOARD_ID_ENV, resolve_board_identity
 
 # The Claude ``hooks``-block algebra lives in its own module (pure dict->dict,
 # no config/filesystem dependency). Re-exported here because callers — and
@@ -324,6 +325,22 @@ def setup_settings_json(
 
     # Merge with existing file
     existing = _load_settings_dict(settings_path)
+
+    # Board identity in Claude's settings ``env``. The launch env (apptainer
+    # ``--env`` / the tmux runner's process env) reaches only the process sac
+    # starts; a ``claude`` restarted or resumed by hand in that workspace — and
+    # every Bash tool shell, hook and subagent of it — inherits nothing from
+    # sac, so scitex-cards refused every write ("creator unresolved"). Claude
+    # Code applies settings ``env`` to all of those, whoever launched it.
+    # Subagents share the parent's identity: scitex-cards authorises creators
+    # against registered agent names, and a per-subagent suffix is not one.
+    # Not a managed key on cleanup: the identity stays valid after a stop.
+    identity = resolve_board_identity(config)
+    if identity:
+        env_block = existing.get("env")
+        env_block = dict(env_block) if isinstance(env_block, dict) else {}
+        env_block[BOARD_ID_ENV] = identity
+        settings["env"] = env_block
 
     # Filename migration (settings.local.json -> settings.json): when we are
     # writing the USER-scope ``settings.json`` but a legacy sibling
