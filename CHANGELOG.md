@@ -6,6 +6,27 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.42.3] - 2026-12-03
+
+### Fixed
+- Write the agent's board identity (`SCITEX_CARDS_AGENT_ID`) into the Claude
+  settings `env` block whenever sac prepares a workspace or container `$HOME`
+  (`setup_settings_json`). Until now the identity reached only the process
+  sac launched (apptainer `--env`, or the tmux runner's env). A `claude`
+  restarted or resumed by hand in the workspace, and every Bash tool shell,
+  hook and subagent of it, had no identity, so scitex-cards refused every
+  write with "creator unresolved". Claude Code applies settings `env` to all
+  of these, whoever launched it. The value follows the container launch's
+  precedence (raw_args `--env` > `spec.env` > legacy name > agent name).
+  Subagents share the parent's identity. The key survives
+  `cleanup_settings_json` (#1822).
+
+### CI
+- Pin the shared `scitex-ai/.github` workflows to `7dcc970`. Its pytest
+  route adds the `docker` capability label to postgres-service legs, so they
+  no longer land on docker-less runners (compute-01) and fail with
+  `docker: command not found` (#1823).
+
 ## [0.42.2] - 2026-11-29
 
 ### Security
