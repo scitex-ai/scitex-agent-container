@@ -283,6 +283,33 @@ def apply_board_identity_alias(
     return merged
 
 
+def resolve_board_identity(config: Any) -> str | None:
+    """The board identity ``config`` launches with, or ``None`` if unknowable.
+
+    Same precedence as the container launch (:func:`apply_board_identity_alias`
+    over ``spec.env`` + ``apptainer.raw_args``, falling back to the agent's own
+    name), so a value written elsewhere — the Claude settings ``env`` block —
+    can never disagree with the identity the container receives.
+
+    Only the two identity keys of ``spec.env`` are considered: an unrelated
+    env value that is still a runtime ``${VAR}`` reference must not stop the
+    identity from being resolved.
+    """
+    spec_env = getattr(config, "env", None) or {}
+    identity_env = {
+        k: v for k, v in spec_env.items() if k in (BOARD_ID_ENV, LEGACY_BOARD_ID_ENV)
+    }
+    apptainer = getattr(config, "apptainer", None)
+    raw_args = getattr(apptainer, "raw_args", None) if apptainer is not None else None
+    resolved = apply_board_identity_alias(
+        identity_env, raw_args=raw_args, agent_name=getattr(config, "name", None)
+    )
+    # raw_args are appended after spec.env and apptainer --env is last-wins.
+    from_raw = raw_args_env(raw_args)
+    value = (from_raw.get(BOARD_ID_ENV) or resolved.get(BOARD_ID_ENV) or "").strip()
+    return value or None
+
+
 __all__ = [
     "BOARD_ID_ENV",
     "LEGACY_BOARD_ID_ENV",
@@ -291,4 +318,5 @@ __all__ = [
     "assert_expanded",
     "raw_args_env",
     "reject_unexpanded_env",
+    "resolve_board_identity",
 ]
