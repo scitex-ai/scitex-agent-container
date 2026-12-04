@@ -6,6 +6,20 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.42.4] - 2026-12-04
+
+### Fixed
+- A host that mounts the Django app without `SCITEX_AGENT_CONTAINER_API_URL`,
+  where nothing listens at the built-in default address, no longer answers
+  `/api/fleet` with 502. The host logged that as a server error and mailed its
+  admins on every page load. `RemoteFleet` now records whether its URL was
+  configured; a refused connection at the default address raises
+  `FleetNotConfiguredError` (a `FleetUnavailableError` subclass). `/api/fleet`
+  answers 200 `{"ok": false, "state": "not_configured"}`, and the fleet page
+  shows "Agent Container is not configured on this server." with no Retry and
+  no further polling. A configured listener that is down still answers 502
+  (#1826).
+
 ## [0.42.3] - 2026-12-03
 
 ### Fixed
