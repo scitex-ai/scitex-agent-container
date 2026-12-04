@@ -47,7 +47,7 @@ except ImportError as exc:
 from ._authorization import can_control, fleet_visibility, resolve_identity, scope_rows
 from ._constants import API_URL_ENV
 from ._projection import project_detail, project_row
-from ._remote import RemoteFleet, safe_error_message
+from ._remote import NOT_CONFIGURED_MESSAGE, FleetNotConfiguredError, RemoteFleet, safe_error_message
 from ._timeline import (
     KINDS,
     NATIVE_LABELS,
@@ -217,6 +217,9 @@ def _fleet_context(request: HttpRequest) -> dict:
         # Cold cache: not asked yet. A loading page must NOT also claim "no
         # agents" (that is the false-empty defect) - it says it is reading.
         agents, comm_error, fleet_state, observed_age = [], "", "loading", None
+    elif snapshot.error == NOT_CONFIGURED_MESSAGE:
+        # No listener is wired for this deployment: say so, with no Retry.
+        agents, comm_error, fleet_state, observed_age = [], snapshot.error, "not_configured", None
     elif snapshot.error:
         # A completed failure is the last thing observed for this identity:
         # show unavailable + Retry, not a pending spinner, and not an empty fleet.
@@ -360,6 +363,10 @@ def fleet_api(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"ok": True, "identity": identity, "agents": agents, "summary": _summary(agents)})
     except Exception as exc:  # stx-allow: fallback (reason: surface the failure as JSON, not a 500 page)
         CACHE.record_error(identity, error=safe_error_message(exc), scope=scope)
+        if isinstance(exc, FleetNotConfiguredError):
+            # A known deployment state, not a server error: no 5xx, so the
+            # host does not log it as one (or mail its admins).
+            return JsonResponse({"ok": False, "state": "not_configured", "error": NOT_CONFIGURED_MESSAGE})
         return JsonResponse({"ok": False, "error": safe_error_message(exc)}, status=502)
 
 

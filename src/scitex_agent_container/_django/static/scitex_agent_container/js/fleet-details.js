@@ -319,6 +319,14 @@ function warmColdShell() {
       .then((response) => response.json().catch(() => ({ ok: false })))
       .then((data) => {
         clearTimeout(fuse);
+        if (data && data.state === "not_configured") {
+          /* Known deployment state: render it once, never poll again. */
+          if (coldReloads() < COLD_MAX_RELOADS) {
+            noteColdReload();
+            window.location.reload();
+          }
+          return;
+        }
         if (data && data.ok === true) {
           /* Snapshot is warm: a single reload renders inventory. */
           if (coldReloads() < COLD_MAX_RELOADS) {
