@@ -31,7 +31,7 @@
   if (!root) return;
   // The cold shell is owned by the inline one-shot (fetch + reload once).
   var state = root.getAttribute("data-fleet-state");
-  if (state === "loading" || state === "unavailable") return;
+  if (state === "loading" || state === "unavailable" || state === "not_configured") return;
 
   var apiUrl = root.getAttribute("data-fleet-api");
   if (!apiUrl) return;

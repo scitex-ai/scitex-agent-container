@@ -46,6 +46,14 @@ mounted) so the per-row links are correct at any mount.
   </div>
   {% endif %}
 
+  {% if fleet_state == "not_configured" %}
+  <div class="agents-bannor" role="status" data-role="fleet-not-configured">
+    <i class="fas fa-circle-info"></i>
+    <span>Agent Container is not configured on this server.</span>
+    <small>No agent listener is connected to this deployment yet.</small>
+  </div>
+  {% endif %}
+
   {% if fleet_state == "unavailable" %}
   <div class="agents-bannor err" role="alert">
     <i class="fas fa-triangle-exclamation"></i>
