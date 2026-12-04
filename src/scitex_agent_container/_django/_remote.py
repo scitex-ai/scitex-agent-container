@@ -69,6 +69,19 @@ class FleetUnavailableError(RuntimeError):
         self.reason = reason
 
 
+class FleetNotConfiguredError(FleetUnavailableError):
+    """No listener URL is configured and nothing answers at the default one.
+
+    A deployment that mounts the app without wiring a listener is a known
+    configuration STATE, not an outage: callers present it as "not configured"
+    instead of a server error.
+    """
+
+
+#: Browser-facing text for :class:`FleetNotConfiguredError`.
+NOT_CONFIGURED_MESSAGE = "Agent Container is not configured on this server."
+
+
 def safe_error_message(exc: Exception) -> str:
     """A browser-safe message for a control-plane read failure.
 
@@ -77,6 +90,8 @@ def safe_error_message(exc: Exception) -> str:
     browser - it is operator/deployment information. Map each failure to a fixed
     operator-facing phrase and keep the raw text server-side (logs / audit).
     """
+    if isinstance(exc, FleetNotConfiguredError):
+        return NOT_CONFIGURED_MESSAGE
     if isinstance(exc, FleetUnavailableError):
         return "the control plane did not answer"
     if isinstance(exc, RemoteOperationError):
@@ -222,15 +237,24 @@ class RemoteFleet:
     """Small authenticated HTTP client matching the /agents row + status shape."""
 
     def __init__(
-        self, base_url: str, token: str, *, timeout: float = DEFAULT_TIMEOUT_SECONDS
+        self,
+        base_url: str,
+        token: str,
+        *,
+        timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        configured: bool = True,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.token = token
         self.timeout = timeout
+        # False when the URL is only the built-in default: a refused
+        # connection then means "not configured", not "listener down".
+        self.configured = configured
 
     @classmethod
     def from_environment(cls, base_url: str | None = None) -> "RemoteFleet":
-        resolved = (base_url or os.environ.get(API_URL_ENV, "") or DEFAULT_API_URL).strip()
+        explicit = (base_url or os.environ.get(API_URL_ENV, "")).strip()
+        resolved = explicit or DEFAULT_API_URL
         token = resolve_token(resolved)
         if not token:
             # No credential at all: reads will 401. We still construct so the
@@ -238,7 +262,7 @@ class RemoteFleet:
             # instead of crashing — an unconfigured deployment is a STATE, not
             # an exception.
             token = ""
-        return cls(resolved, token)
+        return cls(resolved, token, configured=bool(explicit))
 
     def _request(
         self,
@@ -276,6 +300,8 @@ class RemoteFleet:
                 raise FleetUnavailableError(
                     self.base_url, f"no response within {budget:g}s"
                 ) from exc
+            if not self.configured and not isinstance(exc, json.JSONDecodeError):
+                raise FleetNotConfiguredError(self.base_url, str(exc)) from exc
             raise FleetUnavailableError(self.base_url, str(exc)) from exc
         if not isinstance(payload, dict):
             raise FleetUnavailableError(self.base_url, "non-object JSON response")
@@ -367,7 +393,9 @@ class RemoteFleet:
 
 __all__ = [
     "DEFAULT_TIMEOUT_SECONDS",
+    "FleetNotConfiguredError",
     "FleetUnavailableError",
+    "NOT_CONFIGURED_MESSAGE",
     "RemoteFleet",
     "RemoteOperationError",
     "public_detail",
