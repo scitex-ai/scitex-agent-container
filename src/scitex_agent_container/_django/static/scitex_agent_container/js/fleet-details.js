@@ -267,6 +267,27 @@ function noteColdReload() {
 
 /* Settle the loading shell in place: the same state + Retry copy as the
  * server-rendered unavailable banner, so the page never spins forever. */
+function settleNotConfigured(app) {
+  if (!app || app.getAttribute("data-fleet-state") !== "loading") return;
+  app.setAttribute("data-fleet-state", "not_configured");
+  const loading = app.querySelector(".agents-loading");
+  if (loading) loading.remove();
+  const banner = document.createElement("div");
+  banner.className = "agents-bannor";
+  banner.setAttribute("role", "status");
+  banner.setAttribute("data-role", "fleet-not-configured");
+  const icon = document.createElement("i");
+  icon.className = "fas fa-circle-info";
+  banner.appendChild(icon);
+  const span = document.createElement("span");
+  span.textContent = "Agent Container is not configured on this server.";
+  banner.appendChild(span);
+  const note = document.createElement("small");
+  note.textContent = "No agent listener is connected to this deployment yet.";
+  banner.appendChild(note);
+  app.insertBefore(banner, app.firstChild);
+}
+
 function settleUnavailable(app) {
   if (!app || app.getAttribute("data-fleet-state") !== "loading") return;
   if (app.querySelector("[data-role='fleet-settled-unavailable']")) return;
@@ -320,11 +341,8 @@ function warmColdShell() {
       .then((data) => {
         clearTimeout(fuse);
         if (data && data.state === "not_configured") {
-          /* Known deployment state: render it once, never poll again. */
-          if (coldReloads() < COLD_MAX_RELOADS) {
-            noteColdReload();
-            window.location.reload();
-          }
+          /* Known deployment state: say so in place, never poll again. */
+          settleNotConfigured(app);
           return;
         }
         if (data && data.ok === true) {
