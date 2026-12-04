@@ -363,11 +363,19 @@ def fleet_api(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"ok": True, "identity": identity, "agents": agents, "summary": _summary(agents)})
     except Exception as exc:  # stx-allow: fallback (reason: surface the failure as JSON, not a 500 page)
         CACHE.record_error(identity, error=safe_error_message(exc), scope=scope)
-        if isinstance(exc, FleetNotConfiguredError):
-            # A known deployment state, not a server error: no 5xx, so the
-            # host does not log it as one (or mail its admins).
-            return JsonResponse({"ok": False, "state": "not_configured", "error": NOT_CONFIGURED_MESSAGE})
-        return JsonResponse({"ok": False, "error": safe_error_message(exc)}, status=502)
+        return fleet_read_failure_response(exc)
+
+
+def fleet_read_failure_response(exc: Exception) -> JsonResponse:
+    """JSON answer for a failed fleet read.
+
+    "Not configured" is a known deployment state, not a server error: it
+    answers 200 so the host neither logs it as a 5xx nor mails its admins.
+    Every other failure stays a 502 with a fixed, browser-safe phrase.
+    """
+    if isinstance(exc, FleetNotConfiguredError):
+        return JsonResponse({"ok": False, "state": "not_configured", "error": NOT_CONFIGURED_MESSAGE})
+    return JsonResponse({"ok": False, "error": safe_error_message(exc)}, status=502)
 
 
 @require_GET

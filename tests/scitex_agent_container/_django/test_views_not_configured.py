@@ -13,6 +13,7 @@ import json
 import socket
 
 import pytest
+from django.template.loader import render_to_string
 
 from scitex_agent_container._django._constants import DEFAULT_API_URL
 from scitex_agent_container._django._remote import (
@@ -22,8 +23,75 @@ from scitex_agent_container._django._remote import (
     RemoteFleet,
     safe_error_message,
 )
+from scitex_agent_container._django.views import fleet_read_failure_response
 
 CLOSED_URL = "http://127.0.0.1:1"
+
+
+# ── host-independent: the view's answer and the page state ───────────────────
+# These run everywhere, including hosts where a real listener answers at the
+# default address (the end-to-end tests below skip themselves there).
+def test_failure_response_for_not_configured_is_not_a_server_error():
+    # Arrange
+    exc = FleetNotConfiguredError(CLOSED_URL, "Connection refused")
+    # Act
+    response = fleet_read_failure_response(exc)
+    # Assert
+    assert response.status_code == 200
+
+
+def test_failure_response_for_not_configured_names_the_state():
+    # Arrange
+    exc = FleetNotConfiguredError(CLOSED_URL, "Connection refused")
+    # Act
+    data = json.loads(fleet_read_failure_response(exc).content)
+    # Assert
+    assert data == {
+        "ok": False,
+        "state": "not_configured",
+        "error": NOT_CONFIGURED_MESSAGE,
+    }
+
+
+def test_failure_response_for_configured_listener_down_stays_502():
+    # Arrange
+    exc = FleetUnavailableError(CLOSED_URL, "Connection refused")
+    # Act
+    response = fleet_read_failure_response(exc)
+    # Assert
+    assert response.status_code == 502
+
+
+def test_not_configured_page_state_renders_its_banner():
+    # Arrange
+    context = {
+        "agents": [],
+        "summary": {},
+        "identity": "alice",
+        "comm_error": "",
+        "fleet_state": "not_configured",
+        "url_base": "",
+    }
+    # Act
+    html = render_to_string("scitex_agent_container/_fleet_content.html", context)
+    # Assert
+    assert 'data-role="fleet-not-configured"' in html
+
+
+def test_not_configured_page_state_offers_no_retry():
+    # Arrange
+    context = {
+        "agents": [],
+        "summary": {},
+        "identity": "alice",
+        "comm_error": "",
+        "fleet_state": "not_configured",
+        "url_base": "",
+    }
+    # Act
+    html = render_to_string("scitex_agent_container/_fleet_content.html", context)
+    # Assert
+    assert 'data-action="retry"' not in html
 
 
 def _default_listener_answers() -> bool:
