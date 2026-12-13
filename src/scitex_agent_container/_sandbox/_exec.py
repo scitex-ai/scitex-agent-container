@@ -1,7 +1,8 @@
 """Sealed run of a PLAIN COMMAND — ``sac sandbox exec`` (no harness, no model key).
 
     sac sandbox exec --image SIF --run-root DIR --timeout S \\
-        [--egress-allow H:P ...] [--bind SRC:DST[:ro|rw] ...] \\
+        [--egress-allow H:P ...] [--egress-forward 127.0.0.1:LPORT=IP:PORT ...] \\
+        [--bind SRC:DST[:ro|rw] ...] \\
         [--env-allow NAME ...] [--size-mb N] [--after archive|remove] \\
         [--name N] [--pwd DIR] -- argv...
 
@@ -34,7 +35,13 @@ from typing import Mapping
 from ._argv import netgw_wrap, run_flags
 from ._layout import C_ROOT, RunPaths
 from ._outcome import atomic_write_json, atomic_write_text, read_json
-from ._spec import AFTER_MODES, SandboxSpec, parse_allow_entry, parse_run_root
+from ._spec import (
+    AFTER_MODES,
+    SandboxSpec,
+    parse_allow_entry,
+    parse_forwards,
+    parse_run_root,
+)
 
 __all__ = [
     "C_HOME",
@@ -111,6 +118,7 @@ def build_request(
     run_root: str,
     timeout_s: float,
     egress_allow: tuple[str, ...] | list[str] = (),
+    egress_forward: tuple[str, ...] | list[str] = (),
     binds: tuple[str, ...] | list[str] = (),
     env_allow: tuple[str, ...] | list[str] = (),
     size_mb: int = DEFAULT_SIZE_MB,
@@ -138,8 +146,15 @@ def build_request(
     for n in env_allow:
         if not _ENV_NAME.match(str(n)):
             raise _bad(f"--env-allow {n!r} is not an environment variable name")
+    forwards = []
+    for text in egress_forward:
+        listen, sep, to = str(text).partition("=")
+        if not sep:
+            raise _bad(f"--egress-forward {text!r} must be 127.0.0.1:LPORT=IP:PORT")
+        forwards.append({"listen": listen, "to": to})
     spec = SandboxSpec(
         egress_allow=tuple(dict.fromkeys(parse_allow_entry(e) for e in egress_allow)),
+        egress_forward=parse_forwards(forwards),
         env_allow=tuple(dict.fromkeys(env_allow)),
         model_key=None,
         run_root=parse_run_root(run_root),
@@ -210,7 +225,11 @@ def container_argv(
         argv += ["--pwd", req.pwd]
     if env_file is not None:
         argv += ["--env-file", str(env_file)]
-    return [*argv, req.image, *netgw_wrap(list(req.argv))]
+    return [
+        *argv,
+        req.image,
+        *netgw_wrap(list(req.argv), req.spec.egress_forward_strings),
+    ]
 
 
 def _command_record(req: ExecRequest) -> dict:
@@ -230,6 +249,7 @@ def plan(req: ExecRequest) -> dict:
         "command": _command_record(req),
         "policy": {
             "egress_allow": req.spec.egress_allow_strings,
+            "egress_forward": req.spec.egress_forward_strings,
             "env_allow": list(req.spec.env_allow),
             "size_mb": req.spec.run_size_mb,
             "after": req.spec.run_after,
@@ -266,6 +286,7 @@ def run_exec(req: ExecRequest, environ: Mapping[str, str]) -> ExecResult:
             SuperviseOptions(
                 image=req.image,
                 egress_allow=req.spec.egress_allow,
+                egress_forward=req.spec.egress_forward_targets,
                 allow_env=frozenset(env),
                 size_mb=req.spec.run_size_mb,
                 scrub_roots=(rp.home.resolve(),),

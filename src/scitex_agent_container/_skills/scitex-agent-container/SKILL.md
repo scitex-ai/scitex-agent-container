@@ -53,9 +53,9 @@ has no lifecycle launch adapter; Command Code is unregistered. See
 - [05_resource-heartbeat.md](05_resource-heartbeat.md)
 - [06_env-injection-ports.md](06_env-injection-ports.md) — four env-injection ports
 - [07_a2a-protocol.md](07_a2a-protocol.md) — native A2A protocol (`sac a2a serve`)
-- [07_a2a-protocol-extension-fields.md](07_a2a-protocol-extension-fields.md) — `x-scitex-agent-container.*` AgentCard fields
+- [07-ext](07_a2a-protocol-extension-fields.md) — `x-scitex-agent-container.*` AgentCard fields
 - [08_templates.md](08_templates.md) — six pattern templates
-- [14_claude-session-state.md](14_claude-session-state.md) — state-dir layout, auth precedence
+- [14](14_claude-session-state.md) — state-dir layout, auth precedence
 - [15_claude-session.md](15_claude-session.md) — SDK runner + `POST /v1/turn` inbound
 - [16](16_claude-session-migration.md) — historical claude-code→SDK migration
 - [17_inbound-turn-endpoint.md](17_inbound-turn-endpoint.md) — `POST /v1/turn` wire format
@@ -75,7 +75,7 @@ has no lifecycle launch adapter; Command Code is unregistered. See
 - [26_credentials-rotation-host.md](26_credentials-rotation-host.md) — host refresh
 - [26-acct](26_credentials-account-selection.md) — boot account pin/picker + 7d policy
 - [27_credentials-relogin.md](27_credentials-relogin.md) — re-login and 401 recovery
-- [28_credential-refresh.md](28_credential-refresh.md) — refresh creds without restart; agents re-read next turn
+- [28](28_credential-refresh.md) — refresh creds without restart; agents re-read next turn
 - [29_progress-reporting-to-lead.md](29_progress-reporting-to-lead.md) — milestone push via a2a_send
 - [30](30_responsiveness-background-work.md) — short turns; long work backgrounded
 - [31_worktree-path-safety.md](31_worktree-path-safety.md) — keep worktrees outside `.claude*/`
@@ -84,6 +84,7 @@ has no lifecycle launch adapter; Command Code is unregistered. See
 - [50](50_credential-distribution-preview.md) — credential preview
 - [51](51_send-preview.md) — send plan
 - [52](52_listen-preview.md) — listener preview
+- [53](53_sealed-egress-forward.md) — sealed plain-HTTP endpoint
 
 ### Reference
 - [13_observability.md](13_observability.md) — `sac agents status` JSON contract

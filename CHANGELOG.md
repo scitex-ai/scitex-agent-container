@@ -6,6 +6,28 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-13
+
+### Added
+- Sealed runs can reach a plain-HTTP endpoint on the host, such as a
+  self-hosted OpenAI-compatible model server behind a loopback tunnel
+  (`http://127.0.0.1:18780/v1`). Declare it in `spec.sandbox.egress.forward:
+  [{listen: 127.0.0.1:3129, to: 127.0.0.1:18780}]`, or pass
+  `sac sandbox exec --egress-forward 127.0.0.1:3129=127.0.0.1:18780`. The
+  in-container gateway serves `127.0.0.1:3129` and sends each connection to
+  exactly that target as a `CONNECT` through the host proxy. The proxy
+  decides on and logs every connection (`egress_allowed.jsonl`,
+  `"forward": true`). `to` must be an IP literal, so no name is resolved and
+  DNS rebinding cannot move the target. Other ports, other spellings of the
+  address and absolute-form requests are refused and logged. A forward
+  target's host port is never opened as a loopback mirror. The model key
+  still travels only as `env.model_key`. `egress.allow` may be empty when a
+  forward names the endpoint. See `docs/sandbox.md` "Plain-HTTP endpoints".
+
+### Changed
+- `netgw`'s pure packet and `/proc` parsing moved to `_sandbox/netgw_wire.py`.
+  `netgw` loads it by path from the run's read-only `bin/` directory.
+
 ## [0.42.4] - 2026-12-04
 
 ### Fixed

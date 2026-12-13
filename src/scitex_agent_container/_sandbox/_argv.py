@@ -20,6 +20,7 @@ from ._layout import C_BIN, C_INGRESS, C_NETGW, C_PROXY_SOCK, C_SOCK, RunPaths, 
 __all__ = [
     "SUPERVISOR_MODULE",
     "drop_writable_tmpfs",
+    "forward_strings",
     "is_sandboxed",
     "netgw_wrap",
     "run_flags",
@@ -73,8 +74,13 @@ def drop_writable_tmpfs(argv: list[str]) -> list[str]:
     return [a for a in argv if a != "--writable-tmpfs"]
 
 
-def netgw_wrap(inner: list[str]) -> list[str]:
-    """Run ``inner`` under the gateway in a private user+net namespace."""
+def netgw_wrap(inner: list[str], forwards: list[str] | tuple = ()) -> list[str]:
+    """Run ``inner`` under the gateway in a private user+net namespace.
+
+    ``forwards``: ``LPORT=IP:PORT`` strings (``SandboxSpec.
+    egress_forward_strings``), one ``--forward`` each.
+    """
+    fw = [a for f in forwards for a in ("--forward", f)]
     return [
         "unshare",
         "--user",
@@ -88,9 +94,16 @@ def netgw_wrap(inner: list[str]) -> list[str]:
         C_PROXY_SOCK,
         "--ingress",
         C_INGRESS,
+        *fw,
         "--",
         *inner,
     ]
+
+
+def forward_strings(config: Any) -> list[str]:
+    """``config.sandbox``'s forwards as netgw ``--forward`` values."""
+    sb = getattr(config, "sandbox", None)
+    return list(getattr(sb, "egress_forward_strings", None) or [])
 
 
 def supervised_argv(
@@ -115,6 +128,11 @@ def supervised_argv(
     ]
     for entry in sb.egress_allow_strings:
         out += ["--egress-allow", entry]
+    for host, port in sb.egress_forward_targets:
+        out += [
+            "--egress-forward",
+            f"[{host}]:{port}" if ":" in host else f"{host}:{port}",
+        ]
     for name in sorted(allowed_env_names(config)):
         out += ["--allow-env", name]
     return [*out, "--", *argv]

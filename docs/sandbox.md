@@ -24,7 +24,47 @@ spec:
       after: remove                      # remove | archive
 ```
 
-Every key is required once the block is present; unknown keys are refused.
+Every key is required once the block is present (except the optional
+`egress.forward`, below); unknown keys are refused.
+
+## Plain-HTTP endpoints (`egress.forward`)
+
+`egress.allow` is TLS-only (CONNECT). A self-hosted model server — e.g. vLLM
+in a time-limited supercomputer job, reaching the host as an SSH tunnel on
+`http://127.0.0.1:18780/v1` — is plain HTTP on the HOST's loopback, which a
+sealed agent cannot see. Declare a forward:
+
+```yaml
+spec:
+  sandbox:
+    egress:
+      allow: [pypi.org:443, files.pythonhosted.org:443]   # may be [] when a forward is the endpoint
+      forward:
+        - {listen: 127.0.0.1:3129, to: 127.0.0.1:18780}
+    env:
+      model_key: MODEL_ENDPOINT_API_KEY   # the key: the usual ONE model key, nothing new
+```
+
+and point the harness at `http://127.0.0.1:3129/v1` (e.g. the engine's
+`provider.base_url`). Inside the sealed namespace `netgw` listens on
+`127.0.0.1:3129`; each connection becomes `CONNECT 127.0.0.1:18780` to the
+host proxy, which admits it, logs it in `egress_allowed.jsonl`
+(`"forward": true`) and connects. `sac sandbox exec` takes the same as
+`--egress-forward 127.0.0.1:3129=127.0.0.1:18780`.
+
+| guarantee | how |
+|---|---|
+| exactly one target | `to` is an **IP literal** + port, fixed in netgw's argv; the proxy admits it by exact string match. Every other port on the same address (`127.0.0.1:5432`, the proxy's own…) and every other spelling (`localhost`, `127.1`, `::ffff:127.0.0.1`) is 403 and logged. |
+| no open proxy | the forward never reads a target from the client: its bytes are relayed only after the proxy answered 200 for the fixed target. Absolute-form plain-HTTP requests to the proxy stay refused, also for the forward target. |
+| no DNS rebinding | a forward target is never a name (refused at parse); nothing is resolved for it. |
+| no other loopback port | the container is `--network none`; the host loopback is reachable only through the proxy, which admits only `allow` + the forward targets. A forward listener is never mirrored back to the host. |
+| the key | only `env.model_key` (the existing secret path). A forward carries bytes; it adds no header, env var or credential. |
+
+`listen` must be `127.0.0.1:PORT` (not 3128, the relay's own; distinct per
+entry). `to` may not be unspecified, multicast or broadcast. Traffic between
+the proxy and `to` is whatever the endpoint speaks (plain HTTP over the
+host's loopback for a tunnel): use a forward for loopback or a trusted
+private network, and `allow` (TLS) for anything else.
 `spec.apptainer.overlay`, `relaxed: true` and `raw_args` network/overlay/workdir
 flags are refused for a sealed agent (the sandbox owns them).
 
@@ -69,6 +109,7 @@ sac sandbox exec --image /path/to/image.sif \
 | `--run-root DIR` | durable dir; the run is `<DIR>/<name>/<run_id>/`. `/tmp`, `/var/tmp`, `/dev/shm`, `/run` are refused. |
 | `--timeout S` | required wall-clock limit; on expiry the container gets SIGTERM (SIGKILL 10 s later), sac exits **124** and `exit.timed_out: true`. |
 | `--egress-allow H:P` | repeatable; **default: none** — no egress at all (every CONNECT is refused and logged, DNS is NXDOMAIN). |
+| `--egress-forward 127.0.0.1:LPORT=IP:PORT` | repeatable; a plain-TCP forward to exactly `IP:PORT` (see "Plain-HTTP endpoints"). |
 | `--bind SRC:DST[:ro\|rw]` | repeatable; **read-only unless `:rw`**. SRC must exist. DST may not cover `/`, `/proc`, `/sys`, `/dev`, `/home/agent` or `/run/sac-sandbox`. |
 | `--env-allow NAME` | repeatable; the variable's value is taken from the CALLER's env. A value holding `$`, a backtick, `"`, `'`, `\` or a line break is refused (exit 2) — apptainer evaluates env values as shell inside the container and would rewrite it (measured: `'$HOME'` arrives expanded); pass such data in a `--bind` file. |
 | `--size-mb N` | cap on the run's writable layers (default 4096). |
@@ -117,7 +158,8 @@ binds, pwd, timeout), `output` (log paths) and `env.requested` / `passed` /
 * `sac sandbox exec` lists files written to `$HOME` and the rootfs overlay;
   writes into an `:rw` bind are not listed (they land on the host path).
   The gateway launchers under `/run/sac-sandbox/bin` (stdlib copies of
-  `netgw.py` / `hide.py`) are visible to the command; nothing else of SAC is.
+  `netgw.py` + `netgw_wire.py` / `hide.py`) are visible to the command;
+  nothing else of SAC is.
 * Only a SIF FILE is accepted as `--image` (a sandbox directory has no
   single sha256 to record).
 * `run.size` is enforced by polling (5 s), so a burst can overshoot briefly

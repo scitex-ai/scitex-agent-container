@@ -168,7 +168,11 @@ def _cached_probe(spec, token, probe, now):
         )
     )
     identity = (
-        spec["url"], spec["protocol"], spec["model"], headers, token,
+        spec["url"],
+        spec["protocol"],
+        spec["model"],
+        headers,
+        token,
         spec.get("purpose", "main"),
     )
     with _CACHE_LOCK:
@@ -300,7 +304,7 @@ def prepare_hermes_successor(
     for route in routes:
         provider = route["provider"]
         pool = pools[provider]
-        spec = pool.probe or probe_spec(plan, selection)
+        spec = pool.probe or probe_spec(plan, selection, successor)
         control = _cached_probe(spec, _CONTROL_TOKEN, probe, now)
         if control.get("last_error_code") not in {401, 403}:
             pools[provider] = replace(
@@ -333,7 +337,9 @@ def prepare_hermes_successor(
                     # inference admission must be observed independently.
                     result = _cached_probe(
                         {**spec, "purpose": "goal_judge"},
-                        row["access_token"], probe, now,
+                        row["access_token"],
+                        probe,
+                        now,
                     )
                 for key in _ERROR_FIELDS:
                     row.pop(key, None)

@@ -15,6 +15,12 @@ CAP_NET_ADMIN (and nothing outside it). Before starting CMD it:
 * serves 127.0.0.1:3128 / [::1]:3128 and relays each connection over the
   unix socket ``--sock`` to the HOST's allowlisting CONNECT proxy
   (``scitex_agent_container._sandbox._proxy``) — the only way out.
+* with ``--forward LPORT=IP:PORT`` (``spec.sandbox.egress.forward``), also
+  serves 127.0.0.1:LPORT and carries each connection to that ONE fixed
+  target by sending ``CONNECT IP:PORT`` over the same unix socket; the host
+  proxy decides and logs as for any tunnel. The client speaks plain HTTP to
+  loopback (127.0.0.1 is in NO_PROXY) and never chooses the target. A
+  forward listener is never mirrored back to the host.
 * answers DNS on the loopback nameservers of /etc/resolv.conf with NXDOMAIN
   and logs each query name (proxied clients never resolve: the host proxy
   resolves allowlisted names itself).
@@ -68,15 +74,6 @@ RTF_UP = 0x1
 PR_SET_PDEATHSIG, PR_SET_DUMPABLE = 1, 4
 PR_SET_NO_NEW_PRIVS = 38
 PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL = 47, 4
-PROTO_NAMES = {1: "icmp", 6: "tcp", 17: "udp", 58: "icmpv6"}
-#: /proc/net/tcp{,6} local addresses that are reachable over loopback.
-_LOOPBACK_HEX = {
-    "0100007F",
-    "00000000",
-    "00000000000000000000000001000000",
-    "00000000000000000000000000000000",
-}
-
 libc = ctypes.CDLL(None, use_errno=True)
 
 
@@ -163,129 +160,23 @@ def setup_links() -> tuple[int, dict]:
     return tun, info
 
 
-# --------------------------------------------------------- packet parsing --
-def _csum(data: bytes) -> int:
-    if len(data) % 2:
-        data += b"\0"
-    s = sum(struct.unpack(f"!{len(data) // 2}H", data))
-    while s >> 16:
-        s = (s & 0xFFFF) + (s >> 16)
-    return ~s & 0xFFFF
+def _load_sibling(name: str):
+    """Load ``<this dir>/<name>.py`` (netgw runs by path under ``-I``)."""
+    import importlib.util
+
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")
+    spec = importlib.util.spec_from_file_location("_sac_" + name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def dns_qname(payload: bytes) -> str | None:
-    """Query name of a DNS message (``name (qtype N)``), or None."""
-    try:
-        i, labels = 12, []
-        while payload[i]:
-            n = payload[i]
-            if n & 0xC0:
-                return None
-            labels.append(payload[i + 1 : i + 1 + n].decode("ascii", "replace"))
-            i += 1 + n
-        qtype = struct.unpack("!H", payload[i + 1 : i + 3])[0]
-        return ".".join(labels) + f" (qtype {qtype})"
-    except (IndexError, struct.error):
-        return None
-
-
-def dns_nxdomain(query: bytes) -> bytes | None:
-    """NXDOMAIN reply echoing the question; None if ``query`` is not a query."""
-    if len(query) < 12:
-        return None
-    qid, flags, qd = struct.unpack("!HHH", query[:6])
-    if flags & 0x8000:
-        return None
-    i = 12
-    for _ in range(qd):
-        while i < len(query) and query[i]:
-            i += 1 + query[i]
-        i += 5
-    rflags = 0x8000 | (flags & 0x7900) | 0x0080 | 3
-    return struct.pack("!HHHHHH", qid, rflags, qd, 0, 0, 0) + query[12:i]
-
-
-def parse_packet(pkt: bytes) -> dict | None:
-    """IP packet -> {'ver','proto','src','dst','sport','dport','tcp_flags','seq','l4'}."""
-    if not pkt:
-        return None
-    ver = pkt[0] >> 4
-    if ver == 4 and len(pkt) >= 20:
-        ihl = (pkt[0] & 0xF) * 4
-        proto = pkt[9]
-        src = socket.inet_ntop(socket.AF_INET, pkt[12:16])
-        dst = socket.inet_ntop(socket.AF_INET, pkt[16:20])
-        l4 = pkt[ihl:]
-    elif ver == 6 and len(pkt) >= 40:
-        proto = pkt[6]
-        src = socket.inet_ntop(socket.AF_INET6, pkt[8:24])
-        dst = socket.inet_ntop(socket.AF_INET6, pkt[24:40])
-        l4 = pkt[40:]  # extension headers are not walked (reported as their proto)
-    else:
-        return None
-    out = {"ver": ver, "proto": proto, "src": src, "dst": dst, "l4": l4}
-    if proto in (6, 17) and len(l4) >= 8:
-        out["sport"], out["dport"] = struct.unpack("!HH", l4[:4])
-    if proto == 6 and len(l4) >= 20:
-        out["seq"] = struct.unpack("!I", l4[4:8])[0]
-        out["tcp_flags"] = l4[13]
-    return out
-
-
-def tcp_rst(p: dict) -> bytes:
-    """RST|ACK answering a SYN, as if sent by the destination."""
-    ack = (p["seq"] + 1) & 0xFFFFFFFF
-    tcp = struct.pack(
-        "!HHIIBBHHH", p["dport"], p["sport"], 0, ack, 5 << 4, 0x14, 0, 0, 0
-    )
-    if p["ver"] == 4:
-        src, dst = socket.inet_aton(p["dst"]), socket.inet_aton(p["src"])
-        pseudo = src + dst + struct.pack("!BBH", 0, 6, len(tcp))
-        tcp = tcp[:16] + struct.pack("!H", _csum(pseudo + tcp)) + tcp[18:]
-        ip = struct.pack(
-            "!BBHHHBBH4s4s", 0x45, 0, 20 + len(tcp), 0, 0, 64, 6, 0, src, dst
-        )
-        ip = ip[:10] + struct.pack("!H", _csum(ip)) + ip[12:]
-        return ip + tcp
-    src = socket.inet_pton(socket.AF_INET6, p["dst"])
-    dst = socket.inet_pton(socket.AF_INET6, p["src"])
-    pseudo = src + dst + struct.pack("!I3xB", len(tcp), 6)
-    tcp = tcp[:16] + struct.pack("!H", _csum(pseudo + tcp)) + tcp[18:]
-    return struct.pack("!IHBB16s16s", 6 << 28, len(tcp), 6, 64, src, dst) + tcp
-
-
-def loopback_listeners(tables=("/proc/net/tcp", "/proc/net/tcp6")) -> set[int]:
-    """TCP ports in LISTEN state reachable over this netns' loopback."""
-    ports: set[int] = set()
-    for path in tables:
-        try:
-            with open(path) as fh:
-                lines = fh.read().splitlines()[1:]
-        except OSError:
-            continue
-        for line in lines:
-            parts = line.split()
-            if len(parts) < 4 or parts[3] != "0A":
-                continue
-            addr, _, port = parts[1].partition(":")
-            if addr.upper() in _LOOPBACK_HEX:
-                ports.add(int(port, 16))
-    return ports
-
-
-def loopback_nameservers(path: str = "/etc/resolv.conf") -> list[str]:
-    out = []
-    try:
-        with open(path) as fh:
-            lines = fh.read().splitlines()
-    except OSError:
-        return out
-    for line in lines:
-        parts = line.split()
-        if len(parts) >= 2 and parts[0] == "nameserver":
-            if parts[1].startswith("127.") or parts[1] == "::1":
-                out.append(parts[1])
-    return out
+_wire = _load_sibling("netgw_wire")
+PROTO_NAMES = _wire.PROTO_NAMES
+dns_qname, dns_nxdomain = _wire.dns_qname, _wire.dns_nxdomain
+parse_packet, tcp_rst = _wire.parse_packet, _wire.tcp_rst
+loopback_listeners = _wire.loopback_listeners
+loopback_nameservers = _wire.loopback_nameservers
 
 
 async def _pipe(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
@@ -299,11 +190,49 @@ async def _pipe(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
         pass
 
 
+def parse_forward(spec: str) -> tuple[int, str, int]:
+    """``LPORT=IP:PORT`` (IPv6 as ``[ip]:port``) -> ``(lport, ip, port)``.
+
+    Re-checked here (the spec parser validated it already): the listen port
+    is never the relay's own, and the target is an IP literal, never a name.
+    """
+    lport, sep, target = spec.partition("=")
+    if target.startswith("["):
+        host, _, rest = target[1:].partition("]")
+        port = rest[1:] if rest.startswith(":") else ""
+    else:
+        host, _, port = target.rpartition(":")
+    ok = bool(sep and lport.isdigit() and port.isdigit() and host)
+    if ok:
+        try:
+            socket.inet_pton(socket.AF_INET6 if ":" in host else socket.AF_INET, host)
+        except OSError:
+            ok = False
+    if not ok or not 0 < int(lport) < 65536 or not 0 < int(port) < 65536:
+        raise ValueError(f"--forward wants LPORT=IP:PORT with an IP literal: {spec!r}")
+    if int(lport) == PROXY_PORT:
+        raise ValueError(f"--forward: port {PROXY_PORT} is the proxy relay's own")
+    return int(lport), host, int(port)
+
+
+def connect_line(host: str, port: int) -> bytes:
+    """The CONNECT request a forward sends for its fixed target."""
+    auth = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    return f"CONNECT {auth} HTTP/1.1\r\nHost: {auth}\r\n\r\n".encode()
+
+
 # ------------------------------------------------------------------ main --
 class Gateway:
-    def __init__(self, sock_path: str, ingress_path: str | None):
+    def __init__(
+        self,
+        sock_path: str,
+        ingress_path: str | None,
+        forwards: list[tuple[int, str, int]] | tuple = (),
+    ):
         self.sock_path = sock_path
         self.ingress_path = ingress_path
+        #: [(lport, ip, port)] — fixed plain-TCP forwards through the proxy
+        self.forwards = list(forwards)
         self.log_writer: asyncio.StreamWriter | None = None
         self.n_events = 0
         self.mirrored: set[int] = set()
@@ -369,6 +298,43 @@ class Gateway:
         for w in (cw, uw):
             w.close()
 
+    async def forward(self, cr, cw, host: str, port: int) -> None:
+        """127.0.0.1:<lport> -> ``CONNECT host:port`` at the host proxy -> pipe.
+
+        The target is fixed per listener; the client's bytes are relayed only
+        after the proxy answered 200, so nothing it sends can pick another.
+        """
+        try:
+            ur, uw = await asyncio.open_unix_connection(self.sock_path)
+            uw.write(connect_line(host, port))
+            await uw.drain()
+            head = await ur.readuntil(b"\r\n\r\n")
+        except (OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError) as e:
+            self.event(event="error", via="forward", host=host, port=port, error=str(e))
+            cw.close()
+            return
+        if not head.startswith((b"HTTP/1.1 200 ", b"HTTP/1.0 200 ")):
+            for w in (cw, uw):
+                w.close()
+            return
+        await asyncio.gather(_pipe(cr, uw), _pipe(ur, cw))
+        for w in (cw, uw):
+            w.close()
+
+    async def start_forwards(self) -> list:
+        """One 127.0.0.1 listener per ``--forward``; reported as ``forward_up``."""
+        servers = []
+        for lport, host, port in self.forwards:
+            servers.append(
+                await asyncio.start_server(
+                    lambda r, w, h=host, p=port: self.forward(r, w, h, p),
+                    "127.0.0.1",
+                    lport,
+                )
+            )
+            self.event(event="forward_up", listen=lport, host=host, port=port)
+        return servers
+
     async def relay_in(self, cr, cw) -> None:
         """Host mirror -> a loopback listener of CMD's tree (inbound only)."""
         try:
@@ -385,9 +351,13 @@ class Gateway:
         for w in (cw, uw):
             w.close()
 
+    def mirrorable(self, listening: set[int]) -> set[int]:
+        """Listeners of CMD's tree to mirror: never the gateway's own ports."""
+        return listening - {PROXY_PORT} - {lport for lport, _, _ in self.forwards}
+
     async def watch_listeners(self) -> None:
         while True:
-            now = loopback_listeners() - {PROXY_PORT}
+            now = self.mirrorable(loopback_listeners())
             for port in sorted(now - self.mirrored):
                 self.event(event="listen", port=port)
             for port in sorted(self.mirrored - now):
@@ -443,6 +413,7 @@ class Gateway:
             )
         except OSError:
             pass
+        servers += await self.start_forwards()
         watcher = None
         if self.ingress_path:
             try:
@@ -490,6 +461,14 @@ def main(argv=None) -> int:
     ap.add_argument(
         "--ingress", default="", help="unix socket served for the loopback mirror"
     )
+    ap.add_argument(
+        "--forward",
+        action="append",
+        default=[],
+        type=parse_forward,
+        help="LPORT=IP:PORT: serve 127.0.0.1:LPORT, carried by CONNECT IP:PORT "
+        "through the host proxy (repeatable)",
+    )
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
     cmd = a.cmd[1:] if a.cmd[:1] == ["--"] else a.cmd
@@ -502,7 +481,8 @@ def main(argv=None) -> int:
         sys.stderr.write(f"[sac-netgw] network setup failed: {exc}\n")
         return 97
     try:
-        return asyncio.run(Gateway(a.sock, a.ingress or None).run(cmd, tun, info))
+        gw = Gateway(a.sock, a.ingress or None, a.forward)
+        return asyncio.run(gw.run(cmd, tun, info))
     except OSError as exc:
         sys.stderr.write(f"[sac-netgw] gateway failed: {exc}\n")
         return 98

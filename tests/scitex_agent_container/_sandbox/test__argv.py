@@ -167,9 +167,66 @@ def test_unsealed_spec_keeps_host_network(tmp_path):
 def test_sealed_sdk_runtime_is_refused(tmp_path):
     # Arrange
     cfg = AgentConfig(
-        name="sealed-sdk", runtime="apptainer", workdir=str(tmp_path), sandbox=parse_sandbox(SANDBOX)
+        name="sealed-sdk",
+        runtime="apptainer",
+        workdir=str(tmp_path),
+        sandbox=parse_sandbox(SANDBOX),
     )
     # Act
     # Assert
     with pytest.raises(ValueError, match="TUI runtime"):
-        ApptainerContainerRuntime().build_run_argv(cfg, state_dir=tmp_path / "s", sif_path=tmp_path / "x.sif")
+        ApptainerContainerRuntime().build_run_argv(
+            cfg, state_dir=tmp_path / "s", sif_path=tmp_path / "x.sif"
+        )
+
+
+FORWARD = {
+    "sandbox": {
+        **SANDBOX["sandbox"],
+        "egress": {
+            "allow": ["pypi.org:443"],
+            "forward": [{"listen": "127.0.0.1:3129", "to": "127.0.0.1:18780"}],
+        },
+    }
+}
+
+
+@pytest.fixture
+def forwarded(tmp_path) -> tuple[AgentConfig, Path]:
+    cfg = AgentConfig(
+        name="sealed-f",
+        runtime="tui",
+        workdir=str(tmp_path / "work"),
+        sandbox=parse_sandbox(FORWARD),
+    )
+    return cfg, tmp_path / "state"
+
+
+def test_spec_forward_reaches_the_gateway_argv(forwarded, tmp_path):
+    # Arrange
+    cfg, state = forwarded
+    # Act
+    argv = ApptainerContainerRuntime().build_run_argv(
+        cfg, state_dir=state, sif_path=tmp_path / "x.sif"
+    )
+    # Assert
+    i = argv.index("--forward")
+    assert argv[i + 1] == "3129=127.0.0.1:18780" and argv.index("--", i) == i + 2
+
+
+def test_spec_forward_target_reaches_the_host_proxy(forwarded):
+    # Arrange
+    cfg, state = forwarded
+    # Act
+    out = supervised_argv(cfg, ["apptainer"], state_dir=state, image="x.sif")
+    # Assert
+    i = out.index("--egress-forward")
+    assert out[i + 1] == "127.0.0.1:18780" and out.count("--egress-forward") == 1
+
+
+def test_no_forward_without_the_spec_entry(argv):
+    # Arrange
+    # Act
+    n = argv.count("--forward")
+    # Assert
+    assert n == 0
