@@ -6,6 +6,8 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-13
+
 ### Added
 - Sealed runs can reach a plain-HTTP endpoint on the host, such as a
   self-hosted OpenAI-compatible model server behind a loopback tunnel
