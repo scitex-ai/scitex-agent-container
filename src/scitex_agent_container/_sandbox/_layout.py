@@ -9,6 +9,7 @@ Host::
     <run_dir>/workdir/             apptainer --workdir (/tmp, /var/tmp)
     <run_dir>/uvwork/              /uvwork
     <run_dir>/rt/bin/netgw.py      the in-container gateway (bound read-only)
+    <run_dir>/rt/bin/netgw_wire.py its pure packet/proc parsing (loaded by path)
     <run_dir>/rt/bin/hide.py       the control-plane mask launcher (bound read-only)
     <run_dir>/rt/sock/             proxy.sock (host-served) + ingress.sock (container-served)
     <run_dir>/secrets/             filtered 0600 env files (NOT mounted; deleted once consumed)

@@ -6,6 +6,13 @@
   logs everything else. It resolves allowlisted names itself; nothing in the
   container ever resolves a name. Plain-HTTP absolute-form requests are
   refused (the allowlist is TLS-only).
+* The same proxy admits the EXACT ``ip:port`` targets of
+  ``spec.sandbox.egress.forward`` (``forward=``): netgw's fixed loopback
+  forwards issue ``CONNECT ip:port`` here, so a plain-HTTP endpoint (e.g. a
+  model server behind a host-loopback tunnel) is reached without the proxy
+  ever relaying an absolute-form request. A forward target is an IP literal
+  compared as a string: no name is resolved for it (no DNS rebinding), and
+  any other port on the same address is refused like any other target.
 * The receiving end of ``netgw``'s event stream (``STXLOG``): blocked direct
   packets and DNS queries are appended to the blocked log; loopback
   ``listen``/``unlisten`` events open/close a mirror listener on the host's
@@ -119,6 +126,7 @@ class EgressProxy:
         out_dir: str | Path,
         allow,
         *,
+        forward=(),
         ingress_path: str | Path | None = None,
         mirror_host: str = "127.0.0.1",
     ):
@@ -128,6 +136,9 @@ class EgressProxy:
         self._ingress = _SockAddr(self.ingress_path) if self.ingress_path else None
         self.out_dir = Path(out_dir)
         self.allow = frozenset((str(h).lower(), int(p)) for h, p in allow)
+        #: exact (ip, port) forward targets; connected to by IP, never resolved
+        self.forward = frozenset((str(h).lower(), int(p)) for h, p in forward)
+        self._forward_ports = frozenset(p for _, p in self.forward)
         self.mirror_host = mirror_host
         self._lock = threading.Lock()
         self._ready = threading.Event()
@@ -210,7 +221,8 @@ class EgressProxy:
                 u.hostname or "",
                 u.port or (80 if u.scheme == "http" else None),
             )
-        if method != "CONNECT" or (host, port) not in self.allow:
+        is_forward = (host, port) in self.forward
+        if method != "CONNECT" or not (is_forward or (host, port) in self.allow):
             self.log_blocked(via="proxy", method=method, host=host, port=port)
             writer.write(
                 b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -224,13 +236,22 @@ class EgressProxy:
         except (TimeoutError, asyncio.TimeoutError, OSError) as exc:
             self._write(
                 ALLOWED_LOG,
-                {"t": _now(), "host": host, "port": port, "error": type(exc).__name__},
+                {
+                    "t": _now(),
+                    "host": host,
+                    "port": port,
+                    "forward": is_forward,
+                    "error": type(exc).__name__,
+                },
             )
             writer.write(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
             await writer.drain()
             return
         self.allowed[f"{host}:{port}"] += 1
-        self._write(ALLOWED_LOG, {"t": _now(), "host": host, "port": port})
+        self._write(
+            ALLOWED_LOG,
+            {"t": _now(), "host": host, "port": port, "forward": is_forward},
+        )
         writer.write(b"HTTP/1.1 200 Connection established\r\n\r\n")
         await writer.drain()
         try:
@@ -241,6 +262,20 @@ class EgressProxy:
     # -- loopback mirror -----------------------------------------------------
     async def _open_mirror(self, port: int) -> None:
         if self.ingress_path is None or not 0 < port < 65536 or port in self._mirrors:
+            return
+        if port in self._forward_ports:
+            # Never let the container take over a forward target's host port
+            # (e.g. once the tunnel drops) and answer host clients in its place.
+            self.mirror_refused.append(port)
+            self._write(
+                GATEWAY_LOG,
+                {
+                    "t": _now(),
+                    "event": "mirror_refused",
+                    "port": port,
+                    "error": "port of an egress.forward target",
+                },
+            )
             return
 
         async def relay(cr, cw):
@@ -343,6 +378,7 @@ class EgressProxy:
         return {
             "mode": "allowlist",
             "allow": sorted(f"{h}:{p}" for h, p in self.allow),
+            "forward": sorted(f"{h}:{p}" for h, p in self.forward),
             "dns": DNS_POLICY,
             "blocked_total": sum(self.blocked.values()),
             "blocked": dict(self.blocked.most_common(50)),

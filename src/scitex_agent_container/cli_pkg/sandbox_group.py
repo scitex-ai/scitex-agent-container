@@ -60,6 +60,14 @@ def sandbox_group() -> None:
     help="Reachable host:port (repeatable). Default: no egress at all.",
 )
 @click.option(
+    "--egress-forward",
+    multiple=True,
+    metavar="127.0.0.1:LPORT=IP:PORT",
+    help="Plain-TCP forward (repeatable): the command reaches 127.0.0.1:LPORT, "
+    "carried to exactly IP:PORT through the logging host proxy (e.g. a "
+    "plain-HTTP model server on a host-loopback tunnel).",
+)
+@click.option(
     "--bind",
     "binds",
     multiple=True,
@@ -96,7 +104,8 @@ def sandbox_group() -> None:
 @click.option("--dry-run", is_flag=True, help="Print the plan as JSON; run nothing.")
 @click.argument("argv", nargs=-1, type=click.UNPROCESSED, required=True)
 def sandbox_exec(
-    image, run_root, timeout_s, egress_allow, binds, env_allow, size_mb, after,
+    image, run_root, timeout_s, egress_allow, egress_forward, binds, env_allow,
+    size_mb, after,
     name, pwd, dry_run, argv,
 ) -> None:  # fmt: skip
     """Run ARGV sealed: no network but --egress-allow, no host env but --env-allow.
@@ -126,6 +135,7 @@ def sandbox_exec(
             run_root=run_root,
             timeout_s=timeout_s,
             egress_allow=egress_allow,
+            egress_forward=egress_forward,
             binds=binds,
             env_allow=env_allow,
             size_mb=size_mb,
