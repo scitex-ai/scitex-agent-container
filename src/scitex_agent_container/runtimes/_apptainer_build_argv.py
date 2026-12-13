@@ -562,8 +562,11 @@ def build_run_argv(
             # runs behind the egress gateway; --overlay replaces
             # --writable-tmpfs (apptainer refuses both).
             from .._sandbox import drop_writable_tmpfs, netgw_wrap
+            from .._sandbox._argv import forward_strings
 
-            argv = drop_writable_tmpfs(argv) + netgw_wrap(preflighted)
+            argv = drop_writable_tmpfs(argv) + netgw_wrap(
+                preflighted, forward_strings(config)
+            )
         else:
             argv += preflighted
     # Jailed-capsule mount boundary (non-bypassable, fail-loud): forces

@@ -15,7 +15,7 @@ named by ``--env-allow`` (value intact); SAC itself is not visible; a second
 run sees none of the first run's files; ``--timeout`` stops the command and
 says so; a SIGTERM to sac is attributed to the caller; a ``pip download``
 restricted to the package index works; ``--run-root`` under /tmp is refused;
-outcome.json is complete.
+outcome.json is complete. ``--egress-forward``: test_sandbox_exec_live_forward.py.
 """
 
 from __future__ import annotations

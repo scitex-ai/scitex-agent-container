@@ -21,8 +21,15 @@ _ERROR_FIELDS = (
 )
 
 
-def probe_spec(plan, compiled: dict) -> dict:
-    protocol, url = plan.endpoint.protocol, plan.endpoint.url
+def probe_spec(plan, compiled: dict, config=None) -> dict:
+    """The host-side probe of ``plan``'s route.
+
+    ``config``: the route's agent config; a sealed forward's in-container URL
+    is probed at its host-side target (``_sandbox._spec.host_view_url``).
+    """
+    from .._sandbox._spec import host_view_url
+
+    protocol, url = plan.endpoint.protocol, host_view_url(config, plan.endpoint.url)
     headers = {
         "User-Agent": "scitex-agent-container/availability-probe",
         "X-SciTeX-Agent-ID": plan.agent_name,
@@ -91,9 +98,13 @@ def probe_key(spec: dict, token: str, *, timeout_s: float = 20) -> dict:
     billing = code == 402 or any(
         word in detail
         for word in (
-            "insufficient credits", "credits exhausted", "out of credits",
-            "subscription is required", "requires a subscription",
-            "quota exceeded", "usage limit exceeded",
+            "insufficient credits",
+            "credits exhausted",
+            "out of credits",
+            "subscription is required",
+            "requires a subscription",
+            "quota exceeded",
+            "usage limit exceeded",
         )
     )
     reason = (

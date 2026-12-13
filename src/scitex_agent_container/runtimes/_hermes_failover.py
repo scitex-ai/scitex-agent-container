@@ -163,7 +163,9 @@ def configure_failover(
             suppressed.append("model_config")
         from ._hermes_key_probe import probe_spec
 
-        pools[provider] = DeclaredPool(rows, suppressed, probe_spec(plan, compiled))
+        pools[provider] = DeclaredPool(
+            rows, suppressed, probe_spec(plan, compiled, route)
+        )
         # Custom routes resolve their key_env before attaching the pool. Native
         # routes use the pool directly; keep their unpooled base alias absent.
         if compiled["providers"]:

@@ -40,7 +40,7 @@ from pathlib import Path
 
 from ._layout import RunPaths, run_link
 from ._outcome import atomic_write_json, atomic_write_text, manifest, read_json, utc_now
-from ._proxy import EgressProxy
+from ._proxy import EgressProxy, split_target
 from ._watch import Deadline, SizeWatchdog, run_dir_bytes, start_tee
 
 __all__ = [
@@ -205,6 +205,8 @@ class SuperviseOptions:
 
     image: str
     egress_allow: tuple[tuple[str, int], ...] = ()
+    #: exact (ip, port) targets of spec.sandbox.egress.forward
+    egress_forward: tuple[tuple[str, int], ...] = ()
     allow_env: frozenset[str] = frozenset()
     size_mb: int = 0
     scrub_roots: tuple[Path, ...] = ()
@@ -219,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--agent", required=True)
     ap.add_argument("--image", required=True)
     ap.add_argument("--egress-allow", action="append", default=[])
+    ap.add_argument("--egress-forward", action="append", default=[])
     ap.add_argument("--allow-env", action="append", default=[])
     ap.add_argument("--size-mb", type=int, default=0)
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
@@ -244,6 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     opts = SuperviseOptions(
         image=a.image,
         egress_allow=tuple(allow),
+        egress_forward=tuple(split_target(t) for t in a.egress_forward),
         allow_env=frozenset(a.allow_env),
         size_mb=a.size_mb,
         scrub_roots=(state_dir.resolve(), rp.home.resolve()),
@@ -287,7 +291,11 @@ def supervise(run_dir: Path, cmd: list[str], opts: SuperviseOptions) -> int:
         }
     )
     proxy = EgressProxy(
-        rp.proxy_sock, rp.out, list(opts.egress_allow), ingress_path=rp.ingress_sock
+        rp.proxy_sock,
+        rp.out,
+        list(opts.egress_allow),
+        forward=list(opts.egress_forward),
+        ingress_path=rp.ingress_sock,
     )
     try:
         proxy.start()

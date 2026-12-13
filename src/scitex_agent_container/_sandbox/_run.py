@@ -135,7 +135,11 @@ def prepare_run_dir(sb: Any, name: str, *, record: dict | None = None) -> Path:
         d.mkdir(parents=True, mode=0o700, exist_ok=True)
     # Stdlib-only launchers the image's ``python3 -I`` runs BY PATH: the
     # egress gateway and the control-plane mask (``_mask.masked_argv``).
-    for src, dst in (("netgw.py", "netgw.py"), ("_hide.py", "hide.py")):
+    for src, dst in (
+        ("netgw.py", "netgw.py"),
+        ("netgw_wire.py", "netgw_wire.py"),  # loaded by netgw from its own dir
+        ("_hide.py", "hide.py"),
+    ):
         shutil.copyfile(Path(__file__).with_name(src), rp.bin / dst)
         os.chmod(rp.bin / dst, 0o444)
     atomic_write_json(
@@ -150,6 +154,7 @@ def prepare_run_dir(sb: Any, name: str, *, record: dict | None = None) -> Path:
             "sac_version": _sac_version(),
             "policy": {
                 "egress_allow": sb.egress_allow_strings,
+                "egress_forward": sb.egress_forward_strings,
                 "env_allow": list(sb.env_allow),
                 "model_key": sb.model_key,
                 "overlay_size_mb": sb.run_size_mb,

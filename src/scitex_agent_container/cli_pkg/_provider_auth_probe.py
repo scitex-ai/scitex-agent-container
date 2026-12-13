@@ -465,7 +465,10 @@ def probe_provider_auth(config, *, timeout: float = 5.0) -> ProviderAuthVerdict:
 
     claude = getattr(config, "claude", None)
     provider = getattr(claude, "provider", None) if claude is not None else None
-    base_url = str(getattr(provider, "base_url", "") or "")
+    from .._sandbox._spec import host_view_url
+
+    # A sealed forward's in-container URL is probed at its host-side target.
+    base_url = host_view_url(config, str(getattr(provider, "base_url", "") or ""))
     if _uses_hermes_responses(config, base_url):
         return _probe_hermes_responses_auth(
             config,

@@ -305,6 +305,27 @@ def transport_witness(commit, run, digest, query=api):
     }
 
 
+def check_stored_proof(stored, proof):
+    """Refuse a stored artifact proof that differs from the one recomputed now.
+
+    The proof binds the run ATTEMPT. Re-running only the failed jobs starts a
+    new attempt but reuses the build artifact (and its proof) from the earlier
+    attempt, so verification can never pass that way: name that case.
+    """
+    if stored == proof:
+        return
+    if isinstance(stored, dict) and stored.get("attempt") != proof.get("attempt"):
+        raise ValueError(
+            "failed-only re-run detected: re-run the whole workflow "
+            "(artifact proof was written in attempt "
+            + str(stored.get("attempt"))
+            + ", this is attempt "
+            + str(proof.get("attempt"))
+            + ")"
+        )
+    raise ValueError("artifact proof or byte identity differs")
+
+
 def main(query=api):
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -368,8 +389,8 @@ def main(query=api):
             json.dump(proof, stream, indent=2)
             stream.flush()
             os.fsync(stream.fileno())
-    elif json.loads(regular_bytes(path)) != proof:
-        raise ValueError("artifact proof or byte identity differs")
+    else:
+        check_stored_proof(json.loads(regular_bytes(path)), proof)
     if args.mode in {"verify-proof", "verify-index"}:
         digest = os.environ.get("RELEASE_ARTIFACT_DIGEST", "")
         if not digest:
