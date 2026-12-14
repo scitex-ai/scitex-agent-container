@@ -9,7 +9,8 @@ reader of ``<state_dir>/home`` land in the FRESH run's home:
 2. create ``<run.root>/<agent>/<run_id>/`` (0700) on durable disk, check
    free space, create the ``run.size``-capped sparse overlay image;
 3. point ``<state_dir>/home`` and ``<state_dir>/sandbox/run`` at it;
-4. write ``outcome.json`` (``status: prepared``).
+4. write ``outcome.json`` (``status: prepared``), with ``served_model``: the
+   model the provider reports serving (:mod:`._served_model`).
 
 ``end_run`` runs after the container is gone (``sac agents stop``): it adds
 the harness token usage and the files the run wrote, applies ``run.after``
@@ -40,6 +41,7 @@ from ._outcome import (
     read_json,
     utc_now,
 )
+from ._served_model import served_model_entry
 
 __all__ = [
     "SandboxRunError",
@@ -176,7 +178,9 @@ def begin_run(config: Any, state_dir: Path) -> Path | None:
     previous = current_run(state_dir)
     if previous is not None:
         end_run(config, state_dir)
-    run_dir = prepare_run_dir(sb, str(getattr(config, "name", "agent")))
+    # Which model actually serves this run, asked of the provider itself.
+    record = served_model_entry(config)
+    run_dir = prepare_run_dir(sb, str(getattr(config, "name", "agent")), record=record)
     _home_aside(state_dir / "home")
     _symlink(RunPaths(run_dir).home, state_dir / "home")
     _symlink(run_dir, run_link(state_dir))

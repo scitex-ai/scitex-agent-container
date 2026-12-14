@@ -86,6 +86,7 @@ def parse_provider_value(block: object) -> ProviderSpec | None:
         allowed_tools=list(allowed_tools),
         extra_headers=extra_headers,
         hermes_provider=hermes_provider,
+        identity_file=str(block.get("identity_file", "") or ""),
     )
 
 

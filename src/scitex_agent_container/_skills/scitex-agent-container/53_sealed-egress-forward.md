@@ -45,3 +45,11 @@ Rules (each is refused with a message otherwise):
 Verify a run: `<run_dir>/out/egress_allowed.jsonl` has `"forward": true` lines
 for the target; `outcome.json` `policy.egress_forward` lists `LPORT=IP:PORT`.
 Full guarantees: `docs/sandbox.md` "Plain-HTTP endpoints".
+
+Which model served the run: at start SAC asks `GET <base>/models` once from the
+HOST (forward listen mapped to its `to`; key in the header, 10 s, no retry) and
+writes `outcome.json` `served_model` = `{probed_at, base_url, models: [{id, root,
+max_model_len, owned_by, created}], identity, errors}`. Add
+`provider.identity_file: ~/path/endpoint.json` (the serve job's own JSON) to
+copy its content + sha256 into `served_model.identity`; secret-named keys are
+stripped. A failed probe or missing file is an `errors` entry, never a refusal.

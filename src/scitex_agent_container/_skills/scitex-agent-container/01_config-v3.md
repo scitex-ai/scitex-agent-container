@@ -107,6 +107,10 @@ spec:
   tell" (loud warning, start proceeds), not a refusal.
 * Migration: legacy block alone works silently; both blocks AGREEING are
   accepted; both DISAGREEING is a hard error naming both values.
+* `provider.identity_file` (optional, host path, `~` expanded): JSON the
+  serving side publishes (model revision, serve job id, ...). A sealed run
+  copies it (secret-named keys stripped) + its sha256 into `outcome.json`
+  `served_model.identity`, beside the `/models` answer probed at start.
 
 ## Auto-derived fields
 

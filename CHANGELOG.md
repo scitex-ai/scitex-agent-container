@@ -6,6 +6,22 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- A sealed run's `outcome.json` now records which model actually served it,
+  not just the engine name. At run start SAC asks the provider
+  `GET <base_url>/models` once from the host side (a `base_url` naming an
+  `egress.forward` listen address is probed at the forward's `to`), with the
+  key in the `Authorization` header and a 10 s timeout, and writes
+  `served_model: {probed_at, base_url, models: [{id, root, max_model_len,
+  owned_by, created}], identity, errors}`. The optional provider field
+  `identity_file` names a host JSON file the serving side publishes (model
+  revision, serve job id, container digest, ...); its parsed content and
+  sha256 go into `served_model.identity`. Keys named as a key, token, secret
+  or password (whole words, any spelling: `api_key`, `apiKey`,
+  `access_token`) are stripped and listed; `key_file` (a path) and counts
+  such as `max_tokens` are kept. A failed probe or a missing file is an `errors` entry, never a
+  refused start. The key value never appears in the record.
+
 ## [0.43.0] - 2026-12-13
 
 ### Added

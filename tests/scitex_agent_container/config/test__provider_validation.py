@@ -243,3 +243,37 @@ def test_native_shape_without_key_name_is_rejected():
     errors = validate_provider(block)
     # Assert
     assert any("auth_token_env" in e for e in errors)
+
+
+# ---------------------------------------------------------------------------
+# identity_file (served-model record)
+# ---------------------------------------------------------------------------
+
+
+def test_identity_file_path_is_accepted():
+    # Arrange
+    block = {**_VALID_DICT, "identity_file": "~/serve/endpoint.json"}
+    # Act
+    errors = validate_provider(block)
+    # Assert
+    assert errors == []
+
+
+def test_identity_file_empty_string_is_refused():
+    # Arrange
+    block = {**_VALID_DICT, "identity_file": ""}
+    # Act
+    errors = validate_provider(block)
+    # Assert
+    assert len(errors) == 1 and "identity_file" in errors[0]
+
+
+def test_identity_file_folds_into_the_provider_spec():
+    # Arrange
+    from scitex_agent_container.config._provider_parse import parse_provider_value
+
+    block = {**_VALID_DICT, "identity_file": "~/serve/endpoint.json"}
+    # Act
+    spec = parse_provider_value(block)
+    # Assert
+    assert spec.identity_file == "~/serve/endpoint.json"
