@@ -27,6 +27,23 @@ def _api_root(endpoint_url: str, protocol: str) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
 
 
+def _omits_reasoning_effort(plan: LaunchPlan, api_mode: str | None) -> bool:
+    """Whether the endpoint omits ``reasoning_effort``; refuses unenforceable cases."""
+    if "reasoning_effort" not in plan.endpoint.omit_request_fields:
+        return False
+    if api_mode != "chat_completions":
+        raise ValueError(
+            "omit_request_fields: reasoning_effort is enforceable for Hermes only "
+            f"on an openai-chat-completions endpoint, not {plan.endpoint.protocol!r}"
+        )
+    if plan.engine.reasoning_effort is not None:
+        raise ValueError(
+            "engine reasoning_effort contradicts the provider's omit_request_fields "
+            "(the server does not accept reasoning_effort); drop one of them"
+        )
+    return True
+
+
 def compile_hermes_config(
     plan: LaunchPlan,
     *,
@@ -160,6 +177,7 @@ def compile_hermes_config(
     }
     if run_budget_seconds is not None:
         agent["run_budget_seconds"] = run_budget_seconds
+    omit_reasoning = _omits_reasoning_effort(plan, api_mode)
     if plan.engine.reasoning_effort is not None:
         agent["reasoning_effort"] = plan.engine.reasoning_effort
     if system_prompt is not None:
@@ -185,7 +203,7 @@ def compile_hermes_config(
             # endpoint serves the bare agent model id).
             "provider": model_block["provider"],
             "model": model_block["default"],
-            "reasoning_effort": "xhigh",
+            **({} if omit_reasoning else {"reasoning_effort": "xhigh"}),
             "timeout": 60,
             "max_tokens": 4096,
         },
@@ -249,6 +267,15 @@ def compile_hermes_config(
             "env_passthrough": ["CCT_BOT_TOKEN", "CCT_AGENT_ID"],
         },
         "auxiliary": auxiliary,
+        **(
+            # Hermes resolves an unset effort through the model's capability
+            # record; supports_reasoning: false makes that "no reasoning config",
+            # so the custom profile emits no reasoning field on any request.
+            # Hermes keys custom endpoints as provider "custom" at runtime.
+            {"model_overrides": {"custom": {model: {"supports_reasoning": False}}}}
+            if omit_reasoning
+            else {}
+        ),
         **(
             {"goals": {"max_turns": goals.max_turns}}
             if goals.max_turns is not None

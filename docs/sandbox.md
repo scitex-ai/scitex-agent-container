@@ -79,7 +79,13 @@ NAMES, never values), `egress` (summary + log paths), `token_usage` (Hermes
 `state.db` totals when available), `files.home_written` and
 `files.overlay_written` (files in the overlay's `upper/`), `size` (limit + peak),
 `kind` / `command` / `output` for a plain-command run (below),
-`tool_calls` and `files.read` (from the harness's own transcript — Hermes `state.db` messages: every tool call with its arguments and result size, the paths passed to file-reading tools, and the first assistant-message time; `source` names it; no syscall trace), `layers`.
+`tool_calls` and `files.read` (from the harness's own transcript — Hermes `state.db` messages: every tool call with its arguments and result size, the paths passed to file-reading tools, and the first assistant-message time; `source` names it; no syscall trace), `layers`,
+`harness` (recorded at start), and `model_reachability` (`state`
+`ok`/`unreachable`/`unknown`, `successful_calls`, `failures`,
+`connection_failures`, `first_event_at` / `last_event_at` / `last_success_at` /
+`last_error_at`, `error_type`, `reason`; read from the harness's own log, with
+no grace at finalize; the same block appears live in `sac agents status <name>
+--json`; see the `54_model-reachability` skill).
 
 ## Host-side RPC still works
 

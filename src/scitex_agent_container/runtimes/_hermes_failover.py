@@ -38,6 +38,29 @@ def resolve_primary_key(config, resolver):
     )
 
 
+def _merge_model_overrides(rendered: dict, compiled: dict, engine_key: str) -> None:
+    """Carry a fallback engine's omitted request fields into the shared profile.
+
+    Hermes keys every SAC endpoint as provider ``custom`` and then by model id,
+    so two routes serving the same model id must agree about what they omit.
+    """
+    incoming = compiled.get("model_overrides", {}).get("custom", {})
+    current = rendered.get("model_overrides", {}).get("custom", {})
+    model = compiled["model"]["default"]
+    served = {rendered["model"]["default"]} | {
+        route.get("model") for route in rendered.get("fallback_providers", [])
+    }
+    if model in served and incoming.get(model) != current.get(model):
+        raise ValueError(
+            f"Hermes failover engine {engine_key!r} serves model {model!r} "
+            "with different omit_request_fields than another route"
+        )
+    if incoming:
+        rendered.setdefault("model_overrides", {}).setdefault("custom", {}).update(
+            incoming
+        )
+
+
 def _resolve_declared_key(config, name, resolver):
     """A declared slot without an installed secret must not block its siblings."""
     credential_config = deepcopy(config)
@@ -104,6 +127,7 @@ def configure_failover(
         provider = compiled["model"]["provider"]
         if index:
             rendered["providers"].update(compiled["providers"])
+            _merge_model_overrides(rendered, compiled, key)
             rendered["fallback_providers"].append(
                 {"provider": provider, "model": route.model}
             )
