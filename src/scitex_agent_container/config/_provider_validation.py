@@ -51,6 +51,13 @@ def validate_provider(provider_block: object) -> list[str]:
     if not isinstance(provider_block, dict):
         return []
     errors: list[str] = []
+    if "identity_file" in provider_block:
+        identity_file = provider_block.get("identity_file")
+        if not isinstance(identity_file, str) or not identity_file.strip():
+            errors.append(
+                "spec.claude.provider.identity_file must be a non-empty string "
+                f"(a host path to the serving side's JSON), got {identity_file!r}"
+            )
     native = provider_block.get("hermes_provider", "")
     if isinstance(native, str) and native.strip():
         # Native Hermes provider shape: {hermes_provider, auth_token_env}.

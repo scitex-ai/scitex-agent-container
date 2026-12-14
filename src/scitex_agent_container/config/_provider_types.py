@@ -133,3 +133,10 @@ class ProviderSpec:
     headers (opencode Go relay: ``x-opencode-session``). ``base_url`` must
     be empty in this shape; :attr:`auth_token_env` still names the host
     env var holding the key, which Hermes resolves from the agent env."""
+
+    identity_file: str = ""
+    """Optional HOST path (``~`` expanded) of a JSON document the serving
+    side publishes about what it serves (model revision, serve job id,
+    container digest, server version, ...). A sealed run copies its parsed
+    content and sha256 into ``outcome.json`` ``served_model.identity``;
+    keys whose name looks secret are stripped, never copied."""
