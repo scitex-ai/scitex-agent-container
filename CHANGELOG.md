@@ -6,6 +6,25 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-15
+
+### Added
+- A provider can declare request fields its server does not support, and the
+  harness never sends them: `provider.omit_request_fields: [reasoning_effort]`
+  (also accepted on a v4 `available_engines.<key>.endpoints.<protocol>`
+  entry). For Hermes on an OpenAI chat-completions `base_url`, SAC renders
+  `model_overrides.custom.<model>.supports_reasoning: false` and leaves
+  `reasoning_effort` out of the goal judge, so neither the agent nor the judge
+  puts any reasoning field on the wire from the first request on and the
+  server's default applies. Before, Hermes sent its default `medium`, a server
+  whose model accepts a narrower vocabulary answered HTTP 400, and only the
+  retry went out without the field. Verified by running the agent image's
+  Hermes against a request-capturing server
+  (`tests/integration/test_hermes_omit_request_fields_wire.py`). An unknown
+  field name, a native `hermes_provider`, a `/responses` endpoint, an engine
+  `reasoning_effort` beside the omission, or two failover routes disagreeing
+  about one model are load errors, never silent no-ops.
+
 ## [0.44.0] - 2026-12-15
 
 ### Added

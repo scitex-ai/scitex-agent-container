@@ -126,6 +126,18 @@ def validate_engine_entry(key: str, raw: object, *, namespace: str) -> list[str]
                 f"{path}.reasoning_effort must be one of "
                 f"{list(_REASONING_EFFORTS)} (got {str(effort)!r})."
             )
+        declared = raw.get("provider")
+        omitted = (
+            declared.get("omit_request_fields")
+            if isinstance(declared, Mapping)
+            else None
+        )
+        if isinstance(omitted, (list, tuple)) and "reasoning_effort" in omitted:
+            errors.append(
+                f"{path}.reasoning_effort contradicts "
+                f"{path}.provider.omit_request_fields, which says the server "
+                "does not accept reasoning_effort; drop one of them."
+            )
 
     max_ctx = raw.get("max_context_tokens")
     if max_ctx is not None:

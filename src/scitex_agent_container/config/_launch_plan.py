@@ -15,6 +15,7 @@ from ._delegation_types import (
     MAX_CONCURRENT_CHILDREN,
 )
 from ._provider_types import is_credential_header
+from ._request_fields import parse_omit_request_fields
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class Endpoint:
     auth_kind: str
     auth_env: str
     extra_headers: tuple[tuple[str, str], ...] = ()
+    omit_request_fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -130,7 +132,7 @@ def _endpoint(protocol: str, value: object, path: str) -> Endpoint:
     if protocol not in _PATHS:
         raise ValueError(f"{path}: unsupported protocol {protocol!r}")
     data = _mapping(value, path)
-    _keys(data, {"url", "auth", "extra_headers"}, path)
+    _keys(data, {"url", "auth", "extra_headers", "omit_request_fields"}, path)
     url = _text(data.get("url"), f"{path}.url")
     parsed = urlsplit(url)
     if (
@@ -179,7 +181,10 @@ def _endpoint(protocol: str, value: object, path: str) -> Endpoint:
             )
         seen_names.add(folded)
         headers.append((name, value))
-    return Endpoint(protocol, url, kind, env, tuple(headers))
+    omitted = parse_omit_request_fields(
+        data.get("omit_request_fields"), f"{path}.omit_request_fields"
+    )
+    return Endpoint(protocol, url, kind, env, tuple(headers), omitted)
 
 
 def compile_launch_plan(
@@ -261,6 +266,11 @@ def compile_launch_plan(
         effort = params.get("reasoning_effort")
         if effort is not None:
             effort = _text(effort, f"{path}.parameters.reasoning_effort")
+            if any("reasoning_effort" in e.omit_request_fields for e in endpoint_values):
+                raise ValueError(
+                    f"{path}.parameters.reasoning_effort contradicts an endpoint "
+                    "whose omit_request_fields says the server does not accept it"
+                )
         timeout_values = _mapping(entry.get("timeouts", {}), f"{path}.timeouts")
         _keys(
             timeout_values,
