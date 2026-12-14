@@ -16,8 +16,10 @@ versioning follows [SemVer](https://semver.org/).
   owned_by, created}], identity, errors}`. The optional provider field
   `identity_file` names a host JSON file the serving side publishes (model
   revision, serve job id, container digest, ...); its parsed content and
-  sha256 go into `served_model.identity`, with secret-named keys stripped and
-  listed. A failed probe or a missing file is an `errors` entry, never a
+  sha256 go into `served_model.identity`. Keys named as a key, token, secret
+  or password (whole words, any spelling: `api_key`, `apiKey`,
+  `access_token`) are stripped and listed; `key_file` (a path) and counts
+  such as `max_tokens` are kept. A failed probe or a missing file is an `errors` entry, never a
   refused start. The key value never appears in the record.
 
 ## [0.43.0] - 2026-12-13

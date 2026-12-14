@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -37,17 +38,40 @@ __all__ = ["identity_record", "served_model_entry", "served_model_record"]
 #: Seconds for the one ``/models`` request.
 PROBE_TIMEOUT_S = 10.0
 _MAX_BODY = 1 << 20
-_SECRET_NAME_PARTS = ("key", "token", "secret", "password")
+_SECRET_WORDS = frozenset(
+    {
+        "key",
+        "apikey",
+        "token",
+        "secret",
+        "password",
+        "passwd",
+        "credential",
+        "credentials",
+    }
+)
 #: Fields kept from each ``/models`` entry (vLLM adds ``root``, ``max_model_len``).
 _MODEL_FIELDS = ("id", "root", "max_model_len", "owned_by", "created")
 _REDACTED = "<redacted>"
 
 
+def _name_words(name: str) -> list[str]:
+    """``"apiKey"`` / ``"x-api-key"`` / ``"max_tokens"`` -> lower-case words."""
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)
+    return [w for w in re.split(r"[^A-Za-z0-9]+", spaced.casefold()) if w]
+
+
 def _is_secret_name(name: str) -> bool:
-    folded = name.casefold()
-    if folded == "key_file":
+    """A key, token, secret or password by NAME (whole words, not substrings).
+
+    Whole words so a count or a path survives: ``max_tokens``,
+    ``prompt_tokens`` and ``key_file`` (a path to the key, not the key)
+    are kept; ``api_key``, ``apiKey``, ``access_token``, ``db_password``
+    are stripped.
+    """
+    if name.casefold() == "key_file":
         return False
-    return any(part in folded for part in _SECRET_NAME_PARTS)
+    return any(w in _SECRET_WORDS for w in _name_words(name))
 
 
 def _strip_secrets(value: Any, path: str, stripped: list[str]) -> Any:

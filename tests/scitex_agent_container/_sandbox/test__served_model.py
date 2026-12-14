@@ -353,3 +353,48 @@ def test_the_written_record_carries_the_served_model(written_record):
         [EXPECTED_MODEL],
         "job-77",
     )
+
+
+SERVE_ENDPOINT_DOC = {
+    "node": "r1n05",
+    "host": "10.0.0.5",
+    "port": 18780,
+    "model": "qwen-reader",
+    "max_model_len": 32768,
+    "max_num_seqs": 16,
+    "tool_call_parser": "hermes",
+    "reasoning_parser": "qwen3",
+    "started_utc": "2026-12-15T00:00:00Z",
+    "ready_utc": "2026-12-15T00:05:00Z",
+    "ends_utc": "2026-12-15T06:00:00Z",
+    "job_id": "1234567",
+    "key_file": "/home/u/.scitex/genai/serve.key",
+    "model_path": "/models/Qwen3-32B",
+    "model_revision": "0123abcd",
+    "generation_config_sha256": "ab" * 32,
+    "sampling_override": {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "max_tokens": 4096},
+    "log_requests": True,
+    "request_log": "/scratch/u/serve/requests.jsonl",
+    "container_sha256": "cd" * 32,
+    "vllm_version": "0.11.0",
+    "selftest": {"ok": True, "prompt_tokens": 12, "completion_tokens": 3},
+}
+
+
+def test_a_serve_endpoint_file_is_copied_whole(tmp_path):
+    # Arrange: key_file is a PATH; max_tokens / *_tokens are counts
+    path = _identity(tmp_path, SERVE_ENDPOINT_DOC)
+    # Act
+    rec, _ = identity_record(str(path))
+    # Assert
+    assert rec["content"] == SERVE_ENDPOINT_DOC
+
+
+@pytest.mark.parametrize("name", ["apiKey", "x-api-key", "access_token", "client_secret"])
+def test_secret_names_in_any_spelling_are_stripped(tmp_path, name):
+    # Arrange
+    path = _identity(tmp_path, {"model": "m", name: "s3cr3t-value"})
+    # Act
+    rec, _ = identity_record(str(path))
+    # Assert
+    assert rec["content"] == {"model": "m"}
