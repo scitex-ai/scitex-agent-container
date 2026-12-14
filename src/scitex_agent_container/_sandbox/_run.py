@@ -10,12 +10,14 @@ reader of ``<state_dir>/home`` land in the FRESH run's home:
    free space, create the ``run.size``-capped sparse overlay image;
 3. point ``<state_dir>/home`` and ``<state_dir>/sandbox/run`` at it;
 4. write ``outcome.json`` (``status: prepared``), with ``served_model``: the
-   model the provider reports serving (:mod:`._served_model`).
+   model the provider reports serving (:mod:`._served_model`), and the
+   ``harness`` that will run.
 
 ``end_run`` runs after the container is gone (``sac agents stop``): it adds
-the harness token usage and the files the run wrote, applies ``run.after``
-(``remove`` deletes every layer but ``out/``; ``archive`` keeps them) and
-marks the record ``finalized``. ``secrets/`` is always deleted.
+the harness token usage, ``model_reachability`` (could the harness reach its
+model endpoint, :mod:`.._model_reachability`) and the files the run wrote,
+applies ``run.after`` (``remove`` deletes every layer but ``out/``;
+``archive`` keeps them) and marks the record ``finalized``. ``secrets/`` is always deleted.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .._model_reachability import model_reachability
 from ._env_policy import validate_sandbox_config
 from ._layout import RunPaths, run_link
 from ._outcome import (
@@ -180,6 +183,7 @@ def begin_run(config: Any, state_dir: Path) -> Path | None:
         end_run(config, state_dir)
     # Which model actually serves this run, asked of the provider itself.
     record = served_model_entry(config)
+    record["harness"] = getattr(config, "harness", None)
     run_dir = prepare_run_dir(sb, str(getattr(config, "name", "agent")), record=record)
     _home_aside(state_dir / "home")
     _symlink(RunPaths(run_dir).home, state_dir / "home")
@@ -339,6 +343,13 @@ def finalize_run(rp: RunPaths, *, teardown_verified: bool = True) -> dict:
             "available": False,
             "reason": "the harness left no usage record SAC can read",
         }
+        # The run is over, so no later call can recover: no grace period.
+        harness_name = rec.get("harness") or (
+            "hermes" if (rp.home / ".hermes").is_dir() else None
+        )
+        rec["model_reachability"] = model_reachability(
+            harness_name, [rp.home], grace_seconds=0
+        )
     shutil.rmtree(rp.secrets, ignore_errors=True)
     if teardown_verified:
         _apply_after_policy(rec, rp)

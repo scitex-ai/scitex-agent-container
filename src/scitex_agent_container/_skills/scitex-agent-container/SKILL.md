@@ -96,6 +96,7 @@ has no lifecycle launch adapter; Command Code is unregistered. See
 - [47_hermes-profile-resolution.md](47_hermes-profile-resolution.md) — profiles, project context, skills, judge errors
 - [48_model-availability.md](48_model-availability.md) — API preflights, caps, fresh restarts, Say Hi
 - [49_subscription-errors.md](49_subscription-errors.md) — entitlement/judge diagnosis and bounded recovery
+- [54](54_model-reachability.md) — `model_reachability`: endpoint gone → release the slot
 
 ### Lessons
 - [40_troubleshooting.md](40_troubleshooting.md) — troubleshooting
