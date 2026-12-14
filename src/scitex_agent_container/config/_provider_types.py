@@ -140,3 +140,8 @@ class ProviderSpec:
     container digest, server version, ...). A sealed run copies its parsed
     content and sha256 into ``outcome.json`` ``served_model.identity``;
     keys whose name looks secret are stripped, never copied."""
+
+    omit_request_fields: list[str] = field(default_factory=list)
+    """Request fields this provider's server does not support; the harness
+    never sends them (see :mod:`config._request_fields`). Supported:
+    ``reasoning_effort`` (Hermes, OpenAI chat-completions endpoints)."""

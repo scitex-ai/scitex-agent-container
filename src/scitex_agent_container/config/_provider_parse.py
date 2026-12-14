@@ -30,6 +30,16 @@ from ._provider_types import ProviderSpec
 __all__ = ["parse_provider_value", "provider_identity"]
 
 
+def _omit_fields(raw: object) -> list[str]:
+    """Known field names only; shape errors are reported by validate_provider."""
+    from ._request_fields import OMITTABLE_REQUEST_FIELDS
+
+    if not isinstance(raw, (list, tuple)):
+        return []
+    names = [str(item).strip() for item in raw if isinstance(item, str)]
+    return [name for name in OMITTABLE_REQUEST_FIELDS if name in names]
+
+
 def parse_provider_value(block: object) -> ProviderSpec | None:
     """Fold a declared provider value into a ``ProviderSpec`` or ``None``.
 
@@ -87,6 +97,7 @@ def parse_provider_value(block: object) -> ProviderSpec | None:
         extra_headers=extra_headers,
         hermes_provider=hermes_provider,
         identity_file=str(block.get("identity_file", "") or ""),
+        omit_request_fields=_omit_fields(block.get("omit_request_fields")),
     )
 
 

@@ -58,8 +58,21 @@ def validate_provider(provider_block: object) -> list[str]:
                 "spec.claude.provider.identity_file must be a non-empty string "
                 f"(a host path to the serving side's JSON), got {identity_file!r}"
             )
+    if "omit_request_fields" in provider_block:
+        from ._request_fields import omit_request_fields_errors
+
+        errors += omit_request_fields_errors(
+            provider_block.get("omit_request_fields"),
+            "spec.claude.provider.omit_request_fields",
+        )
     native = provider_block.get("hermes_provider", "")
     if isinstance(native, str) and native.strip():
+        if provider_block.get("omit_request_fields"):
+            errors.append(
+                "spec.claude.provider.omit_request_fields is not enforceable "
+                "for a native hermes_provider (Hermes' own provider profile "
+                "decides the wire fields); declare a base_url endpoint instead."
+            )
         # Native Hermes provider shape: {hermes_provider, auth_token_env}.
         # base_url must be absent/empty (Hermes owns the endpoint), the key
         # name is still required (Hermes resolves it from the agent env).

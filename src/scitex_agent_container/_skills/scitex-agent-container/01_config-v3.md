@@ -111,6 +111,15 @@ spec:
   serving side publishes (model revision, serve job id, ...). A sealed run
   copies it (secret-named keys stripped) + its sha256 into `outcome.json`
   `served_model.identity`, beside the `/models` answer probed at start.
+* `provider.omit_request_fields` (optional list): request fields the server
+  does not support; the harness never sends them, from the first request
+  on, so the server's default applies. Supported: `reasoning_effort`
+  (Hermes on an OpenAI chat-completions `base_url`; SAC renders
+  `model_overrides.custom.<model>.supports_reasoning: false` and drops the
+  goal judge's effort). Any other name, a native `hermes_provider`, a
+  `/responses` endpoint, or an engine `reasoning_effort` beside it is a
+  load error, never a silent no-op. Use it for e.g. a vLLM model whose
+  effort vocabulary rejects Hermes' default `medium` with HTTP 400.
 
 ## Auto-derived fields
 
