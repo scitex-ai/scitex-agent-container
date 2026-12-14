@@ -122,6 +122,7 @@ def _launch_plan(config: AgentConfig, *, launch_mode: str = "headless") -> Launc
             auth_kind="bearer",
             auth_env=str(provider.auth_token_env or ""),
             extra_headers=tuple((getattr(provider, "extra_headers", {}) or {}).items()),
+            omit_request_fields=tuple(getattr(provider, "omit_request_fields", ()) or ()),
         )
     model = str(config.model or "").strip()
     engine_key = str(config.engine_key or "").strip()
@@ -356,6 +357,7 @@ def _apply_verified_route(rendered: dict, selection: dict) -> None:
         "fallback_providers",
         "credential_pool_strategies",
         "sac_managed_model",
+        "model_overrides",
     ):
         if key in selection:
             rendered[key] = selection[key]
