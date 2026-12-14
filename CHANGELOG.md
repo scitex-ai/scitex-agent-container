@@ -6,6 +6,8 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-15
+
 ### Added
 - A sealed run's `outcome.json` now records which model actually served it,
   not just the engine name. At run start SAC asks the provider
