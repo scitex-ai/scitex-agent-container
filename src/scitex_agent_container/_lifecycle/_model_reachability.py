@@ -30,8 +30,10 @@ Any other engine, a missing log, or no model event yet is ``unknown`` with
 the reason stated. Only counts, timestamps and the exception class name are
 reported: never the log message, prompt text, URLs or keys.
 
-Timestamps are the log's own wall-clock strings (local time of the host
-that wrote them, ISO form, no zone), so the grace check uses local time.
+Timestamps are the log's own wall-clock strings (local time of whoever
+wrote them, ISO form, no zone). Ages are measured on that same clock: the
+writer's "now" is the last stamped line plus the time since the file was
+last written, so a container/host time-zone difference cannot skew them.
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ __all__ = [
 DEFAULT_GRACE_SECONDS = 120.0
 #: Relative to the harness HOME (``$HOME``), not ``$HERMES_HOME``.
 HERMES_AGENT_LOG = Path(".hermes") / "logs" / "agent.log"
-_MAX_LOG_BYTES = 64 * 1024 * 1024  # read at most the last 64 MiB
+_MAX_LOG_BYTES = 64 << 20  # read at most the last 64 MiB
 
 _LINE = re.compile(
     r"^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:,(?P<ms>\d{1,6}))?\s+"
@@ -206,6 +208,23 @@ def _tail_lines(path: Path) -> list[str]:
     return lines[1:] if size > _MAX_LOG_BYTES else lines
 
 
+def _log_clock_now(lines: list[str], written_ago: float) -> float | None:
+    """ "Now" on the clock of whoever wrote the log, not of this reader.
+
+    The log's timestamps are the writer's local wall clock (its time zone
+    may differ from this host's). The last stamped line was written when the
+    file was last modified, so writer-now = last stamp + time since that
+    write. Grace ages are then differences on one clock.
+    """
+    for raw in reversed(lines):
+        m = _LINE.match(raw)
+        if m is not None:
+            last = _epoch(m.group("ts"))
+            if last is not None:
+                return last + written_ago
+    return None
+
+
 def assess_hermes_log(
     log_path: Path,
     *,
@@ -218,10 +237,13 @@ def assess_hermes_log(
         return unknown("no Hermes agent.log to read", harness="hermes")
     try:
         lines = _tail_lines(log_path)
+        written_ago = max(0.0, time.time() - log_path.stat().st_mtime)
     except OSError as exc:
         return unknown(
             f"Hermes agent.log unreadable ({type(exc).__name__})", harness="hermes"
         )
+    if now is None:
+        now = _log_clock_now(lines, written_ago)
     verdict = assess_lines(lines, grace_seconds=grace_seconds, now=now)
     verdict.update(harness="hermes", source="hermes logs/agent.log")
     return verdict

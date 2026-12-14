@@ -11,7 +11,7 @@ import os
 import time
 from pathlib import Path
 
-from scitex_agent_container._model_reachability import (
+from scitex_agent_container._lifecycle._model_reachability import (
     HERMES_AGENT_LOG,
     assess_hermes_log,
     model_reachability,
@@ -52,10 +52,22 @@ def _connection_failure(epoch: float) -> list[str]:
     ] + [FAILED.format(t=_t(epoch), text="Connection error.")]
 
 
-def _write_log(home: Path, lines: list[str]) -> Path:
+def _write_log(
+    home: Path, lines: list[str], *, written_ago: float | None = None
+) -> Path:
+    """Write ``lines`` and date the file as Hermes would have.
+
+    The file's mtime is when its last line was logged (``written_ago``
+    seconds ago; by default the last line's own stamp on this host's clock).
+    """
     log = home / HERMES_AGENT_LOG
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if written_ago is None:
+        last = time.mktime(time.strptime(lines[-1][:19], "%Y-%m-%d %H:%M:%S"))
+        written_ago = time.time() - last
+    stamp = time.time() - written_ago
+    os.utime(log, (stamp, stamp))
     return log
 
 
@@ -126,6 +138,16 @@ def test_zero_successful_calls_is_unreachable(tmp_path):
 def test_recent_failure_within_grace_is_unknown(tmp_path):
     # Arrange
     log = _write_log(tmp_path, _connection_failure(time.time() - 5))
+    # Act
+    verdict = assess_hermes_log(log, grace_seconds=120)
+    # Assert
+    assert verdict["state"] == "unknown"
+
+
+def test_writer_in_another_time_zone_does_not_age_a_fresh_failure(tmp_path):
+    # Arrange: the writer's clock is 9 h behind ours; failure is 10 s old there
+    lines = _connection_failure(time.time() - 9 * 3600 - 10)
+    log = _write_log(tmp_path, lines, written_ago=10)
     # Act
     verdict = assess_hermes_log(log, grace_seconds=120)
     # Assert
@@ -213,7 +235,7 @@ def test_newest_log_among_homes_wins(tmp_path):
     # Arrange
     stale = _write_log(tmp_path / "a", [OK.format(t=_t(T0), n=1)])
     _write_log(tmp_path / "b", _connection_failure(T0 + 50))
-    old = time.time() - 1000
+    old = T0 - 1000
     os.utime(stale, (old, old))
     # Act
     verdict = model_reachability("hermes", [tmp_path / "a", tmp_path / "b"])

@@ -14,9 +14,9 @@ reader of ``<state_dir>/home`` land in the FRESH run's home:
    ``harness`` that will run.
 
 ``end_run`` runs after the container is gone (``sac agents stop``): it adds
-the harness token usage, ``model_reachability`` (could the harness reach its
-model endpoint, :mod:`.._model_reachability`) and the files the run wrote,
-applies ``run.after`` (``remove`` deletes every layer but ``out/``;
+the harness token usage, ``model_reachability`` (could the harness reach
+its model endpoint; :mod:`.._lifecycle._model_reachability`), the files the
+run wrote, applies ``run.after`` (``remove`` deletes every layer but ``out/``;
 ``archive`` keeps them) and marks the record ``finalized``. ``secrets/`` is always deleted.
 """
 
@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .._model_reachability import model_reachability
+from .._lifecycle._model_reachability import model_reachability
 from ._env_policy import validate_sandbox_config
 from ._layout import RunPaths, run_link
 from ._outcome import (

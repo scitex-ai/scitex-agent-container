@@ -6,24 +6,28 @@ config is a plain namespace carrying only the fields the block reads.
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 from types import SimpleNamespace
 
+from scitex_agent_container._lifecycle._model_reachability import HERMES_AGENT_LOG
 from scitex_agent_container._lifecycle._status_reachability import reachability_block
-from scitex_agent_container._model_reachability import HERMES_AGENT_LOG
 
-T = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 10))
 FAILED_LINE = (
-    f"{T},981 ERROR [s] agent.conversation_loop: API call failed after 3 "
+    "{t},981 ERROR [s] agent.conversation_loop: API call failed after 3 "
     "retries. Connection error. | provider=custom"
 )
 
 
 def _state_dir(tmp_path: Path) -> Path:
+    """A home whose Hermes log ended with a connection failure 10 s ago."""
+    then = time.time() - 10
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(then))
     log = tmp_path / "state" / "home" / HERMES_AGENT_LOG
     log.parent.mkdir(parents=True)
-    log.write_text(FAILED_LINE + "\n", encoding="utf-8")
+    log.write_text(FAILED_LINE.format(t=stamp) + "\n", encoding="utf-8")
+    os.utime(log, (then, then))
     return tmp_path / "state"
 
 

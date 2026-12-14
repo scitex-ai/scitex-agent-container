@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from scitex_agent_container._model_reachability import HERMES_AGENT_LOG
+from scitex_agent_container._lifecycle._model_reachability import HERMES_AGENT_LOG
 from scitex_agent_container._sandbox._layout import RunPaths
 from scitex_agent_container._sandbox._outcome import atomic_write_json, read_json
 from scitex_agent_container._sandbox._run import finalize_run

@@ -1,7 +1,7 @@
 """``model_reachability`` for ``sac agents status``: where the harness log lives.
 
-The verdict itself is :func:`scitex_agent_container._model_reachability.model_reachability`;
-this module only names the host-side ``$HOME`` candidates of one agent: the
+The verdict itself is :func:`._model_reachability.model_reachability`; this
+module only names the host-side ``$HOME`` candidates of one agent: the
 state-dir home (a sealed run's ``<state_dir>/home`` links to the live run's
 home) and, for a directory-overlay spec, the overlay's upper home. Status
 must never fail on this read, so any error is an ``unknown`` verdict.
@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .._model_reachability import (
+from ._model_reachability import (
     DEFAULT_GRACE_SECONDS,
     model_reachability,
     unknown,
