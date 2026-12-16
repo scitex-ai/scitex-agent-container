@@ -371,7 +371,7 @@ sac mcp show-tool agent_send --json       # one registered input schema
 sac mcp doctor                           # installation/registration checks
 sac mcp validate-connections --json       # Claude Code observation; no restart request
 sac skills list / get                     # bundled agent-facing skills
-sac dev skills install [--dry-run]        # → ~/.scitex/dev/skills/ (canonical store) + Hermes exposure
+sac dev skills install [--dry-run]        # → ~/.scitex/skills/agent-container/public/ + Hermes exposure
 
 # Federated scheduled jobs (delegates to scitex-dev ecosystem)
 sac dev service list / install / uninstall   # kind=service
@@ -402,17 +402,18 @@ immutable detached snapshot, with no stale-source bypass.
 ```bash
 sac dev skills list                        # bundled skill files
 sac dev skills get 01_installation         # print one skill
-sac dev skills install                     # canonical store + Hermes exposure
+sac dev skills install                     # skills layout + Hermes exposure
 sac dev skills install --dry-run           # preview without linking
-sac dev skills install --no-hermes-symlink # store only, skip Hermes exposure
-sac dev skills install --claude-symlink    # (legacy) also expose to Claude Code
+sac dev skills install --no-hermes-symlink # layout only, skip Hermes exposure
+sac dev skills install --dest /tmp/s       # flat symlink into /tmp/s/ instead
 ```
 
-- **Canonical store:** `~/.scitex/dev/skills/scitex-agent-container/` — `$SCITEX_DIR`-resolved,
-  the same store `scitex-dev dev skills install` manages (single source of truth, do not fork it).
-  `~/.local/state/scitex/dev/skills/` is a legacy XDG location: the pre-existing
-  `~/.claude/skills/scitex` symlink still points there, but current `scitex-dev` installs
-  land under `~/.scitex/dev/skills/`.
+- **Skills layout:** `~/.scitex/skills/agent-container/public/scitex-agent-container/` —
+  `$SCITEX_DIR`-resolved. `sac dev skills install` delegates to scitex-dev's layout
+  install (`scitex-dev dev skills install --package scitex-agent-container`), which
+  also links each skill into `~/.claude/skills/` and `~/.codex/skills/`.
+  `~/.scitex/dev/skills/` is deprecated: scitex-dev keeps it as a one-release shim, and
+  `sac` falls back to it only when the installed scitex-dev predates the layout.
 - **Hermes first:** install exposes the package at `~/.hermes/skills/scitex-agent-container/`
   by default (Hermes is the first-option harness; Claude Code is legacy). Opt out with
   `--no-hermes-symlink`.
