@@ -111,7 +111,7 @@ def _snapshot(child, state_dir):
 
 @pytest.fixture
 def main_short_run(real_upstream_server):
-    """Signal only a ready native child, preserving the original 5s/2s budgets."""
+    """Signal only a ready native child and wait for its own exit."""
     base, _recorder = real_upstream_server
     with proxy_workspace() as (root, child_env):
         state_root = root / "rt"
@@ -144,7 +144,10 @@ def main_short_run(real_upstream_server):
                 # healthy read and fails fast if the child exits.
                 wait_for_proxy(child, state_dir, base, timeout=30.0)
                 child.send_signal(signal.SIGTERM)
-                rc = child.wait(timeout=2.0)
+                # 30 s, not 2 s: after SIGTERM the child still opens its log file,
+                # and on #1853 the runner's disk held that call for over 2 s.
+                # wait() returns as soon as the child exits.
+                rc = child.wait(timeout=30.0)
             except Exception as exc:
                 snapshot = _snapshot(child, state_dir)
                 output.seek(0, 2)
