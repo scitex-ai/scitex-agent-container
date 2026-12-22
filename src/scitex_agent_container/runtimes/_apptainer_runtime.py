@@ -71,6 +71,7 @@ from ._apptainer_build_argv import (
     build_run_argv as _build_run_argv_impl,
 )
 from ._process_exit import exited_within
+from ._shutting_down import TEARDOWN_WAIT_S, wait_for_teardown
 from .base import RuntimeBase
 
 logger = slogging.getLogger(__name__)
@@ -364,6 +365,17 @@ class ApptainerContainerRuntime(RuntimeBase):
                 _STOP_GRACE_S,
             )
         return True
+
+    def wait_for_teardown(
+        self, config: AgentConfig, timeout_s: float = TEARDOWN_WAIT_S
+    ) -> None:
+        """Let the container of an agent that has ended finish shutting down."""
+        pid = self._read_pid(config)
+        if pid is not None:
+            state_dir = self._state_dir(config)
+            wait_for_teardown(
+                config.name, pid, state_dir, state_dir / APPTAINER_PID_FILE, timeout_s
+            )
 
     def is_running(self, config: AgentConfig) -> bool:
         pid = self._read_pid(config)
