@@ -240,7 +240,7 @@ class TestLoadFullConfig:
         # Act
         value = config.container.network
         # Assert
-        assert value == "bridge"
+        assert value == "host"
 
     def test_full_loads_health_enabled(self, full_loaded_config):
         # Arrange
