@@ -28,6 +28,7 @@ def _commands(name: str) -> str:
         ("apptainer-base.def", "fc-list :lang=ja"),
         ("apptainer-scitex.def", "python -m compileall -q -j 0 /opt/venv-sac/lib"),
         ("apptainer-scitex.def", "/opt/python-packages.txt"),
+        ("apptainer-scitex.def", "font.family: DejaVu Sans, Noto Sans CJK JP"),
         ("apptainer-scitex.def", "from scitex._mcp import get_server"),
     ],
 )

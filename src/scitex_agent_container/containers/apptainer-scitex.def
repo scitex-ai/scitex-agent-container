@@ -507,6 +507,14 @@ EOF
     test -x /opt/venv-sac/bin/scitex
     /opt/venv-sac/bin/python -c 'from scitex._mcp import get_server; assert callable(get_server)'
 
+    # ---- 6b. Japanese in plain matplotlib -------------------------------
+    # Matplotlib's default font has no Japanese and does not look for another
+    # one, so labels became boxes even with the font installed. Naming both
+    # families keeps DejaVu Sans for Latin text and uses Noto for the rest.
+    MPLRC=$(/opt/venv-sac/bin/python -c 'import matplotlib; print(matplotlib.get_data_path())')/matplotlibrc
+    sed -i 's/^#font\.family:.*/font.family: DejaVu Sans, Noto Sans CJK JP/' "$MPLRC"
+    /opt/venv-sac/bin/python -c 'import matplotlib as m; f=m.rcParamsDefault["font.family"]; assert f == ["DejaVu Sans", "Noto Sans CJK JP"], f'
+
     # ---- 7. Precompile the venv ----------------------------------------
     # uv installs without .pyc files and the image is read-only at run time,
     # so every fresh container compiled each import again on its first tool

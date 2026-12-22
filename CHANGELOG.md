@@ -7,6 +7,7 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
 - Container images ship a Japanese font (`fonts-noto-cjk`), precompiled Python
   files in `/opt/venv-sac`, and every exact package version in
   `/opt/python-packages.txt`.
