@@ -8,6 +8,7 @@ remains supported for operators who keep their own policy executable.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -27,6 +28,7 @@ __all__ = [
     "WorktreePlan",
     "WorktreePolicyError",
     "WorktreePolicyProof",
+    "check_task_worktree_policy",
     "enforce_task_worktree_policy",
     "plan_task_worktree",
     "refresh_task_worktree_owner",
@@ -664,6 +666,16 @@ def enforce_task_worktree_policy(
     )
     setattr(config, "_worktree_policy_proof", proof)
     return proof
+
+
+def check_task_worktree_policy(config: Any) -> None:
+    """Refuse an inadmissible workspace early, leaving ``config`` untouched.
+
+    Planning points ``config.workdir`` at the planned worktree. Before that
+    worktree exists, a later provisioning call on the same config would inspect
+    a missing directory and refuse every first start, so check a copy.
+    """
+    enforce_task_worktree_policy(copy.copy(config), provision=False)
 
 
 def refresh_task_worktree_owner(config: Any) -> None:

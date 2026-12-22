@@ -12,6 +12,10 @@ versioning follows [SemVer](https://semver.org/).
   treated that as a failed reading, dropped the 7d figure as well, and
   `sac agents start` refused with "quota unknown". A missing 5h window is now
   stored and shown as unknown (never 0%); a missing 7d figure still fails.
+- The first start of an agent whose worktree does not exist yet works again.
+  The early worktree check pointed the agent at the planned worktree before it
+  was created, so provisioning failed with "git inspection failed ... No such
+  file or directory".
 
 ## [0.47.0] - 2026-12-15
 
