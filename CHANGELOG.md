@@ -59,6 +59,9 @@ versioning follows [SemVer](https://semver.org/).
 - An agent can continue a Claude session that was started without sac: set
   `spec.claude.session: resume` and `resume_id`. The first start copies the
   transcript from the host user's `~/.claude/projects`; the original is kept.
+- A headless Claude agent's reply belongs to the message it answers. When Claude
+  had also run a turn of its own, such as after a restart that ended background
+  commands, the sender got that turn's (often empty) text. Needs a new image.
 - Stopping a headless agent waits up to 10 s for its process to exit. A restart
   could start the new container while the old one was still shutting down.
 - `sac agents restart` no longer reports a good restart of a headless agent as
