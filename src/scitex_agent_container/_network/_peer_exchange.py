@@ -20,6 +20,11 @@ from scitex_dev.status import StatusCode, is_exchange_id
 
 POLL_INTERVAL_S = 0.1
 
+#: How long an interactive send looks for an early verdict. A terminal agent
+#: that is mid-turn refuses the turn right after the receipt, and nothing is
+#: queued; without this look the sender was told "accepted, do not resend".
+EARLY_VERDICT_S = 5.0
+
 
 def resolve_turn_response(
     url: str,
@@ -32,13 +37,26 @@ def resolve_turn_response(
     """Return a canonical receipt promptly or resolve it to final delivery.
 
     ``wait_for_final=False`` is the interactive-send contract: validate the
-    responder's HTTP 202 receipt, return its exchange identity and poll hint,
-    and leave delivery finality to the exchange resource. ``True`` retains
-    the explicitly synchronous peer-call contract.
+    responder's HTTP 202 receipt, then look for an early verdict for at most
+    :data:`EARLY_VERDICT_S`. A refused turn raises
+    ``TurnNotDeliveredError``. A turn that
+    is still pending returns its exchange identity and poll hint. ``True``
+    retains the explicitly synchronous peer-call contract.
     """
     exchange_id = _receipt_exchange_id(payload, http_status=http_status)
     if not wait_for_final:
+        from ._peer_timeout import TurnNotDeliveredError
+        from .peer import PeerError
+
         status_url = _exchange_url(url, exchange_id)
+        try:
+            return _poll_exchange(
+                url, exchange_id, timeout_s=min(timeout_s, EARLY_VERDICT_S)
+            )
+        except TurnNotDeliveredError:
+            raise
+        except PeerError:
+            pass  # no verdict yet, or none readable: report the receipt
         return (
             f"Turn accepted (exchange {exchange_id}); delivery is pending and "
             f"non-final. Do not resend it. Poll with `{_poll_hint(status_url)}`."
@@ -98,7 +116,11 @@ def _poll_exchange(
     accepted_body: dict[str, Any] | None = None,
 ) -> str:
     """Poll one accepted exchange to a terminal status within one deadline."""
-    from ._peer_timeout import PeerTimeoutPending, _ProbeTransportError
+    from ._peer_timeout import (
+        PeerTimeoutPending,
+        TurnNotDeliveredError,
+        _ProbeTransportError,
+    )
     from .peer import PeerError
 
     status_url = _exchange_url(url, exchange_id)
@@ -154,7 +176,7 @@ def _poll_exchange(
                 "This confirms delivery, not agent completion; completion "
                 "feedback is asynchronous."
             )
-        raise PeerError(
+        raise TurnNotDeliveredError(
             f"turn exchange {exchange_id} concluded with {status.kind}/{status.code}: "
             f"{message or 'no detail supplied'}; inspect the final result with "
             f"`{hint}` before retrying"
