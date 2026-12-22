@@ -6,6 +6,24 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Agents start again on accounts without a 5h usage window. The usage API now
+  answers `"five_hour": null` and reports weekly limits only; the quota cache
+  treated that as a failed reading, dropped the 7d figure as well, and
+  `sac agents start` refused with "quota unknown". A missing 5h window is now
+  stored and shown as unknown (never 0%); a missing 7d figure still fails.
+- The first start of an agent whose worktree does not exist yet works again.
+  The early worktree check pointed the agent at the planned worktree before it
+  was created, so provisioning failed with "git inspection failed ... No such
+  file or directory".
+- A start is no longer stopped because of an earlier start: the launch check
+  read an old apptainer FATAL from the append-only `stdout.log` and killed a
+  container that was booting. Each launch now writes a marker and only the text
+  after the last one counts.
+- Claude TUI agents pass the current folder-trust question. Claude Code now
+  preselects "No, exit" in a menu without numbers; sac moves to "Yes" and
+  confirms only once the screen shows it selected.
+
 ## [0.47.0] - 2026-12-15
 
 ### Added

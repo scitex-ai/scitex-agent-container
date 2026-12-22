@@ -48,7 +48,7 @@ from ._start_preflight import (  # noqa: F401
 )
 from ._start_prelaunch import run_prelaunch
 from ._start_supervision import start_background_supervision
-from ._worktree_policy import enforce_task_worktree_policy
+from ._worktree_policy import check_task_worktree_policy, enforce_task_worktree_policy
 
 
 def _should_clear_persisted_session(
@@ -213,7 +213,7 @@ def agent_start(
             config.claude.session = session_override
         if resume_id_override is not None:
             config.claude.resume_id = resume_id_override
-        enforce_task_worktree_policy(config, provision=False)
+        check_task_worktree_policy(config)
     # The PRE-LAUNCH GAUNTLET — every gate that must hold before the
     # runtime is built and before any forced stop, so a refusal never
     # tears down a running agent it cannot bring back: the two

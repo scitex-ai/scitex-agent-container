@@ -28,6 +28,10 @@ from typing import Iterator
 
 import pytest
 
+from scitex_agent_container._lifecycle._launch_fatal import (
+    LAUNCH_MARKER,
+    apptainer_fatal,
+)
 from scitex_agent_container._lifecycle._launch_verify import (
     SKIPPED,
     UNVERIFIED,
@@ -481,3 +485,25 @@ def test_a_clean_boot_log_still_verifies_up(clean_window_env, tmp_path: Path) ->
     )
     # Assert
     assert verdict.status == VERIFIED_UP
+
+
+def test_an_old_fatal_above_the_launch_marker_is_ignored(tmp_path: Path) -> None:
+    """The log is append-only: a healthy launch refreshes the mtime of a file
+    that still holds the previous launch FATAL (measured 2026-12-22)."""
+    # Arrange
+    log = tmp_path / "stdout.log"
+    log.write_text(f"{_APPTAINER_FATAL}\n{LAUNCH_MARKER}\nINFO: booting\n")
+    # Act
+    found = apptainer_fatal(tmp_path, ("stdout.log",), launched_at=time.time())
+    # Assert
+    assert found is None
+
+
+def test_a_fatal_below_the_launch_marker_is_reported(tmp_path: Path) -> None:
+    # Arrange
+    log = tmp_path / "stdout.log"
+    log.write_text(f"INFO: earlier run\n{LAUNCH_MARKER}\n{_APPTAINER_FATAL}\n")
+    # Act
+    found = apptainer_fatal(tmp_path, ("stdout.log",), launched_at=time.time())
+    # Assert
+    assert found is not None and found[1].startswith("FATAL")
