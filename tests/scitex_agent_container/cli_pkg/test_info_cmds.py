@@ -112,6 +112,11 @@ def tmp_home(tmp_path, env_save_restore):
     real env-based seam -- no monkeypatch on ``Path``.
     """
     env_save_restore.set("HOME", str(tmp_path))
+    # The suite points the runtime dir elsewhere; ``tail`` honours that setting.
+    env_save_restore.set(
+        "SCITEX_AGENT_CONTAINER_RUNTIME_DIR",
+        str(tmp_path / ".scitex" / "agent-container" / "runtime"),
+    )
     return tmp_path
 
 
