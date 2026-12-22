@@ -167,8 +167,15 @@ def codex_config_overrides(config: AgentConfig) -> list[str]:
     # Codex applies a linked worktree's trust to its Git repository root.
     # That extra path comes only from SAC's typed neutral-policy plan, never
     # from a spec-authored repository hint or a broad parent directory.
-    for workdir in _trusted_project_paths(config):
-        flags += ["-c", f'projects.{json.dumps(workdir)}.trust_level="trusted"']
+    # One table value, never `projects."<path>".trust_level`: Codex splits the
+    # name at every dot, quoted or not, and exits on a path such as
+    # `/repo/.worktrees/agent` (measured on 0.179.0, 2026-12-22).
+    trusted = ",".join(
+        f'{json.dumps(path)}={{trust_level="trusted"}}'
+        for path in _trusted_project_paths(config)
+    )
+    if trusted:
+        flags += ["-c", f"projects={{{trusted}}}"]
     max_ctx = getattr(config, "max_context_tokens", None)
     if max_ctx:
         flags += _override("model_context_window", int(max_ctx))

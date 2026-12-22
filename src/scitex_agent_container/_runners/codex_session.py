@@ -242,6 +242,18 @@ def _final_response_from_items(items: Sequence[Any]) -> str:
     return fallback
 
 
+def _codex_stderr(codex: Any) -> str:
+    """What the Codex process printed before it failed, ready to append.
+
+    The SDK keeps these lines but leaves them out of some errors: a process
+    that exits early surfaces as a bare "Broken pipe".
+    """
+    client = getattr(getattr(codex, "_client", None), "_sync", None)
+    lines = list(getattr(client, "_stderr_lines", None) or [])
+    text = "\n".join(str(line) for line in lines[-20:]).strip()
+    return f"; codex said: {text[-2000:]}" if text else ""
+
+
 # ---------------------------------------------------------------------------
 # The session
 # ---------------------------------------------------------------------------
@@ -362,6 +374,7 @@ class CodexSession:
         except Exception as exc:  # stx-allow: fallback (reason: the SDK surface here is a subprocess spawn + JSON-RPC handshake + auth; every failure shape must reach the caller as one actionable CodexSessionError, never a bare OSError/JsonRpcError from an unrelated frame)
             raise CodexSessionError(
                 f"codex session failed to open for {self.agent_name!r}: {exc}"
+                f"{_codex_stderr(self._codex)}"
             ) from exc
         self.thread_id = getattr(self._thread, "id", None) or self.thread_id
         self._started = True

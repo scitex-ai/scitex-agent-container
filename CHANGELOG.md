@@ -42,6 +42,15 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents check` reports a workdir that `start` would refuse, such as a
   folder that is not a git repository. It said "Ready to deploy" before. `start`
   now names the remedy in one line instead of a traceback.
+- Codex agents start in sac's own worktrees. The trusted folder was passed as
+  part of a setting name, which Codex splits at dots, so it exited on every
+  path with a dot such as `.worktrees/`.
+- Headless Codex agents continue their conversation after a restart. The
+  runner did not record it, so every restart began a new one.
+- Codex agents on a ChatGPT subscription no longer receive the host's
+  `OPENAI_API_KEY`, which Codex could have used instead of the subscription.
+- A Codex agent that fails to open reports what Codex printed, not only
+  "Broken pipe".
 - `sac agents create` declares `to_home_layers`, so a new spec no longer
   starts with a warning that it must be migrated.
 - `sac agents check` no longer says "Ready to deploy" when the workdir is
