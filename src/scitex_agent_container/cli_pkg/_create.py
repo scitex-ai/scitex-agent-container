@@ -135,8 +135,10 @@ class _CreateCommand(click.Command):
 
 
 def _accounts_root() -> Path:
-    """The anthropic account store, mirroring ``_account.codex_account``."""
-    return Path.home() / ".scitex" / "agent-container" / "accounts" / "anthropic"
+    """The Claude account store that ``sac accounts`` reads and writes."""
+    from .._state.account_store import _store_path
+
+    return _store_path(None, Path.home())
 
 
 def _discover_credentials_pool_block() -> tuple[str, bool]:
@@ -450,6 +452,12 @@ def scaffold_agent(
     _adopt_agent_dir(agent_dir, name)
 
     system_msg(f"Wrote {spec_path} (template={kind}).")
+    workdir = Path.home() / "proj" / name
+    if not workdir.is_dir():
+        system_msg(
+            f"Next: create {workdir} (the agent's workdir), or change workdir "
+            f"and its bind in the spec; then run `sac agents check {name}`."
+        )
     return spec_path
 
 

@@ -51,7 +51,9 @@ spec:
   # banned). Edit to a `sac host list` peer name to pin it elsewhere,
   # or use `hosts:` for one instance per host.
   host: {host}
-  workdir: ~/proj/{name}
+  # The directory the agent starts in. It mounts nothing by itself: the
+  # matching bind is under apptainer.binds. Change both together.
+  workdir: {home}/proj/{name}
   python-venv: ""
   user: ""
   to_home: ./to_home
@@ -69,7 +71,8 @@ spec:
 
   apptainer:
     image: sac-base
-    binds: []
+    binds:
+      - {home}/proj/{name}:{home}/proj/{name}:rw
     env: {{}}
     raw_args: []
     post: ""
