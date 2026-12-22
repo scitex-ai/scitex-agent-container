@@ -36,6 +36,9 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents create` writes a spec that can start: the minimal template now
   mounts the agent's workdir, and the account list is read from the store that
   `sac accounts` uses instead of a folder that does not exist.
+- An agent can continue a Claude session that was started without sac: set
+  `spec.claude.session: resume` and `resume_id`. The first start copies the
+  transcript from the host user's `~/.claude/projects`; the original is kept.
 - `sac agents create` declares `to_home_layers`, so a new spec no longer
   starts with a warning that it must be migrated.
 - `sac agents check` no longer says "Ready to deploy" when the workdir is
