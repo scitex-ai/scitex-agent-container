@@ -6,6 +6,14 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- `sac agents create` writes a spec that can start: the minimal template now
+  mounts the agent's workdir, and the account list is read from the store that
+  `sac accounts` uses instead of a folder that does not exist.
+- `sac agents check` no longer says "Ready to deploy" when the workdir is
+  missing on this machine or is not mounted into the container.
+- `sac agents tail` honours `SCITEX_AGENT_CONTAINER_RUNTIME_DIR`.
+
 ## [0.47.0] - 2026-12-15
 
 ### Added
