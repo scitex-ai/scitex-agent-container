@@ -17,6 +17,9 @@ versioning follows [SemVer](https://semver.org/).
   response must send `"wait": true`. Agents pick this up with a new image.
 
 ### Fixed
+- `spec.container.network: none` and `bridge` are refused. They were accepted
+  but never applied, so the agent kept full network access. Use `spec.sandbox`
+  for an agent without network access.
 - Agents start again on accounts without a 5h usage window. The usage API now
   answers `"five_hour": null` and reports weekly limits only; the quota cache
   treated that as a failed reading, dropped the 7d figure as well, and

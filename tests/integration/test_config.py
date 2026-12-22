@@ -61,7 +61,7 @@ FULL_CONFIG = {
         "container": {
             "image": "my-image:latest",
             "volumes": ["/data:/data"],
-            "network": "bridge",
+            "network": "host",
         },
         "health": {
             "enabled": True,
@@ -240,7 +240,7 @@ class TestLoadFullConfig:
         # Act
         value = config.container.network
         # Assert
-        assert value == "bridge"
+        assert value == "host"
 
     def test_full_loads_health_enabled(self, full_loaded_config):
         # Arrange
