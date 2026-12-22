@@ -21,7 +21,9 @@ liveness checks use real PIDs of real processes.
 from __future__ import annotations
 
 import errno
+import json
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -237,6 +239,46 @@ def test_a_live_pid_reads_as_running(tmp_path) -> None:
     state_dir = tmp_path / "state"
     state_dir.mkdir()
     (state_dir / "pid").write_text(f"{os.getpid()}\n")
+    # Act
+    running = INV.agent_running_from_state_dir(state_dir)
+    # Assert
+    assert running is True
+
+
+def test_a_stopped_headless_agent_reads_as_not_running(tmp_path) -> None:
+    """Its container pid is a live system process on the host."""
+    # Arrange
+    state_dir = tmp_path / "state"
+    state_dir.mkdir()
+    (state_dir / "pid").write_text(f"{os.getpid()}\n")
+    (state_dir / "exit.json").write_text(json.dumps({"ts": time.time() + 1}))
+    # Act
+    running = INV.agent_running_from_state_dir(state_dir)
+    # Assert
+    assert running is False
+
+
+def test_an_older_exit_record_does_not_hide_a_live_agent(tmp_path) -> None:
+    """The record belongs to an earlier launch."""
+    # Arrange
+    state_dir = tmp_path / "state"
+    state_dir.mkdir()
+    (state_dir / "pid").write_text(f"{os.getpid()}\n")
+    (state_dir / "exit.json").write_text(json.dumps({"ts": time.time() - 60}))
+    # Act
+    running = INV.agent_running_from_state_dir(state_dir)
+    # Assert
+    assert running is True
+
+
+def test_a_container_still_unmounting_reads_as_running(tmp_path) -> None:
+    """The overlay is mounted until the Apptainer process has gone."""
+    # Arrange
+    state_dir = tmp_path / "state"
+    state_dir.mkdir()
+    (state_dir / "pid").write_text(f"{os.getpid()}\n")
+    (state_dir / "exit.json").write_text(json.dumps({"ts": time.time() + 1}))
+    (state_dir / "apptainer_pid").write_text(f"{os.getpid()}\n")
     # Act
     running = INV.agent_running_from_state_dir(state_dir)
     # Assert

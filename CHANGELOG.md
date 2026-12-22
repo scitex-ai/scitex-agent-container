@@ -21,6 +21,9 @@ versioning follows [SemVer](https://semver.org/).
   response must send `"wait": true`. Agents pick this up with a new image.
 
 ### Fixed
+- A restarted headless agent uses the packages of a new image. sac took a
+  process number from inside the old container for a running agent and refused
+  to clear the outdated copies in the agent's own layer.
 - `sac agents start` right after a stop starts the agent. While the old
   container was still unmounting, which takes minutes on a busy disk, it said
   "already running" and launched nothing. It now waits up to 180 s, and fails
