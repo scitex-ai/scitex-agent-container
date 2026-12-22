@@ -218,7 +218,7 @@ ci_tmpdir_cleanup() {
 #      exactly it — a job that creates no direct child after setup has a mtime
 #      frozen at job start. Design to that worst case: the floor must
 #      therefore exceed the longest a job can legitimately LIVE. pytest-matrix
-#      caps at `timeout-minutes: 45`, but the release workflow's test job sets
+#      caps at `timeout-minutes: 60`, but the release workflow's test job sets
 #      NO timeout-minutes and inherits GitHub's 6-HOUR platform default. 24 h is
 #      4x that ceiling. The asymmetry justifies erring large: too small deletes
 #      a LIVE job's scratch and produces a baffling red release, while too large

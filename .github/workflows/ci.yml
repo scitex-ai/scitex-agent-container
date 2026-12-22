@@ -61,8 +61,9 @@ jobs:
     uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@7dcc970a0424d379c6190e826b881850c7c79f9b
     with:
       runs_on: ${{ vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
-      # Operator 2026-11-18: 45-minute legs at CI_XDIST_WORKERS=2 (shared default 30).
-      timeout_minutes: 45
+      # Operator 2026-12-22: 60-minute legs at CI_XDIST_WORKERS=2 (shared default 30);
+      # the suite takes 44 and was cut off at the earlier 45.
+      timeout_minutes: 60
       # A throwaway postgres:16 service container per leg; the reusable exports
       # SCITEX_STORE_DSN at it and tests/_store_isolation.py adopts that as the
       # test database. Tests never reach the live fleet DB (2026-11-19: CI on
