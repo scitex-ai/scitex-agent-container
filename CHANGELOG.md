@@ -36,6 +36,9 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents create` writes a spec that can start: the minimal template now
   mounts the agent's workdir, and the account list is read from the store that
   `sac accounts` uses instead of a folder that does not exist.
+- Sealed runs (`spec.sandbox`, `sac sandbox exec`) can no longer look up names
+  through the host. On hosts with systemd-resolved, Apptainer mounted its socket
+  into the container, which answered for any name despite the closed network.
 - `sac agents create` declares `to_home_layers`, so a new spec no longer
   starts with a warning that it must be migrated.
 - `sac agents check` no longer says "Ready to deploy" when the workdir is

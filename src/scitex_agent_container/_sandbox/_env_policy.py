@@ -103,6 +103,7 @@ def validate_sandbox_config(config: Any) -> None:
     for flag in (
         "--net",
         "--network",
+        "--dns",
         "--overlay",
         "--workdir",
         "--writable",
