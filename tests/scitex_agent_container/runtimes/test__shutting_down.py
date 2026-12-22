@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from scitex_agent_container._lifecycle._runtime_select import _get_runtime
 from scitex_agent_container._lifecycle._stop_escalate import (
     ensure_previous_runtime_down,
 )
@@ -128,3 +129,20 @@ def test_a_restart_does_not_kill_a_container_that_is_unmounting(
     )
     # Assert
     assert killed == []
+
+
+@pytest.mark.parametrize("harness", ["anthropic", "codex"])
+def test_the_runtime_a_start_selects_waits_as_well(harness, spawn):
+    """``start`` talks to a wrapper, which has to pass the wait on."""
+    # Arrange
+    config = AgentConfig(name=f"ends-{harness}", runtime="headless", harness=harness)
+    selected = _get_runtime(config)
+    state_dir = ApptainerContainerRuntime._state_dir(config)
+    state_dir.mkdir(parents=True, exist_ok=True)
+    _record_launch(state_dir, spawn(1.0).pid)
+    _record_exit(state_dir, time.time() + 1)
+    was_running = selected.is_running(config)
+    # Act
+    selected.wait_for_teardown(config)
+    # Assert
+    assert (was_running, selected.is_running(config)) == (True, False)
