@@ -39,6 +39,8 @@ versioning follows [SemVer](https://semver.org/).
 - Codex agents start in sac's own worktrees. The trusted folder was passed as
   part of a setting name, which Codex splits at dots, so it exited on every
   path with a dot such as `.worktrees/`.
+- Headless Codex agents continue their conversation after a restart. The
+  runner did not record it, so every restart began a new one.
 - Codex agents on a ChatGPT subscription no longer receive the host's
   `OPENAI_API_KEY`, which Codex could have used instead of the subscription.
 - A Codex agent that fails to open reports what Codex printed, not only

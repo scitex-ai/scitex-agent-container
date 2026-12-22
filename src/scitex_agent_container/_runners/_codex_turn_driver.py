@@ -38,6 +38,7 @@ from typing import Any
 import scitex_logging as slogging
 
 from ..config._harness_registry import CODEX_SDK, HARNESS_DESCRIPTORS
+from ._codex_saved_thread import remember_thread, thread_to_resume
 from ._harness_session import Message
 from ._harness_turn_pump import drive_harness_turn
 from ._quota_incident import QuotaBlockedError, quota_admits
@@ -93,7 +94,8 @@ async def run_codex_conversation(
     thread instead of starting a fresh one. A resume the SDK rejects
     fails the session OPEN, loudly — never a silent fresh start under a
     caller-supplied id, which would promise a continuity that does not
-    exist.
+    exist. Without one, the agent continues its own last conversation
+    (:mod:`._codex_saved_thread`).
 
     ``max_restarts`` / ``restart_backoff_s`` are accepted per the
     turn-driver contract but unused: the app-server subprocess is owned
@@ -127,7 +129,8 @@ async def run_codex_conversation(
 
     factory = session_factory if session_factory is not None else _default_session_factory()
     try:
-        session = factory(name, thread_id=resume_session_id)
+        thread_id = resume_session_id or thread_to_resume(state_dir)
+        session = factory(name, thread_id=thread_id)
         await session.start()
     except Exception as exc:  # stx-allow: fallback (reason: init failure is terminal — record + drain so producers don't hang, mirroring the openai driver's session-open path; the daemon accounts the early return)
         logger.error("codex session failed to open for %s: %s", name, exc)
@@ -387,6 +390,7 @@ async def _drain_codex_inbox(
                             else:
                                 steered.response.set_exception(exc)
                     raise
+            remember_thread(state_dir, env.session_id)
             # One terminal result includes all accepted steering input.
             for steered in steered_envs:
                 steered.session_id = env.session_id
