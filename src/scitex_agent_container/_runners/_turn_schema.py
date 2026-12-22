@@ -10,6 +10,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from scitex_dev.status import is_exchange_id
 
 
 class TurnRequest(BaseModel):
@@ -22,6 +23,17 @@ class TurnRequest(BaseModel):
     dispatch_id: str | None = Field(default=None, min_length=1)
     from_agent: str | None = Field(default=None, min_length=1)
     visible_delivery_id: str | None = Field(default=None, min_length=1)
+    # A sender that retries repeats its exchange id, so the turn runs once.
+    exchange_id: str | None = None
+    # Hold the response open until the agent has replied (see _session_http).
+    wait: StrictBool = False
+
+    @field_validator("exchange_id")
+    @classmethod
+    def exchange_id_must_be_canonical(cls, value: str | None) -> str | None:
+        if value is not None and not is_exchange_id(value):
+            raise ValueError("must be a canonical xch_ exchange id")
+        return value
 
     @field_validator("text")
     @classmethod
