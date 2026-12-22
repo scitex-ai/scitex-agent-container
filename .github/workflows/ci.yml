@@ -58,7 +58,7 @@ concurrency:
 # workflows that between them want one optional token. Fixed on merit.
 jobs:
   pytest-matrix:
-    uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@7dcc970a0424d379c6190e826b881850c7c79f9b
+    uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@29ed56078b01211f8a042ef5405ebe26f345141c
     with:
       runs_on: ${{ vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
       # Operator 2026-12-22: 60-minute legs at CI_XDIST_WORKERS=2 (shared default 30);
