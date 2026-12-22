@@ -226,8 +226,8 @@ def test_release_gate_is_the_pr_gate_workflow_at_the_same_revision():
     )
 
 
-def test_pr_and_release_test_legs_share_the_45_minute_limit():
-    """Operator 2026-11-18: sac's pytest legs get 45 minutes (shared default
+def test_pr_and_release_test_legs_share_the_60_minute_limit():
+    """Operator 2026-12-22: sac's pytest legs get 60 minutes (shared default
     is 30) at CI_XDIST_WORKERS=2; the PR and release gates must agree."""
     # Arrange
     pr_with = _load(PR_GATE_WORKFLOW)["jobs"]["pytest-matrix"]["with"]
@@ -237,6 +237,6 @@ def test_pr_and_release_test_legs_share_the_45_minute_limit():
 
     # Assert
     assert (pr_with.get("timeout_minutes"), release_with.get("timeout_minutes")) == (
-        45,
-        45,
+        60,
+        60,
     )
