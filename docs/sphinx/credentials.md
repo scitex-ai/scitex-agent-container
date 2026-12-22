@@ -21,6 +21,14 @@ from the local ID token: email, display name, ChatGPT account ID, plan,
 organization, subscription dates, and last refresh time. This decoding is for
 status display only and is never used as an authorization decision.
 
+Codex agents on the same account share this stored file: the agent's
+`CODEX_HOME/auth.json` is a symlink to it and the account folder is mounted in
+the container, so a login renewed by one agent reaches the others. Sessions stay
+in the agent's own `CODEX_HOME`. `codex logout` inside one agent logs out every
+agent on that account. The `~/.codex` login on the host stays a separate copy,
+and a Codex refresh token works once, so give sac its own login instead of
+sharing the one you use directly.
+
 The extractor returns an explicit allowlist. It never returns the ID, access,
 or refresh token, and never returns `OPENAI_API_KEY`. API-key login mode shows
 only that the mode is configured because no user identity claims are available.
