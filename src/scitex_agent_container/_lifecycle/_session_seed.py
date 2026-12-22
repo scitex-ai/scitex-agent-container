@@ -68,5 +68,8 @@ def seed_pinned_session_id(config: AgentConfig, runtime: Any) -> bool:
     if read_session_id_for(config, runtime, state_dir) is not None:
         return False
 
+    from ._session_adopt import adopt_host_transcript
+
+    adopt_host_transcript(config, state_dir, resume_id)
     write_session_id(state_dir, resume_id)
     return True
