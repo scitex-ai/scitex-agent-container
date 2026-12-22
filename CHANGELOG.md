@@ -38,6 +38,8 @@ versioning follows [SemVer](https://semver.org/).
   `sac accounts` uses instead of a folder that does not exist.
 - `sac agents check` no longer says "Ready to deploy" when the workdir is
   missing on this machine or is not mounted into the container.
+- `sac agents start` says a headless agent is ready only once its message
+  port accepts connections, so a message sent right after it is not refused.
 - `sac agents tail` honours `SCITEX_AGENT_CONTAINER_RUNTIME_DIR`.
 - `sac agents send` to a headless agent no longer reports an error after the
   agent received the message. The headless runner now answers `POST /v1/turn`
