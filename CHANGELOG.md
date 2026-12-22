@@ -6,6 +6,13 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Agents start again on accounts without a 5h usage window. The usage API now
+  answers `"five_hour": null` and reports weekly limits only; the quota cache
+  treated that as a failed reading, dropped the 7d figure as well, and
+  `sac agents start` refused with "quota unknown". A missing 5h window is now
+  stored and shown as unknown (never 0%); a missing 7d figure still fails.
+
 ## [0.47.0] - 2026-12-15
 
 ### Added

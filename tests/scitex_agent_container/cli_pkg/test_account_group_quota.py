@@ -99,6 +99,39 @@ def test_account_quota_json_emits_deterministic_shape(
     }
 
 
+_NO_5H_WINDOW_PAYLOAD = {
+    "accounts": {
+        "alpha@example.com": {"short": "alpha", "h5": None, "d7": 3.0, "ttl_h": 7.74}
+    }
+}
+
+
+def test_account_quota_human_says_unknown_without_a_5h_window(
+    tmp_path: Path, env_save_restore
+) -> None:
+    # Arrange
+    cache = _write_cache(tmp_path, _NO_5H_WINDOW_PAYLOAD)
+    env_save_restore.set("SAC_QUOTA_CACHE_PATH", str(cache))
+    env_save_restore.set("CLAUDE_AGENT_ACCOUNT", "alpha-example-com")
+    # Act
+    result = CliRunner().invoke(account, ["get-quota"])
+    # Assert
+    assert result.output.strip() == "account=alpha 5h=unknown 7d=3 percent ttl=7.74h"
+
+
+def test_account_quota_json_is_null_without_a_5h_window(
+    tmp_path: Path, env_save_restore
+) -> None:
+    # Arrange
+    cache = _write_cache(tmp_path, _NO_5H_WINDOW_PAYLOAD)
+    env_save_restore.set("SAC_QUOTA_CACHE_PATH", str(cache))
+    env_save_restore.set("CLAUDE_AGENT_ACCOUNT", "alpha-example-com")
+    # Act
+    result = CliRunner().invoke(account, ["get-quota", "--json"])
+    # Assert
+    assert json.loads(result.stdout)["used_pct_5h"] is None
+
+
 _ROUNDING_PAYLOAD = {
     "accounts": {
         "x@y.z": {

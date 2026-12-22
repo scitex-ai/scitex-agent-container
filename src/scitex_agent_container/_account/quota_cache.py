@@ -254,8 +254,8 @@ def read_quota_entry(
             ``$SAC_QUOTA_CACHE_PATH`` → ``DEFAULT_QUOTA_CACHE_PATH``.
 
     Returns:
-        Dict copy of the cache entry with keys ``short``, ``h5``, ``d7``,
-        ``ttl_h`` (and any other entry-level fields the host adds in the
+        Dict copy of the cache entry with keys ``short``, ``h5`` (``None``
+        when the usage API reports no 5h window), ``d7``, ``ttl_h`` (and any other entry-level fields the host adds in the
         future — we copy the whole dict so additions surface to callers
         without a code change). ``None`` on any failure mode.
 
@@ -292,7 +292,8 @@ def read_quota_entry(
         if (
             isinstance(v, dict)
             and v.get("short") == short
-            and _is_number(v.get("h5"))
+            # None = the API reports no 5h window; anything else must be a number.
+            and (v.get("h5") is None or _is_number(v.get("h5")))
             and _is_number(v.get("d7"))
             and _is_number(v.get("ttl_h"))
         ):
@@ -316,7 +317,7 @@ def build_a2a_metadata() -> dict[str, Any]:
     Field shape:
         {
           "account":          <short, str>,
-          "used_pct_5h":      <h5, float>,
+          "used_pct_5h":      <h5, float; key omitted when unknown>,
           "used_pct_7d":      <d7, float>,
           "token_ttl_hours":  <ttl_h, float>,
         }
@@ -324,12 +325,14 @@ def build_a2a_metadata() -> dict[str, Any]:
     entry = read_quota_entry()
     if entry is None:
         return {}
-    return {
+    metadata = {
         META_KEY_ACCOUNT: entry["short"],
-        META_KEY_PCT_5H: entry["h5"],
         META_KEY_PCT_7D: entry["d7"],
         META_KEY_TTL_H: entry["ttl_h"],
     }
+    if entry.get("h5") is not None:
+        metadata[META_KEY_PCT_5H] = entry["h5"]
+    return metadata
 
 
 # ---------------------------------------------------------------------------
