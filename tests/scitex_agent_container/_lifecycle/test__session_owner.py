@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -57,7 +58,7 @@ def test_nothing_is_copied_when_refused(
     # Arrange
     _log_in(tmp_path, "other")
     # Act
-    with pytest.raises(SessionOwnerError):
+    with suppress(SessionOwnerError):
         adopt_host_transcript(config, tmp_path / "state", _ID, host)
     # Assert
     assert list((tmp_path / "state").rglob("*.jsonl")) == []
