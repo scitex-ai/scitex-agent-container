@@ -14,11 +14,11 @@ from scitex_agent_container.config import AgentConfig
 from scitex_agent_container.runtimes._apptainer_codex_env import (
     _codex_sdk_routing_flags,
     preflight_subscription,
-    sync_subscription_auth,
+    share_subscription_auth,
 )
 
 
-def test_selected_subscription_account_is_copied_to_private_codex_home(
+def test_selected_subscription_account_is_linked_into_codex_home(
     tmp_path: Path, env_save_restore
 ) -> None:
     # Arrange
@@ -39,13 +39,12 @@ def test_selected_subscription_account_is_copied_to_private_codex_home(
     config.subscription_account = "openai:account-one"
     destination_home = tmp_path / "agent-codex-home"
     # Act
-    destination = sync_subscription_auth(config, destination_home)
+    account_dir = share_subscription_auth(config, destination_home)
     # Assert
-    assert (
-        destination,
-        destination.read_bytes() if destination else b"",
-        os.stat(destination).st_mode & 0o777 if destination else 0,
-    ) == (destination_home / "auth.json", b'{"auth_mode":"chatgpt"}', 0o600)
+    assert (account_dir, (destination_home / "auth.json").resolve()) == (
+        source.parent.resolve(),
+        source.resolve(),
+    )
 
 
 def test_headless_subscription_preserves_model_provider_and_reasoning_effort() -> None:

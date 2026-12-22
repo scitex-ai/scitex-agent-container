@@ -25,6 +25,7 @@ from typing import Any
 
 from scitex_agent_container._account.quota_cache import read_quota_entry
 from scitex_agent_container._account.quota_cache_refresh import refresh_quota_cache
+from scitex_agent_container._creds._pick_healthy import pick_healthy_account
 
 # Deterministic clock so TTL math is exact.
 _NOW = 1_000_000.0
@@ -56,7 +57,7 @@ def _fetcher(canned: dict[str, dict[str, Any]]):
     return _fetch
 
 
-def _ok(h5: float, d7: float) -> dict[str, Any]:
+def _ok(h5: float | None, d7: float | None) -> dict[str, Any]:
     return {"used_pct_5h": h5, "used_pct_7d": d7, "error": None}
 
 
@@ -528,3 +529,81 @@ def test_merge_preserves_prior_entry_on_failure(tmp_path: Path) -> None:
     entry = read_quota_entry(account="a-gmail-com", cache_path=cache)
     # Assert — the stale-but-good prior entry is still there.
     assert entry is not None and entry["h5"] == 5.0
+
+
+# ---------------------------------------------------------------------------
+# No 5h window: the API answers ``"five_hour": null`` (every account, 2026-12)
+# ---------------------------------------------------------------------------
+
+
+def _refresh_without_5h(tmp_path: Path) -> tuple[dict[str, Any], Path]:
+    store = tmp_path / "store"
+    _make_account(store, "ywatanabe-scitex-ai", ttl_hours=7.5)
+    cache = tmp_path / "quota-cache.json"
+    result = refresh_quota_cache(
+        home=tmp_path,
+        store_dir=store,
+        cache_path=cache,
+        usage_fetcher=_fetcher({"ywatanabe-scitex-ai": _ok(None, 3.0)}),
+        now=_NOW,
+    )
+    return result, cache
+
+
+def test_missing_5h_window_is_not_a_refresh_failure(tmp_path: Path) -> None:
+    # Arrange
+    home = tmp_path
+    # Act
+    result, _cache = _refresh_without_5h(home)
+    # Assert
+    assert (result["ok"], result["failed"]) == (1, 0)
+
+
+def test_missing_5h_window_keeps_the_7d_figure_readable(tmp_path: Path) -> None:
+    # Arrange
+    _result, cache = _refresh_without_5h(tmp_path)
+    # Act
+    entry = read_quota_entry(account="ywatanabe-scitex-ai", cache_path=cache)
+    # Assert
+    assert entry is not None and entry["d7"] == 3.0
+
+
+def test_missing_5h_window_is_unknown_not_zero(tmp_path: Path) -> None:
+    # Arrange
+    _result, cache = _refresh_without_5h(tmp_path)
+    # Act
+    entry = read_quota_entry(account="ywatanabe-scitex-ai", cache_path=cache)
+    # Assert
+    assert entry is not None and entry["h5"] is None
+
+
+def test_missing_5h_window_still_lets_the_boot_picker_choose(tmp_path: Path) -> None:
+    # Arrange
+    _result, cache = _refresh_without_5h(tmp_path)
+    # Act
+    picked = pick_healthy_account(
+        preferred="ywatanabe-scitex-ai",
+        store_dir=tmp_path / "store",
+        home=tmp_path,
+        quota_cache_path=cache,
+        require_quota_evidence=True,
+        now=_NOW,
+    )
+    # Assert
+    assert picked == "ywatanabe-scitex-ai"
+
+
+def test_missing_7d_window_is_still_a_refresh_failure(tmp_path: Path) -> None:
+    # Arrange
+    store = tmp_path / "store"
+    _make_account(store, "ywatanabe-scitex-ai", ttl_hours=7.5)
+    # Act
+    result = refresh_quota_cache(
+        home=tmp_path,
+        store_dir=store,
+        cache_path=tmp_path / "quota-cache.json",
+        usage_fetcher=_fetcher({"ywatanabe-scitex-ai": _ok(19.0, None)}),
+        now=_NOW,
+    )
+    # Assert
+    assert result["failed"] == 1

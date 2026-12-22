@@ -400,7 +400,8 @@ def _verify_by_heartbeat(
         never, since a heartbeat short-circuits the loop. See
         :func:`._launch_fatal.apptainer_fatal`.
     (1) a beat stamped at/after ``launched_at`` (and not the old run's
-        ``stopping`` farewell) → VERIFIED_UP. Note what this does and
+        ``stopping`` farewell), and the message port accepting when the
+        agent has one → VERIFIED_UP. Note what the beat does and
         does not prove: something wrote a beat. Fleet-wide on 2026-08-19
         all but one of ~118 beats came from ``listen-tui-observer``, not
         from the runner, which is why (0) must precede it.
@@ -418,7 +419,10 @@ def _verify_by_heartbeat(
     missing was any path that reached it when apptainer had FATAL'd.
     """
     from .._runners._session_state import read_heartbeat
+    from ._launch_port import accepts_connections, message_address
 
+    address = message_address(config)
+    missing = "no fresh heartbeat"
     heartbeat_path = state_dir / "heartbeat.json"
     log_candidates = ("stdout.log", "boot.stderr.log")
     deadline = launched_at + window
@@ -448,16 +452,21 @@ def _verify_by_heartbeat(
                 and float(ts) >= launched_at
                 and state != _STATE_STOPPING
             ):
-                waited = max(0.0, now_fn() - launched_at)
-                return LaunchVerdict(
-                    VERIFIED_UP,
-                    f"ready: first fresh heartbeat at {_iso(float(ts))} "
-                    f"(state={state}, pid {beat.get('pid')}), "
-                    f"{waited:.1f}s after launch",
-                    None,
-                    "",
-                    waited,
-                    str(heartbeat_path),
+                if address is None or accepts_connections(address):
+                    waited = max(0.0, now_fn() - launched_at)
+                    return LaunchVerdict(
+                        VERIFIED_UP,
+                        f"ready: fresh heartbeat at {_iso(float(ts))} "
+                        f"(state={state}, pid {beat.get('pid')}), "
+                        f"{waited:.1f}s after launch",
+                        None,
+                        "",
+                        waited,
+                        str(heartbeat_path),
+                    )
+                missing = (
+                    "a fresh heartbeat but no answer on the message port "
+                    f"{address[0]}:{address[1]}"
                 )
         if not _runtime_reports_running(runtime, config):
             waited = max(0.0, now_fn() - launched_at)
@@ -465,8 +474,7 @@ def _verify_by_heartbeat(
             return LaunchVerdict(
                 VERIFIED_FAILED,
                 f"container process is DEAD {waited:.1f}s after launch "
-                "(runtime.is_running -> False) and no fresh heartbeat was "
-                "ever written",
+                f"(runtime.is_running -> False); it left {missing}",
                 str(log_path) if log_path else None,
                 _tail(log_path),
                 waited,
@@ -477,7 +485,7 @@ def _verify_by_heartbeat(
             log_path = _first_existing(state_dir, log_candidates)
             return LaunchVerdict(
                 UNVERIFIED,
-                f"no fresh heartbeat within {window:g}s — the container "
+                f"{missing} within {window:g}s — the container "
                 "process still reports running, but nothing proves the "
                 "agent came up",
                 str(log_path) if log_path else None,

@@ -17,6 +17,8 @@ from typing import Callable
 
 import scitex_logging as slogging
 
+from ._trust_prompt import trust_cursor_on_no, trust_cursor_on_yes
+
 logger = slogging.getLogger(__name__)
 
 
@@ -565,6 +567,18 @@ PROMPT_HANDLERS: list[PromptHandler] = [
         name="file-trust-radio",
         detect=_detect_file_trust_radio,
         keys=["1", "Enter"],  # "1. Yes, I trust this folder"
+        priority=8,
+    ),
+    PromptHandler(
+        name="file-trust-select-yes",
+        detect=trust_cursor_on_no,
+        keys=["Down"],  # "No, exit" is preselected; Enter here would quit
+        priority=8,
+    ),
+    PromptHandler(
+        name="file-trust-confirm-yes",
+        detect=trust_cursor_on_yes,
+        keys=["Enter"],
         priority=8,
     ),
     PromptHandler(

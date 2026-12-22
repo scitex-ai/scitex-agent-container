@@ -47,10 +47,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-__all__ = ["FATAL_PREFIX", "MTIME_SLACK_S", "apptainer_fatal"]
+__all__ = ["FATAL_PREFIX", "LAUNCH_MARKER", "MTIME_SLACK_S", "apptainer_fatal"]
 
 #: apptainer prefixes its fatal diagnostics with this, at line start.
 FATAL_PREFIX = "FATAL"
+
+#: Line the runtime appends to ``stdout.log`` immediately before each launch.
+#:
+#: The log is append-only, so a healthy launch refreshes its mtime while an
+#: earlier launch FATAL is still in it. mtime alone then blames the new
+#: container for the old failure, and sac stops an agent that was booting
+#: (measured 2026-12-22). Only text after the LAST marker is this launch.
+LAUNCH_MARKER = "=== sac launch ==="
 
 #: Slack on the "was this log written by THIS launch" comparison.
 #:
@@ -85,7 +93,8 @@ def apptainer_fatal(
     failed — converting silent success into permanent silent failure,
     which is worse than the defect it fixes. Only a log modified at or
     after ``launched_at`` (less :data:`MTIME_SLACK_S`) testifies about
-    this launch.
+    this launch, and within it only the text after the last
+    :data:`LAUNCH_MARKER`. A log without a marker is read whole.
 
     A file that cannot be read is treated as "no FATAL found", never as a
     failure. This is one input to a verdict, and an unreadable log must
@@ -103,7 +112,7 @@ def apptainer_fatal(
             text = candidate.read_text(encoding="utf-8", errors="replace")
         except OSError:  # stx-allow: fallback (reason: an unreadable log is absence of evidence, never evidence of failure; the caller's DEAD probe and window expiry still decide)
             continue
-        for line in text.splitlines():
+        for line in text.rpartition(LAUNCH_MARKER)[2].splitlines():
             if line.startswith(FATAL_PREFIX):
                 return candidate, line.strip()
     return None

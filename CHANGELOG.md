@@ -6,6 +6,53 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
+- Container images ship a Japanese font (`fonts-noto-cjk`), precompiled Python
+  files in `/opt/venv-sac`, and every exact package version in
+  `/opt/python-packages.txt`.
+
+### Changed
+- Direct callers of a headless agent's `/v1/turn` that read the reply from the
+  response must send `"wait": true`. Agents pick this up with a new image.
+
+### Fixed
+- Agents start again on accounts without a 5h usage window. The usage API now
+  answers `"five_hour": null` and reports weekly limits only; the quota cache
+  treated that as a failed reading, dropped the 7d figure as well, and
+  `sac agents start` refused with "quota unknown". A missing 5h window is now
+  stored and shown as unknown (never 0%); a missing 7d figure still fails.
+- The first start of an agent whose worktree does not exist yet works again.
+  The early worktree check pointed the agent at the planned worktree before it
+  was created, so provisioning failed with "git inspection failed ... No such
+  file or directory".
+- A start is no longer stopped because of an earlier start: the launch check
+  read an old apptainer FATAL from the append-only `stdout.log` and killed a
+  container that was booting. Each launch now writes a marker and only the text
+  after the last one counts.
+- Claude TUI agents pass the current folder-trust question. Claude Code now
+  preselects "No, exit" in a menu without numbers; sac moves to "Yes" and
+  confirms only once the screen shows it selected.
+- `sac agents create` writes a spec that can start: the minimal template now
+  mounts the agent's workdir, and the account list is read from the store that
+  `sac accounts` uses instead of a folder that does not exist.
+- `sac agents create` declares `to_home_layers`, so a new spec no longer
+  starts with a warning that it must be migrated.
+- `sac agents check` no longer says "Ready to deploy" when the workdir is
+  missing on this machine or is not mounted into the container.
+- `sac agents start` says a headless agent is ready only once its message
+  port accepts connections, so a message sent right after it is not refused.
+- Codex agents on one OpenAI account share one login file. Each start used to
+  copy the login, and because a Codex refresh token works once, the first
+  agent to renew it logged the others out. An agent's own newer copy is saved
+  to the account store on its next start. Sessions stay with the agent.
+- `sac agents tail` honours `SCITEX_AGENT_CONTAINER_RUNTIME_DIR`.
+- `sac agents send` to a headless agent no longer reports an error after the
+  agent received the message. The headless runner now answers `POST /v1/turn`
+  with the HTTP 202 receipt every sender requires, serves
+  `GET /v1/exchanges/<id>` with the delivery status and the reply, and accepts
+  `exchange_id` on a retry without running the turn twice.
+
 ## [0.47.0] - 2026-12-15
 
 ### Added

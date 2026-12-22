@@ -201,7 +201,7 @@ def _run_happy_turn(
         return await asyncio.to_thread(
             _http_post,
             f"http://127.0.0.1:{p}/v1/turn",
-            b'{"text": "hello"}',
+            b'{"text": "hello", "wait": true}',
         )
 
     return asyncio.run(
@@ -278,7 +278,7 @@ def _run_timeout_turn(*, port: int, turn_timeout_s: float) -> tuple[int, dict | 
         return await asyncio.to_thread(
             _http_post,
             f"http://127.0.0.1:{p}/v1/turn",
-            b'{"text": "wedge me"}',
+            b'{"text": "wedge me", "wait": true}',
         )
 
     return asyncio.run(
@@ -417,7 +417,7 @@ class TestTurnTimeoutEnv:
             return await asyncio.to_thread(
                 _http_post,
                 f"http://127.0.0.1:{p}/v1/turn",
-                b'{"text": "wedge"}',
+                b'{"text": "wedge", "wait": true}',
             )
 
         # Act
@@ -443,7 +443,7 @@ class TestTurnTimeoutEnv:
             return await asyncio.to_thread(
                 _http_post,
                 f"http://127.0.0.1:{p}/v1/turn",
-                b'{"text": "wedge"}',
+                b'{"text": "wedge", "wait": true}',
             )
 
         # Act

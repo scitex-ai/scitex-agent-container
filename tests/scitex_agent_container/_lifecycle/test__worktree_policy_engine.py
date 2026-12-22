@@ -18,6 +18,7 @@ import pytest
 from scitex_agent_container._lifecycle import _worktree_policy_engine as engine
 from scitex_agent_container._lifecycle._worktree_policy import (
     WorktreePolicyError,
+    check_task_worktree_policy,
     enforce_task_worktree_policy,
 )
 from scitex_agent_container._lifecycle._worktree_restore import (
@@ -413,3 +414,39 @@ def test_parse_spec_worktree_rejects_bad_shapes() -> None:
         errors.append(True)
     # Assert
     assert errors == [True, True, True]
+
+
+def test_early_check_leaves_the_authored_workdir(
+    tmp_path: Path, home_dir: Path, runtime_dir: Path
+) -> None:
+    # Arrange
+    repo = _authority(tmp_path / "repo")
+    config = _config(repo)
+    # Act
+    check_task_worktree_policy(config)
+    # Assert
+    assert config.workdir == str(repo)
+
+
+def test_first_start_provisions_after_the_early_check(
+    tmp_path: Path, home_dir: Path, runtime_dir: Path
+) -> None:
+    # Arrange — same order as agent_start: check, then provision.
+    config = _config(_authority(tmp_path / "repo"))
+    check_task_worktree_policy(config)
+    # Act
+    proof = _provisioned(config)
+    # Assert
+    assert Path(proof.resolved_workdir).is_dir()
+
+
+def test_early_check_still_refuses_a_dirty_checkout(
+    tmp_path: Path, home_dir: Path, runtime_dir: Path
+) -> None:
+    # Arrange
+    repo = _authority(tmp_path / "repo")
+    (repo / "tracked.txt").write_text("changed\n", encoding="utf-8")
+    # Act
+    message = _captured_error(lambda: check_task_worktree_policy(_config(repo)))
+    # Assert
+    assert "is dirty" in message

@@ -138,7 +138,7 @@ class TestServeInbound:
 
         async def _client(p: int):
             return await asyncio.to_thread(
-                _http_post, f"http://127.0.0.1:{p}/v1/turn", b'{"text": "hello"}'
+                _http_post, f"http://127.0.0.1:{p}/v1/turn", b'{"text": "hello", "wait": true}'
             )
 
         # Act
@@ -156,7 +156,7 @@ class TestServeInbound:
 
         async def _client(p: int):
             return await asyncio.to_thread(
-                _http_post, f"http://127.0.0.1:{p}/v1/turn", b'{"text": "hello"}'
+                _http_post, f"http://127.0.0.1:{p}/v1/turn", b'{"text": "hello", "wait": true}'
             )
 
         # Act
@@ -174,7 +174,7 @@ class TestServeInbound:
 
         async def _client(p: int):
             return await asyncio.to_thread(
-                _http_post, f"http://127.0.0.1:{p}/v1/turn", b'{"text": "hello"}'
+                _http_post, f"http://127.0.0.1:{p}/v1/turn", b'{"text": "hello", "wait": true}'
             )
 
         # Act
@@ -435,7 +435,7 @@ def _post_turn(*, agent_name: str, path: str, text: str = "hi") -> int:
     reply_map = {text: "ack"}
 
     async def _client(p: int):
-        body = json.dumps({"text": text}).encode()
+        body = json.dumps({"text": text, "wait": True}).encode()
         status, _ = await asyncio.to_thread(
             _http_post, f"http://127.0.0.1:{p}{path}", body
         )

@@ -319,7 +319,11 @@ class ApptainerContainerRuntime(RuntimeBase):
         # to a single tail-able log file. The wrapping shell's PID is
         # what we kill on stop.
         log_path = state_dir / APPTAINER_LOG_FILE
+        from .._lifecycle._launch_fatal import LAUNCH_MARKER
+
         with open(log_path, "ab") as logfh:
+            logfh.write(f"{LAUNCH_MARKER}\n".encode())
+            logfh.flush()
             proc = subprocess.Popen(
                 argv,
                 stdout=logfh,

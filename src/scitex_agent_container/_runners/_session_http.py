@@ -5,7 +5,8 @@ PR2 of the inbound-turn channel. When the runner is invoked with
 The endpoint accepts POST requests with a JSON body and enqueues a
 ``TurnEnvelope`` on the shared inbox; the conversation task drains it,
 calls ``client.query()``, and resolves the future with the assistant's
-reply. The HTTP handler awaits the future and returns the reply as JSON.
+reply. The handler answers with a receipt at once; the reply is read from
+the turn's exchange. ``"wait": true`` holds the response open instead.
 
 Wire format:
 
@@ -13,7 +14,9 @@ Wire format:
     Content-Type: application/json
     {"text": "your message", "exit_after": false,
      "dispatch_id": "<sender dispatch-ledger id, optional>",
-     "from_agent": "<requester node id, optional>"}
+     "from_agent": "<requester node id, optional>",
+     "exchange_id": "<xch_ id, optional: a retry of an accepted turn>",
+     "wait": false}
 
 The request field is ``text`` — that's the sac sidecar shape. Callers
 sending ``{"prompt": "..."}`` (e.g. some early lead helpers) get a
@@ -26,6 +29,17 @@ fields: ``from_agent`` names the peer that dispatched this turn and
 runner threads both onto the ``TurnEnvelope`` so the Stop hook can PUSH
 a completion report ({agent, dispatch_id, status, summary}) back to the
 requester. Absent for a mission boot turn (no peer to answer to).
+
+    202 Accepted
+    {
+      "exchange_id": "xch_...",
+      "receipt": {"state": "pending", "final": false},
+      "status_code": {"kind": "http", "code": 202, "message": "..."}
+    }
+
+``GET /v1/exchanges/<exchange_id>`` reports delivery and, under ``turn``,
+the run and its reply (see ``_turn_exchanges``). With ``"wait": true`` the
+reply comes back on the POST itself:
 
     200 OK
     {
@@ -49,7 +63,7 @@ requester. Absent for a mission boot turn (no peer to answer to).
 A2A v1.0 ``/agents/<name>/send`` / ``.../turn`` use the same body shape
 via :func:`post_turn_named`.
 
-Per-turn timeout: ``turn_timeout_s`` is the BOUNDED wait the handler
+Per-turn timeout (``wait`` only): ``turn_timeout_s`` is the BOUNDED wait the handler
 imposes on the SDK envelope's future. Default is 120 s, overridable
 process-wide via ``SAC_A2A_TURN_TIMEOUT_S``. The cap bounds only the
 HTTP *wait* — the SDK call itself is never cancelled, so a 504 here is
@@ -242,7 +256,10 @@ async def serve_inbound(
     from pydantic import ValidationError
 
     from ._session_inbox import TurnEnvelope
+    from ._turn_exchanges import TurnExchanges, receipt_body
     from ._turn_schema import TurnRequest
+
+    exchanges = TurnExchanges()
 
     # Resolve the effective bounded-wait once per serve_inbound() call.
     # Per-request override via env would be racy and rarely useful — the
@@ -275,18 +292,33 @@ async def serve_inbound(
                 status_code=400,
             )
 
-        loop = asyncio.get_running_loop()
-        env = TurnEnvelope(
-            text=turn.text,
-            response=loop.create_future(),
-            exit_after=turn.exit_after,
-            dispatch_id=turn.dispatch_id,
-            from_agent=turn.from_agent,
-        )
-        await inbox.put(env)
+        exchange_id = turn.exchange_id
+        env = exchanges.find(exchange_id)
+        if env is None:
+            env = TurnEnvelope(
+                text=turn.text,
+                response=asyncio.get_running_loop().create_future(),
+                exit_after=turn.exit_after,
+                dispatch_id=turn.dispatch_id,
+                from_agent=turn.from_agent,
+            )
+            # Recorded before the await, so a concurrent retry finds it.
+            exchange_id = exchanges.add(env, exchange_id=exchange_id)
+            await inbox.put(env)
+        elif env.text != turn.text:
+            return JSONResponse(
+                {
+                    "error": f"exchange {exchange_id} was accepted with a different "
+                    "text; send a new turn without 'exchange_id'"
+                },
+                status_code=409,
+            )
+        if not turn.wait:
+            return JSONResponse(receipt_body(exchange_id), status_code=202)
         try:
+            # shield: the elapsed wait must not cancel the turn itself.
             reply = await asyncio.wait_for(
-                env.response, timeout=effective_turn_timeout_s
+                asyncio.shield(env.response), timeout=effective_turn_timeout_s
             )
         except asyncio.TimeoutError:
             # 504: the BOUNDED HTTP wait elapsed. This is NOT inherently a
@@ -320,6 +352,15 @@ async def serve_inbound(
                 "metadata": {"timeout_s": effective_turn_timeout_s},
             }
         )
+
+    async def get_exchange(request: Request) -> JSONResponse:
+        exchange_id = request.path_params["exchange_id"]
+        body = exchanges.result(exchange_id)
+        if body is None:
+            return JSONResponse(
+                {"error": f"unknown exchange {exchange_id!r}"}, status_code=404
+            )
+        return JSONResponse(body)
 
     async def get_health(request: Request) -> JSONResponse:
         return JSONResponse({"status": "ok"})
@@ -378,6 +419,7 @@ async def serve_inbound(
     routes = [
         # Bare shortcut — port already identifies the agent.
         Route("/v1/turn", post_turn, methods=["POST"]),
+        Route("/v1/exchanges/{exchange_id}", get_exchange, methods=["GET"]),
         # Canonical sac namespace.
         Route("/agents/{name}/send", post_turn_named, methods=["POST"]),
         Route("/agents/{name}/turn", post_turn_named, methods=["POST"]),
