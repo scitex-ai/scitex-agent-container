@@ -20,6 +20,9 @@ versioning follows [SemVer](https://semver.org/).
   read an old apptainer FATAL from the append-only `stdout.log` and killed a
   container that was booting. Each launch now writes a marker and only the text
   after the last one counts.
+- Claude TUI agents pass the current folder-trust question. Claude Code now
+  preselects "No, exit" in a menu without numbers; sac moves to "Yes" and
+  confirms only once the screen shows it selected.
 
 ## [0.47.0] - 2026-12-15
 
