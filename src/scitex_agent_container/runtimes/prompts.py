@@ -17,6 +17,11 @@ from typing import Callable
 
 import scitex_logging as slogging
 
+from .._runners._tmux._account_prompt import (
+    OTHER_ACCOUNT,
+    is_menu,
+    session_of_other_account,
+)
 from ._trust_prompt import trust_cursor_on_no, trust_cursor_on_yes
 
 logger = slogging.getLogger(__name__)
@@ -257,7 +262,7 @@ def _detect_compose_pending_unsent(content: str) -> bool:
     """
     import re
 
-    return bool(re.search(r"❯[ \t\xa0]+\S", content))
+    return not is_menu(content) and bool(re.search(r"❯[ \t\xa0]+\S", content))
 
 
 def _detect_resume_session(content: str) -> bool:
@@ -494,6 +499,12 @@ def _detect_done(content: str) -> bool:
 # Detection uses numbered options + prompt text for reliability.
 # To add a new prompt, append a PromptHandler or call register_prompt().
 PROMPT_HANDLERS: list[PromptHandler] = [
+    PromptHandler(
+        name=OTHER_ACCOUNT,
+        detect=session_of_other_account,
+        keys=[],  # a person must choose; see _account_prompt
+        priority=0,
+    ),
     PromptHandler(
         name="hermes-contributor-tier",
         detect=_detect_hermes_contributor_tier,

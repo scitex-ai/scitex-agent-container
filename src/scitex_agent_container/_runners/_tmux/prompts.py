@@ -18,6 +18,11 @@ from typing import Callable
 import scitex_logging as slogging
 
 from ...runtimes._trust_prompt import trust_cursor_on_no, trust_cursor_on_yes
+from ._account_prompt import (
+    OTHER_ACCOUNT,
+    is_menu,
+    session_of_other_account,
+)
 
 logger = slogging.getLogger(__name__)
 
@@ -243,7 +248,7 @@ def _detect_compose_pending_unsent(content: str) -> bool:
     # NBSP (U+00A0) included: Claude's Ink TUI renders the prompt gap as
     # ``❯\xa0[Pasted text …]`` (NBSP, not ASCII space); ``❯[ \t]+`` missed it
     # so a pasted-but-unsent buffer went undetected (proj-scitex-dev 2026-06-23).
-    return bool(re.search(r"❯[ \t\xa0]+\S", content))
+    return not is_menu(content) and bool(re.search(r"❯[ \t\xa0]+\S", content))
 
 
 # The Claude Code Ink TUI input-prompt marker (U+276F). The gap after it may
@@ -332,6 +337,12 @@ def _detect_done(content: str) -> bool:
 # Detection uses numbered options + prompt text for reliability.
 # To add a new prompt, append a PromptHandler or call register_prompt().
 PROMPT_HANDLERS: list[PromptHandler] = [
+    PromptHandler(
+        name=OTHER_ACCOUNT,
+        detect=session_of_other_account,
+        keys=[],  # a person must choose; see _account_prompt
+        priority=0,
+    ),
     PromptHandler(
         name="bypass-permissions",
         detect=_detect_bypass_permissions,
