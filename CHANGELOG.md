@@ -36,6 +36,9 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents create` writes a spec that can start: the minimal template now
   mounts the agent's workdir, and the account list is read from the store that
   `sac accounts` uses instead of a folder that does not exist.
+- `sac agents check` reports a workdir that `start` would refuse, such as a
+  folder that is not a git repository. It said "Ready to deploy" before. `start`
+  now names the remedy in one line instead of a traceback.
 - `sac agents create` declares `to_home_layers`, so a new spec no longer
   starts with a warning that it must be migrated.
 - `sac agents check` no longer says "Ready to deploy" when the workdir is
