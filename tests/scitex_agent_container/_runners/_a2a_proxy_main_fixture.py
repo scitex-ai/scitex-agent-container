@@ -160,5 +160,5 @@ def main_short_run(real_upstream_server):
             finally:
                 if child.poll() is None:
                     child.kill()
-                    child.wait(timeout=2.0)
+                    child.wait(timeout=30.0)
         yield {"rc": rc, "state_dir": state_dir}

@@ -21,7 +21,7 @@ def owned_native_snapshot(tmp_path):
         yield child, _snapshot(child, tmp_path)
     finally:
         child.kill()
-        child.wait(timeout=2)
+        child.wait(timeout=30)
 
 
 def test_owned_snapshot_has_real_nonnegative_cpu_and_io_counters(owned_native_snapshot):
@@ -56,7 +56,7 @@ def test_owned_snapshot_has_age_and_scheduler_observations(owned_native_snapshot
 def test_exited_child_snapshot_stops_before_proc_metadata(tmp_path):
     # Arrange
     child = subprocess.Popen([sys.executable, "-c", "pass"])
-    child.wait(timeout=5)
+    child.wait(timeout=30)
     # Act
     snapshot = _snapshot(child, tmp_path)
     # Assert
