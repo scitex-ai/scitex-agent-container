@@ -71,7 +71,7 @@ jobs:
   # 0.38.4 to 0.39.0. The full supported set is a LITERAL input so a release can
   # never inherit a narrowed list (tests/integration/test_ci_python_matrix_shape.py).
   test:
-    uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@7dcc970a0424d379c6190e826b881850c7c79f9b
+    uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@68e52b9831957de7043e0355f795e20b7f14af6a
     with:
       runs_on: ${{ vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
       full_python_versions: '["3.11","3.12","3.13"]'

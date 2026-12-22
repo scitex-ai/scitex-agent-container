@@ -604,7 +604,7 @@ def test_leaf_workflow_calls_the_central_sif_matrix(gate_workflow) -> None:
     # Act: four caller jobs, each a bare `uses:` at the pinned org SHA.
     # A caller-local `runs-on` or `steps` would fork execution policy back
     # into this repo, which is exactly what ci.yml exists to end.
-    pin = "@7dcc970a0424d379c6190e826b881850c7c79f9b"
+    pin = "@68e52b9831957de7043e0355f795e20b7f14af6a"
     central = "scitex-ai/.github/.github/workflows/"
     expected_uses = {
         "pytest-matrix": f"{central}pytest-matrix.yml{pin}",

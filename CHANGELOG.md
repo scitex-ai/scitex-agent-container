@@ -17,6 +17,9 @@ versioning follows [SemVer](https://semver.org/).
   `/opt/python-packages.txt`.
 
 ### Changed
+- Pin the shared `scitex-ai/.github` workflows to `68e52b9`. The throwaway
+  PostgreSQL of the test jobs keeps its data in memory, so its start does
+  not wait for a busy runner disk.
 - Direct callers of a headless agent's `/v1/turn` that read the reply from the
   response must send `"wait": true`. Agents pick this up with a new image.
 
