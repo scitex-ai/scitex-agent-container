@@ -40,6 +40,10 @@ versioning follows [SemVer](https://semver.org/).
   missing on this machine or is not mounted into the container.
 - `sac agents start` says a headless agent is ready only once its message
   port accepts connections, so a message sent right after it is not refused.
+- Codex agents on one OpenAI account share one login file. Each start used to
+  copy the login, and because a Codex refresh token works once, the first
+  agent to renew it logged the others out. An agent's own newer copy is saved
+  to the account store on its next start. Sessions stay with the agent.
 - `sac agents tail` honours `SCITEX_AGENT_CONTAINER_RUNTIME_DIR`.
 - `sac agents send` to a headless agent no longer reports an error after the
   agent received the message. The headless runner now answers `POST /v1/turn`

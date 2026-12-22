@@ -184,8 +184,8 @@ def resolve_codex_home(state_dir: Path | None = None) -> Path:
     return Path.home() / ".codex"
 
 
-def sync_subscription_auth(config: AgentConfig, codex_home: Path) -> Path | None:
-    """Copy the explicitly selected OpenAI account into private CODEX_HOME."""
+def subscription_account_dir(config: AgentConfig) -> Path | None:
+    """The store directory of the explicitly selected OpenAI account."""
     provider = str(getattr(config, "subscription_provider", "") or "").strip()
     if not provider:
         return None
@@ -212,17 +212,26 @@ def sync_subscription_auth(config: AgentConfig, codex_home: Path) -> Path | None
         / "auth.json"
     )
     try:
-        raw = source.read_bytes()
+        source.read_bytes()
     except OSError as exc:
         raise ProviderEnvError(
             f"selected OpenAI account {qualified!r} is unavailable at {source}; "
             "run `sac accounts sync-openai --name <slug> --yes` first"
         ) from exc
-    from .._account.codex_account import _atomic_write
+    return source.parent.resolve()
 
-    destination = codex_home / "auth.json"
-    _atomic_write(destination, raw, 0o600)
-    return destination
+
+def share_subscription_auth(config: AgentConfig, codex_home: Path) -> Path | None:
+    """Link the selected account's login into the agent's CODEX_HOME.
+
+    Returns the account directory, which the container must also mount.
+    """
+    account_dir = subscription_account_dir(config)
+    if account_dir is not None:
+        from ._codex_shared_auth import share_login
+
+        share_login(account_dir, codex_home)
+    return account_dir
 
 
 def preflight_subscription(
@@ -261,7 +270,7 @@ def preflight_subscription(
     ]
     codex_home = resolve_codex_home(state_dir)
     codex_home.mkdir(parents=True, exist_ok=True, mode=0o700)
-    sync_subscription_auth(config, codex_home)
+    share_subscription_auth(config, codex_home)
     env = os.environ.copy()
     env[CODEX_HOME_ENV] = str(codex_home)
     result = run(
@@ -346,7 +355,7 @@ def codex_env_flags(config: AgentConfig, state_dir: Path) -> list[str]:
     # This is the directory codex itself would create on first run; sac
     # creates it, private to the user, so a fresh host starts like a used one.
     codex_home.mkdir(parents=True, exist_ok=True, mode=0o700)
-    sync_subscription_auth(config, codex_home)
+    account_dir = share_subscription_auth(config, codex_home)
     inside = container_codex_home(config.name)
     argv: list[str] = [
         "--bind",
@@ -354,6 +363,8 @@ def codex_env_flags(config: AgentConfig, state_dir: Path) -> list[str]:
         "--env",
         f"{CODEX_HOME_ENV}={inside}",
     ]
+    if account_dir is not None:
+        argv += ["--bind", f"{account_dir}:{account_dir}"]
 
     for env_name in _KEY_ENVS:
         value = os.environ.get(env_name, "").strip()
