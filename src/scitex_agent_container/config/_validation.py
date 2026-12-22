@@ -366,11 +366,15 @@ def validate_raw(raw: dict, path: str) -> list[str]:
                 f"{type(mhc).__name__}"
             )
 
-        # container.network
+        # container.network: only "host" is real. No launch code reads this
+        # key, so "none" or "bridge" would start with full host network.
         network = container.get("network")
-        if network and network not in ("host", "bridge", "none"):
+        if network and network != "host":
             errors.append(
-                f"spec.container.network must be host|bridge|none, got '{network}'"
+                f"spec.container.network must be 'host', got '{network}': sac does "
+                "not apply any other value, so the agent would still have full "
+                "network access. For an agent without network access use "
+                "spec.sandbox (see docs/sandbox.md)."
             )
 
         # restart.policy

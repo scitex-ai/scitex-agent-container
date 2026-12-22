@@ -1,9 +1,12 @@
-"""Can the container enter ``spec.workdir``? (``sac agents check``)
+"""Can an agent start in ``spec.workdir``? (``sac agents check``)
 
 ``spec.workdir`` only names the directory the agent starts in; it mounts
 nothing. A spec without a matching bind passed the preflight as "Ready to
 deploy" and then died at launch, because the directory did not exist inside
 the container (2026-12-22).
+
+``start`` also refuses a directory that its worktree policy does not admit, for
+example one that is not a git repository, so that question is asked here too.
 """
 
 from __future__ import annotations
@@ -39,6 +42,9 @@ def check_workdir(config: Any) -> WorkdirVerdict:
     source = _host_source(config, workdir)
     if source is not None:
         if source.is_dir():
+            refusal = _start_refusal(config)
+            if refusal:
+                return WorkdirVerdict(FAIL, f"start would refuse it: {refusal}")
             return WorkdirVerdict(OK, workdir)
         return WorkdirVerdict(
             FAIL,
@@ -58,6 +64,20 @@ def check_workdir(config: Any) -> WorkdirVerdict:
             f"`- {workdir}:{workdir}:rw` to spec.apptainer.binds",
         )
     return WorkdirVerdict(WARN, f"{workdir} has no bind; it must exist in the image")
+
+
+def _start_refusal(config: Any) -> str:
+    """Why ``start`` would refuse this directory; empty when it would not."""
+    from .._lifecycle._worktree_policy import (
+        WorktreePolicyError,
+        check_task_worktree_policy,
+    )
+
+    try:
+        check_task_worktree_policy(config)
+    except WorktreePolicyError as exc:
+        return str(exc)
+    return ""
 
 
 def _starts_here(config: Any) -> bool:

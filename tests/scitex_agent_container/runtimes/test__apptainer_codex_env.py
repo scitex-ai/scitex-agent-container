@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from scitex_agent_container.config import AgentConfig
 from scitex_agent_container.runtimes._apptainer_codex_env import (
     _codex_sdk_routing_flags,
+    codex_env_flags,
     preflight_subscription,
     share_subscription_auth,
 )
@@ -147,3 +148,51 @@ def test_preflight_fixture_preserves_an_inherited_external_auth_file(
     )
     # Assert
     assert external_auth.read_bytes() == sentinel
+
+
+def _subscription_agent(home: Path) -> AgentConfig:
+    """An agent on a collected subscription login below ``home``."""
+    source = home / ".scitex/agent-container/accounts/openai/account-one/auth.json"
+    source.parent.mkdir(parents=True)
+    source.write_text('{"auth_mode":"chatgpt"}', encoding="utf-8")
+    config = AgentConfig(name="native", harness="codex", workdir=str(home))
+    config.model = config.claude.model = "gpt-6.1-sol"
+    config.subscription_provider = "openai"
+    config.subscription_account = "openai:account-one"
+    return config
+
+
+def test_a_subscription_agent_never_receives_the_hosts_api_key(
+    tmp_path: Path, env_save_restore
+) -> None:
+    # Arrange
+    env_save_restore.set("HOME", str(tmp_path))
+    env_save_restore.set("OPENAI_API_KEY", "made-up")
+    config = _subscription_agent(tmp_path)
+    # Act
+    flags = codex_env_flags(config, tmp_path / "state")
+    # Assert
+    assert [flag for flag in flags if "API_KEY" in flag or "made-up" in flag] == []
+
+
+def test_the_subscription_preflight_runs_without_the_hosts_api_key(
+    tmp_path: Path, env_save_restore
+) -> None:
+    # Arrange
+    env_save_restore.set("HOME", str(tmp_path))
+    env_save_restore.set("CODEX_API_KEY", "made-up")
+    seen: list[dict[str, str]] = []
+
+    def run(argv, **kwargs):
+        seen.append(kwargs["env"])
+        return SimpleNamespace(returncode=0, stdout="OK\n", stderr="")
+
+    # Act
+    preflight_subscription(
+        _subscription_agent(tmp_path),
+        tmp_path / "state",
+        which=lambda name: "/usr/bin/codex",
+        run=run,
+    )
+    # Assert
+    assert "made-up" not in seen[0].values()

@@ -331,7 +331,11 @@ class CodexSession:
         cannot authenticate must fail HERE, loudly, rather than at the
         first turn where it would read as a model error.
         """
-        from ._codex_options import build_codex_config, resolve_thread_options
+        from ._codex_options import (
+            build_codex_config,
+            codex_stderr,
+            resolve_thread_options,
+        )
 
         codex_mod = _import_codex()
         config = build_codex_config(
@@ -362,6 +366,7 @@ class CodexSession:
         except Exception as exc:  # stx-allow: fallback (reason: the SDK surface here is a subprocess spawn + JSON-RPC handshake + auth; every failure shape must reach the caller as one actionable CodexSessionError, never a bare OSError/JsonRpcError from an unrelated frame)
             raise CodexSessionError(
                 f"codex session failed to open for {self.agent_name!r}: {exc}"
+                f"{codex_stderr(self._codex)}"
             ) from exc
         self.thread_id = getattr(self._thread, "id", None) or self.thread_id
         self._started = True

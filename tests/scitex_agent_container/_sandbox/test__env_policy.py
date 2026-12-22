@@ -103,7 +103,7 @@ def test_spec_overlay_is_refused():
 
 
 @pytest.mark.parametrize(
-    "flag", ["--net", "--network=bridge", "--overlay", "--workdir"]
+    "flag", ["--net", "--network=bridge", "--dns=1.1.1.1", "--overlay", "--workdir"]
 )
 def test_raw_args_cannot_reopen_the_seal(flag):
     # Arrange

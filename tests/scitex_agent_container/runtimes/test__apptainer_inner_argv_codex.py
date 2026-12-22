@@ -228,9 +228,19 @@ def test_overrides_trust_the_workdir_up_front():
     # Arrange -- otherwise Codex parks on its directory-trust picker at boot.
     config = _config()
     # Act
-    seen = _overrides(codex_config_overrides(config))
+    projects = _trusted_projects(config)
     # Assert
-    assert seen['projects."/tmp/hm-wd".trust_level'] == '"trusted"'
+    assert projects == {"/tmp/hm-wd": {"trust_level": "trusted"}}
+
+
+def test_a_trusted_path_is_never_part_of_the_setting_name():
+    # Arrange -- Codex splits the name at dots and refuses to start.
+    config = _config()
+    config.workdir = "/repo/.worktrees/agent"
+    # Act
+    names = [value.partition("=")[0] for value in codex_config_overrides(config)[1::2]]
+    # Assert
+    assert [name for name in names if "/" in name] == []
 
 
 def test_subscription_overrides_select_native_openai_and_exact_model():
@@ -430,8 +440,5 @@ def test_workdir_and_repository_root_trust_are_not_duplicated():
     )
     # Act
     flags = codex_config_overrides(config)
-    trust_entries = [
-        value for value in flags if value.endswith('.trust_level="trusted"')
-    ]
     # Assert
-    assert len(trust_entries) == 1
+    assert " ".join(flags).count("trust_level") == 1

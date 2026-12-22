@@ -149,6 +149,11 @@ def _run_git(directory: Path, *args: str) -> str:
         ) from exc
     if result.returncode != 0:
         detail = result.stderr.strip() or f"git exited {result.returncode}"
+        if "not a git repository" in detail:
+            raise WorktreePolicyError(
+                f"{directory} is not a git repository; clone the project there, or "
+                f"run `git init {directory}` and make a first commit"
+            )
         raise WorktreePolicyError(f"git inspection failed in {directory}: {detail}")
     return result.stdout.strip()
 

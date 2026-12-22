@@ -43,12 +43,11 @@ __all__ = [
 # this one is the AGENT ITSELF telling us its run never changed.
 _NOT_CYCLED = "not-cycled"
 
-# Bounded wait for the AFTER-restart beat witness (v4 step 5): the new
-# runner adopts its incarnation on its first tick after the start path
-# publishes the marker (default tick 10s), so a short poll converts an
-# instant "cannot verify" into real runner-side testimony. Only paid on
-# the fallback path — an agent whose tmux session answered never waits.
-_BEAT_WITNESS_WAIT_S = 12.0
+# Longest wait for the AFTER-restart beat witness (v4 step 5). The container
+# has to boot before its runner beats (13-15 s measured 2026-12-22); an old
+# runner that was never touched beats every 10 s. The wait ends at the first
+# beat. An agent whose tmux session answered never waits.
+_BEAT_WITNESS_WAIT_S = 45.0
 
 
 def _observe_run(name: str, *, min_ts: float | None = None, wait_s: float = 0.0):
@@ -220,13 +219,16 @@ def _restart_locally(
     # witness — see ``_observe_run``.
     before = read_run_identity(name)
     session_before = _observe_run(name)
-    restart_began = time.time()
     restart_kwargs = {"engine_override": engine}
     if fresh:
         restart_kwargs["session_override"] = "fresh"
     if drain_timeout_s > 0:
         restart_kwargs["drain_timeout_s"] = drain_timeout_s
     _result = agent_restart(name, **restart_kwargs)
+    # Only beats from here on count. The old runner still beats while it shuts
+    # down, so a beat from DURING the call can name the old run although the
+    # agent did cycle.
+    restart_returned = time.time()
     restarted = _result is not False
     if outcome_kind(_result) == KIND_ALREADY_RUNNING:
         restarted = False
@@ -237,7 +239,7 @@ def _restart_locally(
         read_run_identity(name),
         session_before=session_before,
         session_after=_observe_run(
-            name, min_ts=restart_began, wait_s=_BEAT_WITNESS_WAIT_S
+            name, min_ts=restart_returned, wait_s=_BEAT_WITNESS_WAIT_S
         ),
     )
     if verdict.verified is False:

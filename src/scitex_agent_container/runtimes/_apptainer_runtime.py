@@ -36,6 +36,8 @@ import signal
 import subprocess
 from pathlib import Path
 
+import scitex_logging as slogging
+
 from ..config import AgentConfig
 from ._apptainer_argv_record import write_redacted_argv as _write_redacted_argv
 
@@ -68,7 +70,10 @@ from ._apptainer_build_argv import (  # noqa: F401
 from ._apptainer_build_argv import (
     build_run_argv as _build_run_argv_impl,
 )
+from ._process_exit import exited_within
 from .base import RuntimeBase
+
+logger = slogging.getLogger(__name__)
 
 DEFAULT_SIF_NAME = "scitex-agent-container.sif"
 
@@ -77,6 +82,9 @@ DEFAULT_SIF_NAME = "scitex-agent-container.sif"
 # container-daemon ID concept.
 APPTAINER_PID_FILE = "apptainer_pid"
 APPTAINER_LOG_FILE = "stdout.log"
+
+# How long stop() waits after SIGTERM (about 2 s measured 2026-12-22).
+_STOP_GRACE_S = 10.0
 
 
 class ApptainerContainerRuntime(RuntimeBase):
@@ -343,11 +351,18 @@ class ApptainerContainerRuntime(RuntimeBase):
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
-        # No wait loop yet — sac's outer lifecycle does its own poll.
-        try:
-            (self._state_dir(config) / APPTAINER_PID_FILE).unlink()
-        except FileNotFoundError:
-            pass
+        # The pid file goes only once the process has gone: is_running() reads
+        # it, and a restart that finds it missing starts a second container on
+        # the overlay the first one still has mounted.
+        if exited_within(pid, _STOP_GRACE_S):
+            (self._state_dir(config) / APPTAINER_PID_FILE).unlink(missing_ok=True)
+        else:
+            logger.warning(
+                "%s: pid %s is still running %.0f s after SIGTERM",
+                config.name,
+                pid,
+                _STOP_GRACE_S,
+            )
         return True
 
     def is_running(self, config: AgentConfig) -> bool:

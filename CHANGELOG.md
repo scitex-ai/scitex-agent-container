@@ -8,6 +8,10 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Added
 - Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
+- `sac image build` no longer copies hook logs from the source checkout into the
+  image. They hold blocked commands and local user names.
+- The `sac-scitex` image requires figrecipe 0.54.1 or later (readable month
+  labels on the x axis).
 - Container images ship a Japanese font (`fonts-noto-cjk`), precompiled Python
   files in `/opt/venv-sac`, and every exact package version in
   `/opt/python-packages.txt`.
@@ -17,6 +21,9 @@ versioning follows [SemVer](https://semver.org/).
   response must send `"wait": true`. Agents pick this up with a new image.
 
 ### Fixed
+- `spec.container.network: none` and `bridge` are refused. They were accepted
+  but never applied, so the agent kept full network access. Use `spec.sandbox`
+  for an agent without network access.
 - Agents start again on accounts without a 5h usage window. The usage API now
   answers `"five_hour": null` and reports weekly limits only; the quota cache
   treated that as a failed reading, dropped the 7d figure as well, and
@@ -36,6 +43,32 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents create` writes a spec that can start: the minimal template now
   mounts the agent's workdir, and the account list is read from the store that
   `sac accounts` uses instead of a folder that does not exist.
+- `sac agents check` reports a workdir that `start` would refuse, such as a
+  folder that is not a git repository. It said "Ready to deploy" before. `start`
+  now names the remedy in one line instead of a traceback.
+- Codex agents start in sac's own worktrees. The trusted folder was passed as
+  part of a setting name, which Codex splits at dots, so it exited on every
+  path with a dot such as `.worktrees/`.
+- Headless Codex agents continue their conversation after a restart. The
+  runner did not record it, so every restart began a new one.
+- Codex agents on a ChatGPT subscription no longer receive the host's
+  `OPENAI_API_KEY`, which Codex could have used instead of the subscription.
+- A Codex agent that fails to open reports what Codex printed, not only
+  "Broken pipe".
+- Sealed runs (`spec.sandbox`, `sac sandbox exec`) can no longer look up names
+  through the host. On hosts with systemd-resolved, Apptainer mounted its socket
+  into the container, which answered for any name despite the closed network.
+- An agent can continue a Claude session that was started without sac: set
+  `spec.claude.session: resume` and `resume_id`. The first start copies the
+  transcript from the host user's `~/.claude/projects`; the original is kept.
+- A headless Claude agent's reply belongs to the message it answers. When Claude
+  had also run a turn of its own, such as after a restart that ended background
+  commands, the sender got that turn's (often empty) text. Needs a new image.
+- Stopping a headless agent waits up to 10 s for its process to exit. A restart
+  could start the new container while the old one was still shutting down.
+- `sac agents restart` no longer reports a good restart of a headless agent as
+  failed ("did NOT cycle"). It took the heartbeat that the old process writes
+  while shutting down for proof that nothing had changed.
 - `sac agents create` declares `to_home_layers`, so a new spec no longer
   starts with a warning that it must be migrated.
 - `sac agents check` no longer says "Ready to deploy" when the workdir is

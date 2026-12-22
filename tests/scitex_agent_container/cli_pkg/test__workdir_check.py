@@ -8,6 +8,7 @@ container died at launch.
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from click.testing import CliRunner
 
 from scitex_agent_container.cli_pkg._create import create
 from scitex_agent_container.cli_pkg._workdir_check import check_workdir
+from scitex_agent_container.cli_pkg.agent_group import agent_group as agents
 from scitex_agent_container.cli_pkg.build_cmds import check
 from scitex_agent_container.config import load_config
 
@@ -41,6 +43,14 @@ def _create(home: Path) -> Path:
     return base / "demo" / "spec.yaml"
 
 
+def _repository(directory: Path) -> None:
+    """A git repository with one commit, as a cloned project has."""
+    directory.mkdir(parents=True)
+    git = ["git", "-C", str(directory), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q", "-b", "develop"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "init"], check=True)
+
+
 def _state(spec: Path) -> str:
     return check_workdir(load_config(spec)).state
 
@@ -48,11 +58,33 @@ def _state(spec: Path) -> str:
 def test_a_created_spec_is_ready_once_its_directory_exists(home: Path) -> None:
     # Arrange
     spec = _create(home)
-    (home / "proj" / "demo").mkdir(parents=True)
+    _repository(home / "proj" / "demo")
     # Act
     state = _state(spec)
     # Assert
     assert state == "ok"
+
+
+def test_a_directory_that_is_not_a_repository_fails_with_the_remedy(
+    home: Path,
+) -> None:
+    # Arrange
+    spec = _create(home)
+    (home / "proj" / "demo").mkdir(parents=True)
+    # Act
+    verdict = check_workdir(load_config(spec))
+    # Assert
+    assert verdict.state == "fail" and "git init" in verdict.message
+
+
+def test_start_refuses_such_a_directory_without_a_traceback(home: Path) -> None:
+    # Arrange
+    spec = _create(home)
+    (home / "proj" / "demo").mkdir(parents=True)
+    # Act
+    result = CliRunner().invoke(agents, ["start", str(spec), "--yes"])
+    # Assert
+    assert (result.exit_code, "Traceback" in result.output) == (1, False)
 
 
 def test_a_missing_directory_fails(home: Path) -> None:
@@ -81,7 +113,7 @@ def test_a_bind_of_a_parent_directory_is_enough(home: Path) -> None:
     # Arrange
     spec = _create(home)
     workdir = home / "proj" / "demo"
-    workdir.mkdir(parents=True)
+    _repository(workdir)
     text = spec.read_text()
     spec.write_text(text.replace(f"- {workdir}:{workdir}:rw", f"- {home}:{home}:rw"))
     # Act

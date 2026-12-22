@@ -190,3 +190,15 @@ def resolve_thread_options(codex_mod: Any, **kwargs: Any) -> dict[str, Any]:
         options["sandbox"] = sandbox
 
     return options
+
+
+def codex_stderr(codex: Any) -> str:
+    """What the Codex process printed before it failed, ready to append.
+
+    The SDK keeps these lines but leaves them out of some errors: a process
+    that exits early surfaces as a bare "Broken pipe".
+    """
+    client = getattr(getattr(codex, "_client", None), "_sync", None)
+    lines = list(getattr(client, "_stderr_lines", None) or [])
+    text = "\n".join(str(line) for line in lines[-20:]).strip()
+    return f"; codex said: {text[-2000:]}" if text else ""

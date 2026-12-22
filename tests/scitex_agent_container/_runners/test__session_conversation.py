@@ -770,7 +770,8 @@ def _make_wedge_sdk_module(captured_clients: list) -> types.ModuleType:
             return None
 
         async def query(self, prompt):
-            self.queries.append(prompt)
+            async for message in prompt:
+                self.queries.append(message["message"]["content"])
             # Reset for next turn so the second envelope can re-block
             # the iterator (and we can verify it does NOT need a second
             # interrupt — it streams to completion naturally because no
