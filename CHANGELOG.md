@@ -8,6 +8,8 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Added
 - Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
+- `sac image build` no longer copies hook logs from the source checkout into the
+  image. They hold blocked commands and local user names.
 - The `sac-scitex` image requires figrecipe 0.54.1 or later (readable month
   labels on the x axis).
 - Container images ship a Japanese font (`fonts-noto-cjk`), precompiled Python
