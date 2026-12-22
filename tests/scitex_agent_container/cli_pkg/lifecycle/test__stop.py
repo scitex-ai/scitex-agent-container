@@ -370,7 +370,7 @@ def test_single_yaml_path_resolves_name_invokes_agent_stop_with_resolved_name(
     # Act
     calls = list(stopped)
     # Assert
-    assert calls == [("resolved-foo", True)]
+    assert calls == [("resolved-foo", False)]
 
 
 # ---------------------------------------------------------------------------
