@@ -13,6 +13,8 @@ hunts for missing keys.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 _MINIMAL_TEMPLATE = """\
 # THIS IS A DESIGN DOCUMENT — the contract for an agent not yet started.
 # The state of a RUNNING agent lives in the database, never in this file.
@@ -430,6 +432,7 @@ def render_minimal_spec(
     host: str,
     credentials_files: str = "[]",
     overlay: str = '""',
+    home: str | None = None,
 ) -> str:
     """The ``minimal`` v3 scaffold with the caller's values substituted, as TEXT.
 
@@ -441,11 +444,16 @@ def render_minimal_spec(
     this function; ``tests/scitex_agent_container/_mcp/_tools/test__template.py``
     asserts that no other module reads ``_TEMPLATES``.
 
+    ``home`` is the home directory on the host that will run the agent; the
+    default is this process's own. A bind target must be absolute, so the spec
+    cannot say ``~``. ``sac agents check`` reports a home that does not match.
+
     Returned as text, not a parsed document, because the template's per-field
     operator documentation is part of what a caller needs to read.
     """
     return _TEMPLATES["minimal"].format(
         name=name,
+        home=home if home is not None else str(Path.home()),
         host=host,
         credentials_files=credentials_files,
         overlay=overlay,

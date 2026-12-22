@@ -108,7 +108,8 @@ def test_check_command_reports_the_missing_directory(home: Path) -> None:
     # Act
     result = CliRunner().invoke(check, [str(spec)])
     # Assert
-    assert "does not exist on this machine" in " ".join(result.output.split())
+    words = [w for w in result.output.split() if w != "INFO|"]
+    assert "does not exist on this machine" in " ".join(words)
 
 
 def test_created_spec_lists_accounts_from_the_real_store(home: Path) -> None:
