@@ -36,6 +36,11 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents create` writes a spec that can start: the minimal template now
   mounts the agent's workdir, and the account list is read from the store that
   `sac accounts` uses instead of a folder that does not exist.
+- Stopping a headless agent waits up to 10 s for its process to exit. A restart
+  could start the new container while the old one was still shutting down.
+- `sac agents restart` no longer reports a good restart of a headless agent as
+  failed ("did NOT cycle"). It took the heartbeat that the old process writes
+  while shutting down for proof that nothing had changed.
 - `sac agents create` declares `to_home_layers`, so a new spec no longer
   starts with a warning that it must be migrated.
 - `sac agents check` no longer says "Ready to deploy" when the workdir is
