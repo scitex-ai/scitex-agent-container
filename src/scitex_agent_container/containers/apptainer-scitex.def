@@ -498,6 +498,24 @@ EOF
         | /opt/venv-sac/bin/python -c 'import json,sys; rows=[r for r in json.load(sys.stdin) if str(r.get("name","")).lower().replace("_","-").split("-")[0]=="scitex"]; json.dump(sorted(rows,key=lambda r:str(r.get("name","")).lower()), sys.stdout, indent=2)' \
         > /opt/scitex-versions.json
     cat /opt/scitex-versions.json
+    # The manifest above lists scitex-* only. Record every exact version too
+    # (figrecipe, matplotlib, ...), so two images can be compared.
+    /opt/venv-sac/bin/pip list --format=freeze > /opt/python-packages.txt
+
+    # SciTeX Hub Workspaces run this image with /opt/venv-sac/bin/python and
+    # call the MCP tools in process. Fail the build if that entry point moves.
+    test -x /opt/venv-sac/bin/scitex
+    /opt/venv-sac/bin/python -c 'from scitex._mcp import get_server; assert callable(get_server)'
+
+    # ---- 7. Precompile the venv ----------------------------------------
+    # uv installs without .pyc files and the image is read-only at run time,
+    # so every fresh container compiled each import again on its first tool
+    # call. A few packages ship template or Python 2 files that cannot
+    # compile; those are reported and must not fail the build. The guard
+    # below proves the step had an effect.
+    /opt/venv-sac/bin/python -m compileall -q -j 0 /opt/venv-sac/lib \
+        || echo "WARN: some files could not be compiled (listed above)" >&2
+    /opt/venv-sac/bin/python -c 'import importlib.util as u, os; p=u.cache_from_source(u.find_spec("figrecipe").origin); assert os.path.isfile(p), p'
 
 %environment
     export PATH=/opt/venv-sac/bin:$PATH

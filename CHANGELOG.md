@@ -6,6 +6,11 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Container images ship a Japanese font (`fonts-noto-cjk`), precompiled Python
+  files in `/opt/venv-sac`, and every exact package version in
+  `/opt/python-packages.txt`.
+
 ## [0.47.0] - 2026-12-15
 
 ### Added
