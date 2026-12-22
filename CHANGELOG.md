@@ -21,6 +21,8 @@ versioning follows [SemVer](https://semver.org/).
   response must send `"wait": true`. Agents pick this up with a new image.
 
 ### Fixed
+- `sac agents send` reports a turn that a busy terminal agent refused. It used to
+  say "accepted, do not resend" although nothing was queued.
 - `spec.container.network: none` and `bridge` are refused. They were accepted
   but never applied, so the agent kept full network access. Use `spec.sandbox`
   for an agent without network access.

@@ -167,17 +167,16 @@ def test_async_receipt_is_polled_to_confirmed_delivery() -> None:
     ) == (True, True, ["/v1/turn", f"/v1/exchanges/{EXCHANGE_ID}"])
 
 
-def test_nonblocking_submit_returns_202_receipt_without_polling() -> None:
+def test_nonblocking_submit_reports_a_turn_that_stays_pending() -> None:
     # Arrange — the target may remain busy indefinitely after admission.
-    with _exchange_server(results=[_result(102, "still delivering")]) as (
-        url,
-        paths,
-    ):
+    message = f"still delivering; poll `/v1/exchanges/{EXCHANGE_ID}`"
+    pending = [_result(102, message)] * 50
+    with _exchange_server(results=pending) as (url, _paths):
         # Act
         response = post_turn_to_url(
             url,
             "hello",
-            timeout_s=2,
+            timeout_s=0.5,
             wait_for_final=False,
         )
     # Assert
@@ -185,8 +184,41 @@ def test_nonblocking_submit_returns_202_receipt_without_polling() -> None:
         EXCHANGE_ID in response,
         "pending and non-final" in response,
         "Do not resend" in response,
-        paths,
-    ) == (True, True, True, ["/v1/turn"])
+    ) == (True, True, True)
+
+
+def test_nonblocking_submit_reports_a_refused_turn() -> None:
+    # Arrange — as a busy terminal agent answered on 2026-12-22: non-final,
+    # with the reason in the receipt.
+    refused = _result(102, f"retryable; poll `/v1/exchanges/{EXCHANGE_ID}`")
+    refused["receipt"]["error"] = "the agent is mid-turn; NOTHING WAS QUEUED"
+    error = ""
+    with _exchange_server(results=[refused]) as (url, _paths):
+        # Act
+        try:
+            post_turn_to_url(url, "hello", timeout_s=2, wait_for_final=False)
+        except PeerError as exc:
+            error = str(exc)
+    # Assert
+    assert "NOTHING WAS QUEUED" in error
+
+
+def test_an_unreadable_verdict_is_not_reported_as_a_refusal() -> None:
+    # Arrange — the turn was accepted; only the look at its result fails.
+    with _exchange_server(results=[{"exchange_id": EXCHANGE_ID}]) as (url, _paths):
+        # Act
+        response = post_turn_to_url(url, "hello", timeout_s=2, wait_for_final=False)
+    # Assert
+    assert "pending and non-final" in response
+
+
+def test_nonblocking_submit_confirms_an_early_delivery() -> None:
+    # Arrange
+    with _exchange_server(results=[_result(200, "accepted")]) as (url, _paths):
+        # Act
+        response = post_turn_to_url(url, "hello", timeout_s=2, wait_for_final=False)
+    # Assert
+    assert "This confirms delivery" in response
 
 
 def test_nonfinal_exchange_is_polled_until_final() -> None:
