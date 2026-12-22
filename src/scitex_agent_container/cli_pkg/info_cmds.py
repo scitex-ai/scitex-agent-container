@@ -163,7 +163,6 @@ def _tail_one(
     the local read path otherwise.
     """
     import json as _json
-    from pathlib import Path
 
     from .._state.registry import Registry
 
