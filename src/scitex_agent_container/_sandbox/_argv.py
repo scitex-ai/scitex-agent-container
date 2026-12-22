@@ -51,6 +51,11 @@ def run_flags(rp: RunPaths) -> list[str]:
         "--net",
         "--network",
         "none",
+        # Without --dns, Apptainer mounts the host's /run/systemd/resolve, and
+        # the socket in it resolves any name for a container that has no
+        # network (measured 2026-12-22). netgw answers on this address.
+        "--dns",
+        "127.0.0.1",
         # --containall gives a minimal /dev; netgw needs the TUN clone device.
         "--bind",
         TUN_DEVICE,

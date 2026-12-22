@@ -53,6 +53,15 @@ def test_network_is_none(argv):
     assert value == "none" and "--net" in argv
 
 
+def test_the_hosts_name_resolver_is_not_mounted(argv):
+    # Arrange -- without --dns Apptainer binds the host's resolver socket.
+    i = argv.index("--dns")
+    # Act
+    nameserver = argv[i + 1]
+    # Assert
+    assert nameserver == "127.0.0.1"
+
+
 def test_writable_tmpfs_is_replaced_by_the_run_overlay(argv):
     # Arrange
     flags = set(argv)

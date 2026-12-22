@@ -51,6 +51,9 @@ versioning follows [SemVer](https://semver.org/).
   `OPENAI_API_KEY`, which Codex could have used instead of the subscription.
 - A Codex agent that fails to open reports what Codex printed, not only
   "Broken pipe".
+- Sealed runs (`spec.sandbox`, `sac sandbox exec`) can no longer look up names
+  through the host. On hosts with systemd-resolved, Apptainer mounted its socket
+  into the container, which answered for any name despite the closed network.
 - `sac agents create` declares `to_home_layers`, so a new spec no longer
   starts with a warning that it must be migrated.
 - `sac agents check` no longer says "Ready to deploy" when the workdir is
