@@ -16,6 +16,10 @@ versioning follows [SemVer](https://semver.org/).
   The early worktree check pointed the agent at the planned worktree before it
   was created, so provisioning failed with "git inspection failed ... No such
   file or directory".
+- A start is no longer stopped because of an earlier start: the launch check
+  read an old apptainer FATAL from the append-only `stdout.log` and killed a
+  container that was booting. Each launch now writes a marker and only the text
+  after the last one counts.
 
 ## [0.47.0] - 2026-12-15
 
