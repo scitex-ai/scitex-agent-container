@@ -271,7 +271,8 @@ def preflight_subscription(
     codex_home = resolve_codex_home(state_dir)
     codex_home.mkdir(parents=True, exist_ok=True, mode=0o700)
     share_subscription_auth(config, codex_home)
-    env = os.environ.copy()
+    # Without the host's API keys: they would win over the login under test.
+    env = {k: v for k, v in os.environ.items() if k not in _KEY_ENVS}
     env[CODEX_HOME_ENV] = str(codex_home)
     result = run(
         [
@@ -366,7 +367,9 @@ def codex_env_flags(config: AgentConfig, state_dir: Path) -> list[str]:
     if account_dir is not None:
         argv += ["--bind", f"{account_dir}:{account_dir}"]
 
-    for env_name in _KEY_ENVS:
+    # Codex prefers a key over the saved login, so forwarding the host's key
+    # would bill the API for an agent whose spec declares the subscription.
+    for env_name in () if account_dir is not None else _KEY_ENVS:
         value = os.environ.get(env_name, "").strip()
         if value:
             # Passed under the binary's OWN name regardless of which
