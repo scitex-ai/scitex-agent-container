@@ -351,7 +351,7 @@ def test_policy_refusal_precedes_a_forced_stop(
     # Act
     error = ""
     with _replace_attribute(start_mod, "_get_runtime", lambda _config: runtime):
-        with _replace_attribute(start_mod, "enforce_task_worktree_policy", refuse):
+        with _replace_attribute(start_mod, "check_task_worktree_policy", refuse):
             try:
                 start_mod.agent_start(
                     str(spec),
@@ -388,6 +388,8 @@ def test_already_running_noop_does_not_claim_a_new_policy_proof(
     # Act
     with _replace_attribute(start_mod, "_get_runtime", lambda _config: runtime):
         with _replace_attribute(
+            start_mod, "check_task_worktree_policy", lambda _config: None
+        ), _replace_attribute(
             start_mod,
             "enforce_task_worktree_policy",
             lambda config, **_kwargs: calls.append(config.name),
@@ -506,7 +508,7 @@ def test_worktree_refusal_precedes_prelaunch_side_effects(tmp_path, registry):
     # Act
     error = ""
     with _replace_attribute(start_mod, "_get_runtime", lambda _config: _Runtime(running=False)):
-        with _replace_attribute(start_mod, "enforce_task_worktree_policy", refuse):
+        with _replace_attribute(start_mod, "check_task_worktree_policy", refuse):
             with _replace_attribute(start_mod, "run_prelaunch", prelaunch_spy):
                 try:
                     start_mod.agent_start(
