@@ -61,6 +61,9 @@ versioning follows [SemVer](https://semver.org/).
 - An agent can continue a Claude session that was started without sac: set
   `spec.claude.session: resume` and `resume_id`. The first start copies the
   transcript from the host user's `~/.claude/projects`; the original is kept.
+- A terminal agent that continues a session of another Claude account now fails
+  with that reason. sac pressed Enter on Claude's menu, whose first row quits.
+  Rows of menus sac does not know are no longer taken for unsent text.
 - A headless Claude agent's reply belongs to the message it answers. When Claude
   had also run a turn of its own, such as after a restart that ended background
   commands, the sender got that turn's (often empty) text. Needs a new image.

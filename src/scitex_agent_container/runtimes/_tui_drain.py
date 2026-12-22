@@ -31,6 +31,7 @@ from typing import Callable
 
 import scitex_logging as slogging
 
+from .._runners._tmux._account_prompt import OTHER_ACCOUNT, OTHER_ACCOUNT_HELP
 from . import prompts as _prompts
 from ._pane_context_log import log_pane_fault
 
@@ -182,6 +183,9 @@ def drain_modals_until_ready(
             if poll_s > 0:
                 sleep_fn(poll_s)
             continue
+        if modal == OTHER_ACCOUNT:
+            log.error(OTHER_ACCOUNT_HELP, name)
+            return False
         n = resends.get(modal, 0)
         if n >= max_resends:
             log_pane_fault(
