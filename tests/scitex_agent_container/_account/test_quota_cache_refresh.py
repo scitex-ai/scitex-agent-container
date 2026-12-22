@@ -551,8 +551,10 @@ def _refresh_without_5h(tmp_path: Path) -> tuple[dict[str, Any], Path]:
 
 
 def test_missing_5h_window_is_not_a_refresh_failure(tmp_path: Path) -> None:
-    # Arrange / Act
-    result, _cache = _refresh_without_5h(tmp_path)
+    # Arrange
+    home = tmp_path
+    # Act
+    result, _cache = _refresh_without_5h(home)
     # Assert
     assert (result["ok"], result["failed"]) == (1, 0)
 
