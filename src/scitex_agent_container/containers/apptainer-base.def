@@ -142,8 +142,14 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
         libcairo2 libpango-1.0-0 \
         libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
         libxext6 libxrender1 \
-        fonts-liberation
+        fontconfig fonts-liberation fonts-noto-cjk
     locale-gen en_US.UTF-8
+    # Japanese labels rendered as empty boxes in agent-made figures because no
+    # Japanese font shipped (Hub Workspaces, 2026-12-22). Fail the build, not
+    # the figure.
+    fc-cache -f
+    fc-list :lang=ja | grep -q . \
+        || { echo "FATAL: no Japanese font after fonts-noto-cjk install" >&2; exit 1; }
 
     # ---- 1a. Canonical container user `agent` (UID 1000) --------------
     # Ubuntu 24.04's base image ships a `ubuntu` user at UID 1000. sac's
