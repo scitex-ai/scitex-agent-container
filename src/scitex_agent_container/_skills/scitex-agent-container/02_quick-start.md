@@ -65,8 +65,8 @@ sac agents start  worker                 # daemon mode
 sac agents status worker                 # registry + heartbeat + sdk_session block
 curl -sX POST http://127.0.0.1:18888/v1/turn \
      -H 'Content-Type: application/json' \
-     -d '{"text": "what is 2+2?"}'
-# → {"reply": "4", "exit_after": false}
+     -d '{"text": "what is 2+2?", "wait": true}'
+# → {"text": "4", "session_id": "...", "exit_after": false, ...}
 sac agents tail   worker                 # render session.jsonl (structured transcript)
 sac agents stop   worker                 # graceful SIGTERM
 ```

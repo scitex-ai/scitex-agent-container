@@ -6,6 +6,17 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- `sac agents send` to a headless agent no longer reports an error after the
+  agent received the message. The headless runner now answers `POST /v1/turn`
+  with the HTTP 202 receipt every sender requires, serves
+  `GET /v1/exchanges/<id>` with the delivery status and the reply, and accepts
+  `exchange_id` on a retry without running the turn twice.
+
+### Changed
+- Direct callers of a headless agent's `/v1/turn` that read the reply from the
+  response must send `"wait": true`. Agents pick this up with a new image.
+
 ## [0.47.0] - 2026-12-15
 
 ### Added
