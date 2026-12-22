@@ -51,7 +51,10 @@ def resolve_turn_response(
         status_url = _exchange_url(url, exchange_id)
         try:
             return _poll_exchange(
-                url, exchange_id, timeout_s=min(timeout_s, EARLY_VERDICT_S)
+                url,
+                exchange_id,
+                timeout_s=min(timeout_s, EARLY_VERDICT_S),
+                stop_on_failed_delivery=True,
             )
         except TurnNotDeliveredError:
             raise
@@ -114,8 +117,14 @@ def _poll_exchange(
     *,
     timeout_s: float,
     accepted_body: dict[str, Any] | None = None,
+    stop_on_failed_delivery: bool = False,
 ) -> str:
-    """Poll one accepted exchange to a terminal status within one deadline."""
+    """Poll one accepted exchange to a terminal status within one deadline.
+
+    A terminal agent's bridge keeps a failed delivery non-final (http/102)
+    and puts the reason in ``receipt.error``; nobody retries it.
+    ``stop_on_failed_delivery`` raises on that instead of polling on.
+    """
     from ._peer_timeout import (
         PeerTimeoutPending,
         TurnNotDeliveredError,
@@ -166,6 +175,11 @@ def _poll_exchange(
         status = _exchange_status(body, exchange_id=exchange_id)
         if not status.final:
             last_body = body
+            reason = (body.get("receipt") or {}).get("error")
+            if stop_on_failed_delivery and reason:
+                raise TurnNotDeliveredError(
+                    f"turn exchange {exchange_id}: delivery failed: {reason}"
+                )
             time.sleep(min(POLL_INTERVAL_S, max(0.0, deadline - time.monotonic())))
             continue
         message = status.message

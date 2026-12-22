@@ -188,10 +188,12 @@ def test_nonblocking_submit_reports_a_turn_that_stays_pending() -> None:
 
 
 def test_nonblocking_submit_reports_a_refused_turn() -> None:
-    # Arrange — a terminal agent that is mid-turn: receipt first, then refusal.
-    refused = [_result(502, "the agent is mid-turn; NOTHING WAS QUEUED")]
+    # Arrange — as a busy terminal agent answered on 2026-12-22: non-final,
+    # with the reason in the receipt.
+    refused = _result(102, f"retryable; poll `/v1/exchanges/{EXCHANGE_ID}`")
+    refused["receipt"]["error"] = "the agent is mid-turn; NOTHING WAS QUEUED"
     error = ""
-    with _exchange_server(results=refused) as (url, _paths):
+    with _exchange_server(results=[refused]) as (url, _paths):
         # Act
         try:
             post_turn_to_url(url, "hello", timeout_s=2, wait_for_final=False)
