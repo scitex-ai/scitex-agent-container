@@ -61,7 +61,7 @@ FULL_CONFIG = {
         "container": {
             "image": "my-image:latest",
             "volumes": ["/data:/data"],
-            "network": "bridge",
+            "network": "host",
         },
         "health": {
             "enabled": True,
