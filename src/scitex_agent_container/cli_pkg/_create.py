@@ -448,7 +448,9 @@ def scaffold_agent(
     # adds CLAUDE.md / .mcp.json / .claude/... as needed.
     to_home = agent_dir / "to_home"
     to_home.mkdir(parents=True, exist_ok=True)
+    from ._create_layers import declare_layers
 
+    declare_layers(spec_path)
     _adopt_agent_dir(agent_dir, name)
 
     system_msg(f"Wrote {spec_path} (template={kind}).")
