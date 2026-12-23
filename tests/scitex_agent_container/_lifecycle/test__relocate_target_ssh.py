@@ -18,6 +18,8 @@ from scitex_agent_container._lifecycle._relocate_shell import Shell, marked
 from scitex_agent_container._lifecycle._relocate_target_ssh import (
     MARK_BOOT,
     deliver_prompt,
+    start_report,
+    start_standby,
 )
 
 
@@ -282,3 +284,46 @@ def test_owned_shell_timeout_retains_captured_diagnostics(tmp_path):
 
     # Assert
     assert (snapshot, calls) == ((0.5, True, True), [])
+
+
+def _refused_start(tmp_path) -> str:
+    """The report of a real `sac` that warns at length and then refuses."""
+    sac = tmp_path / "bin" / "sac"
+    sac.parent.mkdir()
+    sac.write_text(
+        "#!/bin/sh\nprintf 'warning %0900d\\n' 0\necho the real reason\nexit 1\n"
+    )
+    sac.chmod(0o755)
+
+    def execute(argv, *, timeout_s):
+        done = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            env={"PATH": f"{sac.parent}:/usr/bin:/bin"},
+        )
+        return {
+            "exit_code": done.returncode,
+            "stdout": done.stdout,
+            "stderr": done.stderr,
+        }
+
+    shell = Shell("owned-local", is_local=True)
+    return start_report(start_standby(shell, "demo", "a-session", exec_fn=execute))
+
+
+def test_a_refused_start_reports_its_own_exit_status(tmp_path):
+    # Arrange
+    # Act
+    report = _refused_start(tmp_path)
+    # Assert
+    assert report.startswith("start exit 1 ")
+
+
+def test_a_refused_start_reports_the_reason_after_a_long_warning(tmp_path):
+    # Arrange
+    # Act
+    report = _refused_start(tmp_path)
+    # Assert
+    assert report.endswith("the real reason")

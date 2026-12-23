@@ -69,6 +69,11 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents relocate` judges unsaved work by the agent's own worktree as well.
   sac's `.worktrees/` folder no longer counts as unsaved work, and unpushed now
   means "on no remote branch". A count that failed is never taken as clean.
+- A change to another package's file in `~/.scitex` that stays after the commit of
+  a start no longer refuses every start on that host. This happened where a git
+  hook marks `*.src` files executable. A start checks sac's own folder there.
+- `sac agents relocate` reports the exit status and the last lines of the start
+  on the target. It showed `exit 0` and a version warning for a refused start.
 - `sac agents relocate` reads the card store from `SCITEX_STORE_DSN`, also in
   `spec.env`. It knew only the older `SCITEX_CARDS_DB`.
 - An agent with `claude.account` reads its own role, skills and settings, and

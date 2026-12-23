@@ -158,6 +158,17 @@ def test_untracked_spec_file_refuses(managed_home):
         validate_spec_authority(spec)
 
 
+def test_an_edited_file_of_another_package_does_not_refuse(managed_home):
+    # Arrange — a file of another package stayed changed after the commit.
+    root, spec = managed_home
+    (root / "notification").mkdir()
+    (root / "notification" / "routing.yaml").write_text("a: 1\n", encoding="utf-8")
+    # Act
+    auth = validate_spec_authority(spec)
+    # Assert
+    assert auth.kind == "managed-home"
+
+
 def test_runtime_sibling_does_not_dirty_the_home(managed_home):
     # Arrange — a new runtime file lands next to the spec mid-operation...
     # but the contract ignores it, so the tree stays clean.
