@@ -323,7 +323,11 @@ def _identity_lines(
         lines.append(f"  spec: {spec_path}")
     lines.append(f"  runtime: {getattr(config, 'runtime', '?')}   image: {sif}")
     account = getattr(claude, "account", "") or ""
-    creds = getattr(claude, "credentials_file", "") or ""
+    creds = (
+        getattr(claude, "credentials_file", "")
+        or getattr(claude, "token_file", "")
+        or ""
+    )
     if account or creds:
         lines.append(f"  account: {account or '(host live)'}   creds: {creds or '-'}")
     return lines

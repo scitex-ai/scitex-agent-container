@@ -74,6 +74,26 @@ configured on the gateway, not repeated in each agent's
 `claude.credentials_files`. The gateway key authenticates only the local SAC
 to gateway hop; Codex OAuth tokens remain in each `auth.json`.
 
+## One Claude login for several agents
+
+`claude setup-token` prints a one-year token for a Claude subscription. Unlike
+a `.credentials.json`, it is never renewed, so any number of agents can use it
+at the same time. Store it in a file only you can read and name the file:
+
+```yaml
+spec:
+  claude:
+    token_file: ~/.scitex/agent-container/claude-login/token
+```
+
+- It cannot be combined with `account`, `credentials_file`, `credentials_files`
+  or `provider`.
+- sac refuses to start when the file is missing, readable by others, or holds
+  anything but one token.
+- `ANTHROPIC_API_KEY` from the host is not passed on, because Claude Code would
+  use it instead of the token.
+- Remote Control and claude.ai connectors do not work with such a token.
+
 The remainder of this document is **Claude Code-specific reference
 material**: the on-disk files Claude Code manages for a user, and which
 fields `scitex-agent-container` is allowed to read and surface. It applies

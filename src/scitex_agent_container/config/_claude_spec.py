@@ -118,6 +118,10 @@ class ClaudeSpec:
     # ``_creds.NoHealthyAccountError``. Mutually exclusive with ``provider``
     # (an API-key backend needs no OAuth).
     credentials_files: list[str] = field(default_factory=list)
+    # Host path to a file that holds one long-lived token from
+    # ``claude setup-token``. It is never renewed, so many agents can share
+    # it. Mutually exclusive with every other login field and ``provider``.
+    token_file: str = ""
     # Vendor-agnostic backend override (see :class:`ProviderSpec`).
     # When set, the SDK session runs against an Anthropic-SDK-compatible
     # backend (DeepSeek, a gateway, ...) on an API key instead of

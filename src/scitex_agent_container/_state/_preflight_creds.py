@@ -61,6 +61,8 @@ import os
 import time
 from pathlib import Path
 
+from ._claude_token_file import declared_token_file, read_token_file
+
 # Skew threshold: refuse to dispatch when the token has less than this
 # many seconds of life left. Five minutes is the practical lower bound —
 # claude-code's own refresh loop wakes roughly at the 5-min mark, and a
@@ -236,6 +238,10 @@ def spec_credential_candidates(
     ``home`` is the test seam for (3) and (4); production passes ``None``
     → ``Path.home()``.
     """
+    token_file = declared_token_file(claude_spec)
+    if token_file is not None:
+        return [("spec.claude.token_file", token_file)], True
+
     raw_pool = getattr(claude_spec, "credentials_files", None) or []
     files = [str(p).strip() for p in raw_pool if str(p).strip()]
     single = str(getattr(claude_spec, "credentials_file", "") or "").strip()
@@ -300,10 +306,16 @@ def check_spec_oauth_credentials(
         message names each candidate, its path, and its own reason — the
         operator has to see which accounts to refresh, not just the first.
     """
+    claude_spec = getattr(config, "claude", None)
+    token_file = declared_token_file(claude_spec)
+    if token_file is not None:
+        # Carries no expiry to check; an API key in the env does not replace it.
+        read_token_file(token_file)
+        return token_file
+
     if _api_key_env_is_set():
         return None
 
-    claude_spec = getattr(config, "claude", None)
     candidates, declared = spec_credential_candidates(claude_spec, home=home)
 
     if not declared:

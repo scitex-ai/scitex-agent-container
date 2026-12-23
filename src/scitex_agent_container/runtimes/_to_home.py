@@ -432,7 +432,8 @@ def _scan_for_credential_leak(src_root: Path) -> None:
             f"to_home/ contains a .credentials.json at {rel} — refused. "
             "Credentials must come from the auth-stage rw bind, not "
             f"a static workspace copy. Remove {leak} and rely on "
-            "spec.claude.account or spec.claude.credentials_file."
+            "spec.claude.account, spec.claude.credentials_file "
+            "or spec.claude.token_file."
         )
 
 
