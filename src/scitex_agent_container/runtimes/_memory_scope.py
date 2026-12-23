@@ -42,7 +42,7 @@ def memory_scope_prefix(
     config, *, systemd_answers: Callable[[], bool] = _user_systemd_answers
 ) -> list[str]:
     """The command words to put before the launch; none without a limit."""
-    size = config.apptainer.memory_max
+    size = getattr(getattr(config, "apptainer", None), "memory_max", "")
     if not size:
         return []
     try:
