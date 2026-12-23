@@ -244,8 +244,20 @@ def agent_running_from_state_dir(state_dir: Path | str) -> bool | None:
     is the state a clean stop leaves behind and the state a first start begins
     in. An UNREADABLE or malformed one reads as ``None``, because a file that
     exists and cannot be parsed is a question, not an answer.
+
+    A headless runner writes the pid it has INSIDE its container. On the host
+    that small number is some system process, so a stopped agent always read as
+    running. Its host process is in ``apptainer_pid``, and an exit record newer
+    than the pid file says that the agent has ended.
     """
-    pid_file = Path(state_dir) / "pid"
+    from ..runtimes._shutting_down import agent_has_ended
+
+    state_dir = Path(state_dir)
+    pid_file = state_dir / "pid"
+    if not (state_dir / "apptainer_pid").exists() and agent_has_ended(
+        state_dir, pid_file
+    ):
+        return False
     try:
         raw = pid_file.read_text(encoding="utf-8").strip()
     except FileNotFoundError:

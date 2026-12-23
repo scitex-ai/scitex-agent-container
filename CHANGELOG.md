@@ -7,6 +7,21 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `sac agents convert-history` writes a Claude Code session as a Codex session,
+  or the reverse, so an agent can change its harness and keep its conversation.
+  It keeps the session id, shortens the copy to what fits a context window and
+  never changes the source. `--workdir` names the new agent's folder when it is
+  not the old one. It needs `txcript` 0.14.4, checked by checksum.
+- `spec.claude.token_file` names a file with a long-lived token from
+  `claude setup-token`. The token is never renewed, so several agents can share
+  it. The file must be readable by its owner only.
+- `sac accounts add-token NAME...` logs in to several Claude accounts for one
+  year each, and `sac accounts check-tokens` shows their quota. With
+  `token_file: ~/.scitex/agent-container/claude-login/*/token` every start takes
+  the account with the most quota left.
+- `sac accounts add-codex NAME...` logs in to several Codex accounts. With
+  `subscription.account: "openai:*"` every start takes the one with the most
+  quota left.
 - Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
 - `sac image build` no longer copies hook logs from the source checkout into the
   image. They hold blocked commands and local user names.
@@ -24,9 +39,22 @@ versioning follows [SemVer](https://semver.org/).
   response must send `"wait": true`. Agents pick this up with a new image.
 
 ### Fixed
+- An agent in a git worktree no longer waits at its first start for an answer
+  about CLAUDE.md imports.
 - Codex agents read their own role and helper agents. `to_home/.codex/AGENTS.md`
   and `to_home/.codex/agents/` reached the container, but Codex looks in the
   folder sac names with `CODEX_HOME`, so it never saw them.
+- A restarted headless agent uses the packages of a new image. sac took a
+  process number from inside the old container for a running agent and refused
+  to clear the outdated copies in the agent's own layer.
+- `sac agents start` right after a stop starts the agent. While the old
+  container was still unmounting, which takes minutes on a busy disk, it said
+  "already running" and launched nothing. It now waits up to 180 s, and fails
+  with the reason if the container is still there. `sac agents restart` waits
+  the same way instead of force-killing the container.
+- Claude TUI agents also pass the trust question in a git repository, where
+  Claude Code now writes "Yes, I trust this repository". A first start in such a
+  folder waited at that question until it timed out.
 - `sac agents send` reports a turn that a busy terminal agent refused. It used to
   say "accepted, do not resend" although nothing was queued.
 - `spec.container.network: none` and `bridge` are refused. They were accepted

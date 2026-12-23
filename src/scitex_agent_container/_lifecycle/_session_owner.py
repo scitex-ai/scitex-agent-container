@@ -43,7 +43,11 @@ def _login_record(config: Any, host_home: Path) -> Path:
     """Return the ``.claude.json`` that belongs to the agent's login."""
     from .._state.account_store import _store_path
 
-    explicit = getattr(config.claude, "credentials_file", "") or ""
+    explicit = (
+        getattr(config.claude, "credentials_file", "")
+        or getattr(config.claude, "token_file", "")
+        or ""
+    )
     if explicit:
         return Path(explicit).expanduser().parent / ".claude.json"
     account = getattr(config.claude, "account", "") or ""

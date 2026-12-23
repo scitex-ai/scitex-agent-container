@@ -13,6 +13,7 @@ from __future__ import annotations
 import click
 
 from ._agent_prune_claude import prune_claude as _prune_claude_impl
+from ._agents_convert_history import register as _register_convert_history
 from ._agents_restore_worktree import register as _register_restore_worktree
 from ._create import create as _create_impl
 from ._explain import explain as _explain_impl
@@ -111,6 +112,7 @@ class _AgentsGroup(HelpRecursiveGroup):
                 "scratch-migrate",
                 "link-specs",
                 "restore-worktree",
+                "convert-history",
                 "provision-cards-notify",
                 "receive-cards-store-credential",
                 "sync-cards-store-credential",
@@ -341,6 +343,7 @@ from ._agents_link_specs import register as _register_link_specs  # noqa: E402
 _register_link_specs(agent_group)
 
 _register_restore_worktree(agent_group)
+_register_convert_history(agent_group)
 # `migrate-layers` — step 3 of the to_home_layers migration: write into each
 # spec the ``to_home`` cascade it ALREADY resolves, so what an agent inherits
 # is readable from the spec instead of only derivable by re-running the

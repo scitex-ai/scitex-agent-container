@@ -1,0 +1,172 @@
+"""Long-lived Claude tokens of several accounts: store them, pick a free one.
+
+One folder per account, one token file in it::
+
+    ~/.scitex/agent-container/claude-login/<account>/token
+
+``spec.claude.token_file`` may name one of them, or all with ``*``. A start
+then asks each account how much of its quota is used and takes the one with
+the most left.
+
+A token from ``claude setup-token`` can run Claude but may not read the usage
+page, so the numbers come from the headers of a one-token answer.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+from .._state._claude_token_file import read_token_file, usable_token_files
+
+_API_URL = "https://api.anthropic.com/v1/messages"
+_MODEL = "claude-haiku-4-5-20251001"
+_HEADER = "anthropic-ratelimit-unified-"
+_TIMEOUT_S = 15
+_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
+_PREFIX = "sk-ant-oat"
+
+
+@dataclass(frozen=True)
+class TokenState:
+    """What Anthropic says about one token. ``None`` means not known."""
+
+    usable: bool | None
+    used_5h: float | None = None
+    used_7d: float | None = None
+    resets_at: float | None = None
+    organization: str = ""
+    detail: str = ""
+
+    @property
+    def used(self) -> float | None:
+        """The fuller of the two windows, 0.0 to 1.0."""
+        known = [u for u in (self.used_5h, self.used_7d) if u is not None]
+        return max(known) if known else None
+
+
+def store_root(home: Path | None = None) -> Path:
+    return (home or Path.home()) / ".scitex" / "agent-container" / "claude-login"
+
+
+def token_path(account: str, root: Path | None = None) -> Path:
+    if not _NAME.fullmatch(account):
+        raise ValueError(
+            f"account name {account!r}: use lowercase letters, digits and hyphens"
+        )
+    return (root or store_root()) / account / "token"
+
+
+def save_token(account: str, token: str, root: Path | None = None) -> Path:
+    """Write ``token`` for ``account``, readable by the owner only."""
+    path = token_path(account, root)
+    token = token.strip()
+    if not token.startswith(_PREFIX) or len(token.split()) != 1:
+        raise ValueError(
+            f"this is not a token from `claude setup-token` (they start with {_PREFIX})"
+        )
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    temporary = path.with_name(f".token-{os.getpid()}")
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(token + "\n")
+    temporary.replace(path)
+    return path
+
+
+def _number(headers: Any, name: str) -> float | None:
+    try:
+        return float(headers.get(_HEADER + name))
+    except (TypeError, ValueError):
+        return None
+
+
+def ask_state(token: str, *, url: str = _API_URL) -> TokenState:
+    """Ask Anthropic about ``token`` with one minimal request; never raises."""
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(
+            {
+                "model": _MODEL,
+                "max_tokens": 1,
+                "messages": [{"role": "user", "content": "hi"}],
+            }
+        ).encode(),
+        headers={
+            "authorization": f"Bearer {token}",
+            "anthropic-version": "2023-06-01",
+            "anthropic-beta": "oauth-2025-04-20",
+            "content-type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=_TIMEOUT_S) as answer:
+            status, headers = answer.status, answer.headers
+    except urllib.error.HTTPError as exc:
+        status, headers = exc.code, exc.headers
+    except OSError as exc:
+        return TokenState(None, detail=f"no answer: {type(exc).__name__}")
+    # 401/403: the login is refused. 429 with this header: the quota is used
+    # up. Other errors say nothing about the account.
+    usable = {200: True, 401: False, 403: False}.get(status)
+    if status == 429 and headers.get(_HEADER + "status") == "rejected":
+        usable = False
+    return TokenState(
+        usable,
+        used_5h=_number(headers, "5h-utilization"),
+        used_7d=_number(headers, "7d-utilization"),
+        resets_at=_number(headers, "reset"),
+        organization=str(headers.get("anthropic-organization-id") or ""),
+        detail=f"HTTP {status}",
+    )
+
+
+def describe(state: TokenState, now: float | None = None) -> str:
+    """One line for people, e.g. ``ok, 36 % used, resets in 61 h``."""
+    head = {True: "ok", False: "not usable now", None: "not known"}[state.usable]
+    parts = [head if state.usable else f"{head} ({state.detail})"]
+    if state.used is not None:
+        parts.append(f"{state.used:.0%} used")
+    if state.resets_at:
+        hours = max(0.0, state.resets_at - (now or time.time())) / 3600
+        parts.append(f"resets in {hours:.0f} h")
+    return ", ".join(parts)
+
+
+def pick_token_file(
+    pattern: Path, *, ask: Callable[[str], TokenState] = ask_state
+) -> tuple[Path, str]:
+    """The token file with the most quota left, and why.
+
+    Accounts that answered come before those that did not. When every account
+    is refused or used up, starting would only fail later, so this raises.
+    """
+    states = {p: ask(read_token_file(p)) for p in usable_token_files(pattern)}
+    open_ones = [p for p, s in states.items() if s.usable is not False]
+    summary = "; ".join(f"{p.parent.name}: {describe(s)}" for p, s in states.items())
+    if not open_ones:
+        raise RuntimeError(f"no Claude account can run now. {summary}")
+
+    def rank(path: Path) -> tuple[bool, float]:
+        state = states[path]
+        return state.usable is None, 1.0 if state.used is None else state.used
+
+    return min(open_ones, key=rank), summary
+
+
+__all__ = [
+    "TokenState",
+    "ask_state",
+    "describe",
+    "pick_token_file",
+    "save_token",
+    "store_root",
+    "token_path",
+]

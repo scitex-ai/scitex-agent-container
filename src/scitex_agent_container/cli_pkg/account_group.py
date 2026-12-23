@@ -47,7 +47,15 @@ class _AccountsGroup(HelpRecursiveGroup):
         ),
         (
             "Credential material",
-            ["refresh", "mint-token", "sync-live", "sync-openai"],
+            [
+                "add-token",
+                "check-tokens",
+                "add-codex",
+                "refresh",
+                "mint-token",
+                "sync-live",
+                "sync-openai",
+            ],
         ),
         ("Distribute to peers", ["send-credentials"]),
         (
@@ -294,6 +302,14 @@ register_keepalive_command(account)
 from ._account_login import register_login_command
 
 register_login_command(account)
+
+from ._account_tokens import register_token_commands
+
+register_token_commands(account)
+
+from ._account_add_codex import register_add_codex_command
+
+register_add_codex_command(account)
 
 
 # ---------------------------------------------------------------------------

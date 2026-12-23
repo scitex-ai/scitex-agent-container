@@ -256,6 +256,12 @@ def agent_start(
     # stops here; ``agent_restart`` starts there).
     from ._stop import agent_stop
 
+    # An agent that has ended is not running, even while its container is still
+    # unmounting: wait for that instead of reporting "already running".
+    wait_for_teardown = getattr(runtime, "wait_for_teardown", None)
+    if wait_for_teardown is not None and not dry_run:
+        wait_for_teardown(config)
+
     # Already running?
     forced_stop = False
     # Stale-lease cleanup (operator pain point — replaces the manual

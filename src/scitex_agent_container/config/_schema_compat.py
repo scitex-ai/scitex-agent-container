@@ -102,6 +102,7 @@ def _claude_compat(entry: Mapping, channels: object = None) -> dict:
         "account": entry.get("account", ""),
         "credentials_file": "",
         "credentials_files": [],
+        "token_file": "",
         "provider": None,
     }
 

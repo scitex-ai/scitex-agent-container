@@ -41,6 +41,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from .._state._claude_token_file import (
+    TOKEN_ENV,
+    declared_token_file,
+    read_token_file,
+)
 from ..config import AgentConfig
 from ._apptainer_auth_bind import (  # noqa: F401 (re-export — see module docstring)
     CredentialExpiredError,
@@ -154,6 +159,14 @@ def auth_argv(config: AgentConfig, state_dir: Path) -> list[str]:
     # Still forward the pay-per-token env below (harmless; the OAuth file
     # wins for Pro/Max).
     claude_spec = getattr(config, "claude", None)
+
+    # A long-lived token (spec.claude.token_file) needs no credentials bind.
+    # The host's API keys are NOT forwarded: Claude Code would prefer them.
+    # ``redact_secret_env_to_file`` moves the value out of argv.
+    token_file = declared_token_file(claude_spec)
+    if token_file is not None:
+        return argv + ["--env", f"{TOKEN_ENV}={read_token_file(token_file)}"]
+
     designated = str(getattr(claude_spec, "credentials_file", "") or "").strip()
     if designated:
         for auth_env in ("ANTHROPIC_API_KEY", "SAC_ANTHROPIC_API_KEY"):

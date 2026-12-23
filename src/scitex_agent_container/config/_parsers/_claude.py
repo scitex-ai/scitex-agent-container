@@ -93,6 +93,7 @@ def parse_claude(spec: dict) -> ClaudeSpec:
         account=str(raw.get("account", "") or ""),
         credentials_file=str(raw.get("credentials_file", "") or ""),
         credentials_files=credentials_files,
+        token_file=str(raw.get("token_file", "") or ""),
         provider=_parse_provider(raw),
         raw_options=dict(raw_options),
     )
