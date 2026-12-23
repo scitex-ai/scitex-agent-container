@@ -23,6 +23,7 @@ from ...config._resolve import resolve_with_prefix
 from .._helpers import system_msg
 from ._dispatch import try_dispatch_remote
 from ._host_routing import spec_host_fallback_peer
+from ._restart_ready import READY_WAIT_S, messages_accepted
 from ._restart_remote import _dispatch_remote_restart, brokered_restart
 from ._restart_verify import (
     read_beat_identity,
@@ -251,6 +252,9 @@ def _restart_locally(
 
     out = {"name": name, "restarted": restarted, "dispatched": False}
     out.update(verdict.as_dict())
+    if restarted:
+        # The run is new, but its message port opens a moment later.
+        out["accepts_messages"] = messages_accepted(name)
     if no_op_reason is not None:
         # Name the no-op explicitly. Without this the envelope is
         # `{"restarted": false}` with no cause, which reads as the generic
@@ -264,6 +268,13 @@ def _restart_locally(
         )
     if not as_json:
         _print_local_outcome(name, restarted, no_op_reason, verdict)
+        if out.get("accepts_messages") is False:
+            system_msg(
+                f"Agent '{name}' does not take messages yet: its message port "
+                f"stayed closed for {READY_WAIT_S:.0f} s. Check it with:\n"
+                f"  sac agents health {name}",
+                style="warning",
+            )
     return out, restarted
 
 

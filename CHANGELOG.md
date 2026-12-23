@@ -53,6 +53,9 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- `sac agents restart` returns once the agent can take a message, like `start`.
+  A message sent right after a restart could be refused. The JSON output has a
+  new field `accepts_messages`.
 - `sac agents start --dry-run` leaves no secret on disk. It had left the
   agent's GitHub token, API key and other logins in the agent's folders, also
   for agents that were never started. Files that were there before keep their
