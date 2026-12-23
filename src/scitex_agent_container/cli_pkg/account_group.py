@@ -47,7 +47,15 @@ class _AccountsGroup(HelpRecursiveGroup):
         ),
         (
             "Credential material",
-            ["refresh", "mint-token", "sync-live", "sync-openai"],
+            [
+                "add-token",
+                "check-tokens",
+                "add-codex",
+                "refresh",
+                "mint-token",
+                "sync-live",
+                "sync-openai",
+            ],
         ),
         ("Distribute to peers", ["send-credentials"]),
         (
