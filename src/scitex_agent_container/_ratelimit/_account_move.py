@@ -10,7 +10,11 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+import scitex_logging as slogging
+
 from ._rule import Decision, Verdict
+
+logger = slogging.getLogger(__name__)
 
 MOVED_MESSAGE = (
     "Your account reached its usage limit, so sac restarted you on another "
@@ -73,7 +77,12 @@ def real_move(name: str) -> bool:
     from .._delivery._deliver import deliver
     from .._lifecycle._stop import agent_restart
 
-    if agent_restart(name) is False:
+    # stx-allow: fallback (reason: one agent that cannot be restarted must not end the pass for the others. The error is logged and the pass reports FAILED.)
+    try:
+        if agent_restart(name) is False:
+            return False
+    except Exception:
+        logger.exception("could not restart %s on another account", name)
         return False
     return assess_delivery(deliver(name, MOVED_MESSAGE)).verdict is True
 
