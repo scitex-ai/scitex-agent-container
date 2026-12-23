@@ -2214,7 +2214,7 @@ def test_agent_status_surfaces_neutral_runtime_control_state(
     spec = _write_spec(tmp_path)
     registry.add("alpha", str(spec), "cld-alpha")
     runtime = FakeRuntime(running=True)
-    runtime.control_state = lambda _config: {  # type: ignore[attr-defined]
+    runtime.observe_control_state = lambda _config: {  # type: ignore[attr-defined]
         "turn_admission": "stale_latched",
         "detail": "provider stale circuit breaker latched after 5 attempts",
     }

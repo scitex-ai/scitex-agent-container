@@ -137,12 +137,21 @@ def _record_full_beat() -> str:
     return instance_id
 
 
+def _stored_row(instance_id: str) -> dict:
+    """The raw row, as the renewal reads it; ``read_instance`` leaves beats out."""
+    from scitex_agent_container._state.state_store_instances import find_by_id
+    from scitex_agent_container._state.state_store_instances_store import (
+        run_with_reconnect,
+    )
+
+    return run_with_reconnect(lambda store: dict(find_by_id(store, instance_id).values))
+
+
 def test_a_full_heartbeat_records_every_field_on_the_row(pg_schema: str) -> None:
     # Arrange
-    from scitex_agent_container._state.state_store_instances import read_instance
-
+    instance_id = _record_full_beat()
     # Act
-    row = read_instance(_record_full_beat())
+    row = _stored_row(instance_id)
     # Assert
     assert (
         row["heartbeat_session_jsonl_delta_bytes"],
@@ -155,14 +164,13 @@ def test_a_full_heartbeat_records_every_field_on_the_row(pg_schema: str) -> None
 def test_a_full_heartbeat_reads_back_as_the_previous_beat(pg_schema: str) -> None:
     # Arrange — the next renewal validates against the stored row, so what
     # was written must come back under the heartbeat field names.
-    from scitex_agent_container._state.state_store_instances import read_instance
     from scitex_agent_container._state.state_store_instances_heartbeat import (
         _heartbeat_from_instance,
     )
 
     instance_id = _record_full_beat()
     # Act
-    previous = _heartbeat_from_instance(read_instance(instance_id))
+    previous = _heartbeat_from_instance(_stored_row(instance_id))
     # Assert
     assert (
         previous["session_jsonl_delta_bytes"],
