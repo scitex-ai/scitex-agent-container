@@ -357,6 +357,12 @@ def codex_env_flags(config: AgentConfig, state_dir: Path) -> list[str]:
     # creates it, private to the user, so a fresh host starts like a used one.
     codex_home.mkdir(parents=True, exist_ok=True, mode=0o700)
     account_dir = share_subscription_auth(config, codex_home)
+    if not os.environ.get(CODEX_HOME_ENV, "").strip():
+        # Never in a folder the operator named: it is not this agent's own.
+        from ._codex_home_links import link_codex_definition
+        from ._to_home_overlay import resolve_container_home
+
+        link_codex_definition(codex_home, Path(resolve_container_home(config)))
     inside = container_codex_home(config.name)
     argv: list[str] = [
         "--bind",
