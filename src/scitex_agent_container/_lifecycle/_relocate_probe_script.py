@@ -72,6 +72,7 @@ from ._relocate_probe_shell import (
 from ._relocate_probe_shell import (
     groups_section as _groups_section,
 )
+from ._relocate_token import quote_for_target, token_section
 
 __all__ = [
     "MARKER",
@@ -124,6 +125,8 @@ class RemoteQuestions:
     card_store_port: int = 0
     #: Candidate credential files, in the spec's own order.
     credential_paths: tuple[str, ...] = ()
+    #: One-year token files the spec can log in with (``~/`` and ``*`` allowed).
+    token_patterns: tuple[str, ...] = ()
     #: Ports the spec PINS. The script answers "which of THESE are listening",
     #: not "enumerate every port" — the check only ever intersects.
     required_ports: tuple[int, ...] = ()
@@ -210,7 +213,7 @@ def render_probe_script(questions: RemoteQuestions, *, preamble: str = "") -> st
 
     if questions.image:
         parts.append(
-            f"if [ -e {_q(questions.image)} ]; then\n"
+            f"if [ -e {quote_for_target(questions.image)} ]; then\n"
             '  echo "$M image=present"\n'
             "else\n"
             '  echo "$M image=absent"\n'
@@ -252,6 +255,9 @@ def render_probe_script(questions: RemoteQuestions, *, preamble: str = "") -> st
         "done\n"
         f'echo "$M creds_checked={len(questions.credential_paths) + 1}"'
     )
+
+    if questions.token_patterns:
+        parts.append(token_section(questions.token_patterns))
 
     if questions.required_ports:
         listed = " ".join(str(p) for p in questions.required_ports)

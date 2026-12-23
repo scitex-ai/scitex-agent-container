@@ -366,15 +366,10 @@ out to be a symlink into a dotfiles worktree, created mid-session, with every
 write "succeeding" into a tree a `git clean -xdf` can erase. Read the transcript
 back from the target before declaring the carry done.
 
-### Honest status
+### Verification
 
-The **decision** logic is built and merged (`_session_carry.plan_session_carry`),
-and so is the **verification** contract (`_relocate_transcript.carry_transcript`):
-it reads the transcript back from the target and compares digests, and an
-unverifiable copy is `carried=None` rather than a soft yes. What is missing is
-the pair of callables that actually move bytes between two hosts. Until those
-land, a relocation carries no memory, and this document is the stopgap the
-operator asked for.
+The transcript is copied over ssh, read back from the target and compared. A copy
+that could not be verified counts as not carried.
 
 ### If the move goes wrong: the origin record
 
@@ -395,61 +390,23 @@ tell "clean" from "not looked at" is worse than none.
 
 ## 6. Current implementation status
 
-| piece | state | what it guarantees |
-|---|---|---|
-| write lease + fence | **merged** (#888) | two writers unrepresentable |
-| phase journal | **merged** (#889) | a crash resumes; a handover is never undone |
-| preflight checks | **merged** (#890) | the target is checked before anything is touched |
-| session-carry decision | **merged** (#891) | whether the transcript follows the agent |
-| residency history | **merged** (#892) | where it lived, and who wrote a row |
-| probe adapter | **merged** (#894) | a failed probe stays UNKNOWN, never a false negative |
-| transcript carry + read-back | **merged** | the copy is verified ON the target, by digest |
-| agentic handshake | **in review** | the target proved it can do agent work |
-| host-in-db + one-time seed | **in review** | the spec never holds an observation |
-| origin record | **in review** | a bad move is recoverable by hand |
-| the phase driver | **in review** | the order, the journal, and abort-vs-report |
-| cross-host transcript **transport adapters** | **not built** | — |
-| the executing CLI adapters | **not built** | — |
+`sac agents relocate NAME --to HOST --no-dry-run` runs all phases for a
+**stopped** agent, including the transcript. It prints which phases can run
+before it starts any; that list is generated from the code
+(`cli_pkg/_relocate_readiness.py`) and is the one to trust.
 
-**What "in review" buys and what it does not.** The pure machinery is complete
-and tested: given effects, the driver runs the phases in order, journals each,
-refuses on any non-yes, and aborts only where an abort is legal. What is *not*
-built is the set of adapters that perform those effects against two real hosts —
-starting the standby, running the challenge, moving the lease, stopping the
-source. Until those land, `--no-dry-run` has nothing to call.
+- **A running agent is refused** at `SOURCE_DRAIN`: nothing yet asks an agent to
+  finish its work and confirms that it did. Stop it first.
+- **The lease is recorded, not enforced.** `check_write` exists and no writer in
+  sac calls it, so two live copies remain possible by copy-and-start.
+- The command works from a container (through the host's `sac listen`) and
+  directly on a host.
 
-**The lease is recorded, not yet enforced.** `check_write` exists and no writer
-in sac calls it. So a handover moves an authoritative *record* of who may write;
-it does not currently exclude a second writer. Two live instances remain
-possible by copy-and-start, which is what the lease was designed to make
-unrepresentable. That gap is in the enforcement, not the model.
-
-Six pure pieces, 138+ tests, none of which touches a host — that was deliberate,
-so each is testable without a second machine. The two remaining items are the
-ones that act.
-
-**Until the executing adapters land, a relocation is a manual procedure**:
-follow §2 by hand, then §3, then §4. The checks in §2 are the ones a hand-move
-actually needs; they are written down here precisely because they were learned
-the hard way.
-
-One of them is worth doing by hand before anything else, because it is cheap and
-it invalidates the rest when it fails:
-
-```bash
-ssh <target> 'command -v sac'                 # the PATH remote sac calls get
-ssh <target> 'bash -lc "command -v sac"'      # the login shell's answer
-```
-
-Two different answers mean sac is installed and unreachable the way sac calls
-it — a PATH fix, not an install.
-
----
+A login never travels. The target needs its own: for a one-year token, run
+`sac accounts add-token NAME` there.
 
 ## 7. Known gaps
 
-- **Relocate does not yet carry memory.** §5 — decision merged, transport not.
-  This document exists because of that gap and should shrink when it closes.
 - **"Defined" and "running" are not distinguished.** The fleet listing collapses
   a spec that exists with a process that is alive, so from inside a container
   `sac agents list` reports the whole fleet — including the agent running the

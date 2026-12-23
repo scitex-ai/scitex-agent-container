@@ -1,4 +1,4 @@
-"""``sac agents relocate <name> --to <host>`` — the dry run, and nothing else yet.
+"""``sac agents relocate <name> --to <host>`` — check the target, then move.
 
 Relocation moves an agent to a different host. The AGENT relocates; the host
 does not move, and the agent's identity and count are unchanged (1 -> 1). It is
@@ -13,10 +13,9 @@ and nobody goes looking. Every check in :mod:`.._lifecycle._relocate_preflight`
 exists because of something that went wrong that day. Shipping the check before
 the move means the next hand-move is already safer, even with no executing path.
 
-THE EXECUTING PATH REFUSES rather than half-working. `--dry-run` is currently
-required, and omitting it exits non-zero naming what is missing (the cross-host
-transcript transport). A verb that silently does part of a relocation is exactly
-the "looks like success" failure this command was written to prevent.
+THE SAME CHECKS GATE THE MOVE. `--no-dry-run` runs the phases one after another
+(:mod:`._relocate_run`) and stops at the first one that cannot be confirmed; a
+running agent is refused. :mod:`._relocate_readiness` lists what can run.
 
 WHAT COMES FROM WHERE — the operator's requirement, 2026-08-08:
 「定義されているのと、今動いているのって違うんで」
@@ -57,6 +56,7 @@ from .._lifecycle._relocate_render import render_dry_run
 from .._lifecycle._relocate_spec_reads import declared_groups_from_spec
 from .._logging import render_rich
 from ._relocate_readiness import PHASE_READINESS, readiness_notice
+from ._send_host import host_authority_declared
 
 #: Re-exported under their old private names so callers (and the tests written
 #: against them) keep one import site while the list itself lives with the rest
@@ -282,7 +282,7 @@ def _required_ports(declared: dict[str, object]) -> tuple[int, ...]:
     "--dry-run/--no-dry-run",
     default=True,
     show_default=True,
-    help="Check the target and touch nothing. Currently the only supported mode.",
+    help="Check the target and touch nothing. --no-dry-run moves a STOPPED agent.",
 )
 def relocate(name: str, to_host: str, dry_run: bool) -> None:
     """Relocate agent NAME onto --to HOST. The AGENT moves, not the host.
@@ -309,8 +309,11 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
 
     spec_path = dict(_discover_defined_agents()).get(name)
     if spec_path is None:
-        render_rich(f"[red]no spec found for agent {name!r}[/red]\n"
-            "Looked for <agents>/<name>/spec.yaml under the user (and project) scope.", __name__)
+        render_rich(
+            f"[red]no spec found for agent {name!r}[/red]\n"
+            "Looked for <agents>/<name>/spec.yaml under the user (and project) scope.",
+            __name__,
+        )
         raise SystemExit(2)
     # The RAW yaml, not the parsed AgentConfig. DECLARED must show what the spec
     # literally says: `AgentConfig` fills in defaults (runtime defaults to "tui",
@@ -345,8 +348,11 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
     if notice:
         render_rich(f"[yellow]note:[/yellow] {notice}", __name__)
     if where.host == to_host:
-        render_rich(f"[yellow]{name} is already recorded on {to_host!r} — nothing to relocate.[/yellow]\n"
-            f"Source of that answer: {where.reason}", __name__)
+        render_rich(
+            f"[yellow]{name} is already recorded on {to_host!r} — nothing to relocate.[/yellow]\n"
+            f"Source of that answer: {where.reason}",
+            __name__,
+        )
         raise SystemExit(EXIT_REFUSED)
 
     # ONE batched ssh round trip answers all thirteen facts; each is parsed on
@@ -387,6 +393,7 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
         declared=declared,
         errors=gathered.errors,
         dry_run=dry_run,
+        on_host=not host_authority_declared(),
         workdir=str(declared.get("workdir") or ""),
         from_host=where.host or "",
     ):
@@ -406,9 +413,12 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
     from ._relocate_run import exit_code_for, run_relocation
 
     if not where.host:
-        render_rich("[red]refusing to execute:[/red] the state db does not know which host "
+        render_rich(
+            "[red]refusing to execute:[/red] the state db does not know which host "
             f"{name} runs on, and the spec offered nothing to seed it with. A "
-            "relocation FROM an unknown host cannot stop the right source.", __name__)
+            "relocation FROM an unknown host cannot stop the right source.",
+            __name__,
+        )
         raise SystemExit(EXIT_REFUSED)
 
     outcome = run_relocation(
