@@ -204,22 +204,22 @@ class TestPreflightResumeId:
             preflight_resume_id(cfg, "uuid-gone", tail_lines=0)
 
     def test_full_access_keys_store_on_canonical_workdir_not_alias(
-        self, runtime_root: Path
+        self, runtime_root: Path, tmp_path: Path
     ) -> None:
         # Arrange — a full-access agent: the inner claude runs at the
         # CANONICAL workdir (--pwd), so its transcripts live under the
         # canonical-path encoding, NOT the /work alias. Seed there and prove
         # the preflight resolves the valid id (would falsely fail if it still
         # keyed on container_workdir == /work).
+        # The folder is a temporary one: a real checkout would get a worktree.
+        workdir = str(tmp_path / "figrecipe")
         cfg = _FakeConfig(
             "fa",
             "/work",
             access="full",
-            workdir="/home/ywatanabe/proj/figrecipe",
+            workdir=workdir,
         )
-        _seed_conversation(
-            runtime_root, "fa", "/home/ywatanabe/proj/figrecipe", "uuid-canon"
-        )
+        _seed_conversation(runtime_root, "fa", workdir, "uuid-canon")
         # Act
         result = preflight_resume_id(cfg, "uuid-canon")
         # Assert
