@@ -7,6 +7,9 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `spec.apptainer.memory_max` (for example `"16G"`) limits the memory of an agent
+  and everything it starts. Beyond it only the largest process of that agent
+  ends; before, forgotten processes of one agent could take down the host.
 - `spec.sandbox.tools`: a sealed Claude Code agent must name the built-in tools it
   may use; the start is refused without the list. Before, it was offered tools
   that publish pages or message other sessions through the model's own host, past
