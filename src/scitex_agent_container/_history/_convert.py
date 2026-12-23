@@ -16,6 +16,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from .._runners._session_candidates import encode_claude_project
 from ._cut import cut_claude, cut_codex
 
 CONVERTER_VERSION = "0.14.4"
@@ -106,6 +107,7 @@ def convert_history(
     target: str,
     out: Path,
     *,
+    workdir: Path | None = None,
     converter: Path | None = None,
     sha256: str = CONVERTER_SHA256,
 ) -> Converted:
@@ -114,6 +116,9 @@ def convert_history(
     ``out`` is the folder the target harness reads: ``~/.claude/projects`` for
     Claude Code, ``$CODEX_HOME/sessions`` for Codex. An existing file is not
     replaced.
+
+    Claude Code finds a session only from the folder it was held in. Give
+    ``workdir`` when the new agent works in another folder than the old one.
     """
     program = check_converter(converter or default_converter(), sha256)
     short = shorten_history(session)
@@ -150,6 +155,9 @@ def convert_history(
                 f"{(run.stderr or run.stdout).strip()[-500:]}"
             )
         destination = out.expanduser() / files[0].relative_to(made)
+        if workdir is not None and target == "claude":
+            folder = encode_claude_project(str(workdir.expanduser().resolve()))
+            destination = out.expanduser() / folder / files[0].name
         destination.parent.mkdir(parents=True, exist_ok=True)
         try:
             handle = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

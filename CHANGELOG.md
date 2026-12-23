@@ -10,7 +10,8 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents convert-history` writes a Claude Code session as a Codex session,
   or the reverse, so an agent can change its harness and keep its conversation.
   It keeps the session id, shortens the copy to what fits a context window and
-  never changes the source. It needs `txcript` 0.14.4, checked by checksum.
+  never changes the source. `--workdir` names the new agent's folder when it is
+  not the old one. It needs `txcript` 0.14.4, checked by checksum.
 - Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
 - `sac image build` no longer copies hook logs from the source checkout into the
   image. They hold blocked commands and local user names.
@@ -28,6 +29,8 @@ versioning follows [SemVer](https://semver.org/).
   response must send `"wait": true`. Agents pick this up with a new image.
 
 ### Fixed
+- An agent in a git worktree no longer waits at its first start for an answer
+  about CLAUDE.md imports.
 - `sac agents send` reports a turn that a busy terminal agent refused. It used to
   say "accepted, do not resend" although nothing was queued.
 - `spec.container.network: none` and `bridge` are refused. They were accepted

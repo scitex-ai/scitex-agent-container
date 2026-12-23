@@ -17,6 +17,12 @@ import click
     help="~/.claude/projects for Claude Code, $CODEX_HOME/sessions for Codex.",
 )
 @click.option(
+    "--workdir",
+    type=click.Path(file_okay=False, path_type=Path),
+    help="For Claude Code: the folder the new agent works in, when it is not the "
+    "old one. With a git worktree this is the worktree.",
+)
+@click.option(
     "--converter",
     type=click.Path(dir_okay=False, path_type=Path),
     help="The txcript program (default: ~/.scitex/agent-container/bin/txcript).",
@@ -27,6 +33,7 @@ def convert_history_cmd(
     session: Path,
     target: str,
     out: Path,
+    workdir: Path | None,
     converter: Path | None,
     dry_run: bool,
     yes: bool,
@@ -60,7 +67,9 @@ def convert_history_cmd(
                 f"refusing to write a {target} session under {out} without "
                 "--yes/-y; --dry-run shows what would be kept"
             )
-        done = convert_history(session, target, out, converter=converter)
+        done = convert_history(
+            session, target, out, workdir=workdir, converter=converter
+        )
     except (HistoryError, OSError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(f"{done.source} -> {target}: {done.summary}")

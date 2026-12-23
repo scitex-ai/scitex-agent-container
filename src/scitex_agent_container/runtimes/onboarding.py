@@ -101,6 +101,36 @@ def _apply_top_level_seed(data: dict) -> bool:
     return changed
 
 
+def _main_checkout(worktree: Path) -> Path | None:
+    """The main checkout when ``worktree`` is a linked git worktree."""
+    link = worktree / ".git"
+    if not link.is_file():
+        return None
+    text = link.read_text(encoding="utf-8").strip()
+    git_dir = (worktree / text.removeprefix("gitdir:").strip()).resolve()
+    if git_dir.parent.name != "worktrees" or git_dir.parent.parent.name != ".git":
+        return None
+    return git_dir.parent.parent.parent
+
+
+def _allow_imports_of_main_checkout(projects: dict, worktree: Path) -> bool:
+    """Answer the question about CLAUDE.md imports for a linked worktree.
+
+    Claude Code stores that one answer under the main checkout, not under the
+    worktree, and waits for a person when it is missing. An answer that was
+    given already is kept.
+    """
+    main = _main_checkout(worktree)
+    if main is None:
+        return False
+    entry = projects.setdefault(str(main), {})
+    if entry.get("hasClaudeMdExternalIncludesWarningShown"):
+        return False
+    entry["hasClaudeMdExternalIncludesApproved"] = True
+    entry["hasClaudeMdExternalIncludesWarningShown"] = True
+    return True
+
+
 def ensure_project_onboarding(
     workdir: str,
     home: Path | None = None,
@@ -158,7 +188,7 @@ def ensure_project_onboarding(
         projects: dict = data.setdefault("projects", {})
         entry = projects.get(workdir_key, {})
 
-        project_changed = False
+        project_changed = _allow_imports_of_main_checkout(projects, workdir_path)
         if entry.get("hasCompletedProjectOnboarding"):
             logger.debug("onboarding already seeded for %s", workdir_key)
         else:

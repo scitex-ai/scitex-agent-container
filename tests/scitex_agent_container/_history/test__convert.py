@@ -154,3 +154,23 @@ def test_missing_converter_says_where_to_get_it(tmp_path: Path):
     # Assert
     with refusal:
         check_converter(path)
+
+
+def test_workdir_chooses_the_folder_claude_code_looks_in(
+    codex_session: Path, tmp_path: Path
+):
+    # Arrange
+    program, digest = _program(tmp_path, COPY)
+    out = tmp_path / "projects"
+    workdir = Path("/data/repo/.worktrees/agent")
+    # Act
+    done = convert_history(
+        codex_session,
+        "claude",
+        out,
+        workdir=workdir,
+        converter=program,
+        sha256=digest,
+    )
+    # Assert
+    assert done.path == out / "-data-repo--worktrees-agent" / f"{SESSION}.jsonl"
