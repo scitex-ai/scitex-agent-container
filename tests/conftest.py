@@ -87,6 +87,26 @@ os.environ.setdefault("SAC_BUILD_NO_NICE", "1")
 # and never consult the ambient one, so the guard keeps its own coverage.
 os.environ.pop("SAC_SPEC_ENV_KEYS", None)
 
+# --- NEVER let a test act as the agent that runs it -------------------------
+# Inside a sac agent these names point at the REAL agent definitions and at the
+# live `sac listen`, with a credential for it. Measured 2026-12-23: a run in an
+# agent's container asked for a start of all 31 defined agents and sent requests
+# to the live listener. All of it was refused, but nothing in the suite had
+# prevented it. CI has none of these names.
+for _name in (
+    "SAC_AGENT_TOKEN",
+    "SAC_ANTHROPIC_API_KEY",
+    "SAC_INSTANCE_UUID",
+    "SAC_LISTEN_BASE_URL",
+    "SAC_LISTEN_BEARER",
+    "SAC_NAME",
+    "SCITEX_AGENT_CONTAINER_AGENT",
+    "SCITEX_AGENT_CONTAINER_MODEL",
+    "SCITEX_AGENT_CONTAINER_YAML_DIRS",
+    "SCITEX_DIR",
+):
+    os.environ.pop(_name, None)
+
 # --- NEVER let a test drive the LIVE listen watchdog ----------------------
 # `scripts/systemd/sac-listen-health-probe.sh` persists a FAILURE LEDGER at
 #   $HOME/.scitex/agent-container/runtime/listen-health.state

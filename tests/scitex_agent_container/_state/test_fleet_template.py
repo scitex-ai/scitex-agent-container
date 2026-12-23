@@ -7,6 +7,7 @@ genuinely declarative (TQ001). No mocks/monkeypatch (PA-306).
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -330,7 +331,7 @@ def cli_dry_run_result(tmp_path: Path, env_save_restore, pg_schema: str):
             # would make the post-expand `start --dry-run` fail loud as an
             # unregistered host.
             "  host:\n"
-            "  workdir: /tmp/${name}\n"
+            f"  workdir: {tmp_path}/work/${{name}}\n"
             "  apptainer:\n    image: /x.sif\n    binds: []\n"
             "  claude:\n    model: sonnet\n"
             "  health:\n    enabled: true\n    interval: 60\n"
@@ -338,6 +339,15 @@ def cli_dry_run_result(tmp_path: Path, env_save_restore, pg_schema: str):
         ),
     )
     _write(csv_file, "name\nalpha\nbeta\n")
+    # The worktree gate comes first and needs a repository to look at.
+    for name in ("alpha", "beta"):
+        repo = str(tmp_path / "work" / name)
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        subprocess.run(
+            ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com"]
+            + ["commit", "-q", "--allow-empty", "-m", "start"],
+            check=True,
+        )
     out_dir = tmp_path / "expanded"
 
     from click.testing import CliRunner

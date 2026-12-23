@@ -482,9 +482,9 @@ def test_an_alive_no_op_announces_agent_and_session_loudly(
         verdict_override=alive,
     )
     # Assert — one loud line naming the agent AND the tmux session it
-    # believed in ("(tmux session tui-alpha" — the pane-pid clause follows
+    # believed in ("(tmux session alpha" — the pane-pid clause follows
     # only when a live local pane resolves, so it is not pinned here).
-    assert "alpha is already running (tmux session tui-alpha" in caplog.text
+    assert "alpha is already running (tmux session alpha" in caplog.text
 
 
 def test_worktree_refusal_precedes_prelaunch_side_effects(tmp_path, registry):
