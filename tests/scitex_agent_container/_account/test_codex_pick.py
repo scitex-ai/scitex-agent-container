@@ -7,8 +7,9 @@ from pathlib import Path
 import pytest
 
 from scitex_agent_container._account.codex_pick import (
+    Quota,
     pick_codex_account,
-    used_percent,
+    read_quota,
 )
 
 
@@ -22,7 +23,7 @@ def home(tmp_path: Path) -> Path:
 
 
 def _answers(**used: float | None):
-    return lambda path: (used[path.parent.name], "expired")
+    return lambda path: Quota(used[path.parent.name], "expired")
 
 
 def test_the_account_with_the_most_quota_left_is_taken(home: Path):
@@ -74,6 +75,6 @@ def test_an_unusable_login_gives_a_reason_not_a_number(home: Path):
     # Arrange
     login = home / ".scitex/agent-container/accounts/openai/idle/auth.json"
     # Act
-    used, reason = used_percent(login)
+    quota = read_quota(login)
     # Assert
-    assert (used, reason) == (None, "subscription-auth-unavailable")
+    assert quota == Quota(None, "subscription-auth-unavailable")

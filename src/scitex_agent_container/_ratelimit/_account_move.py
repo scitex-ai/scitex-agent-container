@@ -1,0 +1,96 @@
+"""Move an agent whose account is used up to another account.
+
+Waiting for the reset is right while there is only one account. A spec that
+names several (``token_file: …/*/token`` or ``subscription.account:
+"openai:*"``) may have one with quota left. Its next start picks that one, so
+the move is a restart that continues the same conversation, then a message.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+import scitex_logging as slogging
+
+from ._rule import Decision, Verdict
+
+logger = slogging.getLogger(__name__)
+
+MOVED_MESSAGE = (
+    "Your account reached its usage limit, so sac restarted you on another "
+    "account. Your conversation is the same. Background shells and subagents "
+    "of the old process are gone: start again what you still need. Then "
+    "continue the work that was interrupted; if nothing is outstanding, say "
+    "so and stop."
+)
+
+_HELD = (Verdict.WAITING, Verdict.RESET_UNKNOWN)
+
+
+def find_free_account(config: Any) -> str | None:
+    """The account a restart would take now; ``None`` when there is no choice."""
+    from .._account.codex_pick import ANY_ACCOUNT, pick_codex_account
+    from .._state._claude_token_file import declared_token_file, is_pattern
+
+    path = declared_token_file(getattr(config, "claude", None))
+    if path is not None and is_pattern(path):
+        from .._account.claude_tokens import pick_token_file
+
+        return pick_token_file(path)[0].parent.name
+    if getattr(config, "subscription_account", "") == ANY_ACCOUNT:
+        return pick_codex_account()[0]
+    return None
+
+
+def decide_move(
+    config: Any,
+    held: Decision,
+    find: Callable[[Any], str | None] = find_free_account,
+    *,
+    woken_before: bool = False,
+) -> Decision | None:
+    """RESUME on another account, or ``None``: the agent stays held.
+
+    The providers are asked only about an agent that is at its limit. A printed
+    time such as "resets 11pm" has no date, so a reset that is far ahead can
+    look past. An agent that was woken already and is at its limit again shows
+    that; it is moved instead of woken in vain a second time.
+    """
+    in_vain = woken_before and held.verdict is Verdict.RESUME
+    if held.verdict not in _HELD and not in_vain:
+        return None
+    # stx-allow: fallback (reason: no account can run now, or no login is readable. The agent then keeps its held verdict, which this pass reports.)
+    try:
+        account = find(config)
+    except (RuntimeError, OSError, ValueError):
+        return None
+    if account is None:
+        return None
+    return Decision(
+        Verdict.RESUME,
+        "other-account-free",
+        f"{config.name} is at the limit of its account, and account {account} "
+        "has quota left",
+    )
+
+
+def real_move(name: str) -> bool:
+    """Restart ``name`` with its conversation and tell it to go on.
+
+    ``True`` only when the message was proven to be submitted.
+    """
+    from .._delivery._assess import assess_delivery
+    from .._delivery._deliver import deliver
+    from .._lifecycle._stop import agent_restart
+
+    # stx-allow: fallback (reason: one agent that cannot be restarted must not end the pass for the others. The traceback goes to this module's logger on stderr (the systemd journal for a timer run), and the FAILED report of this agent to the `sac agents resume-rate-limited` stdout line and to runtime_root()/sac-events.jsonl via ._alarm.record_reports)
+    try:
+        if agent_restart(name) is False:
+            return False
+    except Exception:
+        logger.exception("could not restart %s on another account", name)
+        return False
+    return assess_delivery(deliver(name, MOVED_MESSAGE)).verdict is True
+
+
+__all__ = ["MOVED_MESSAGE", "decide_move", "find_free_account", "real_move"]

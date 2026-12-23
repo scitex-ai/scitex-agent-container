@@ -22,6 +22,7 @@ from .._runners._tmux._account_prompt import (
     is_menu,
     session_of_other_account,
 )
+from ._autocompact_prompt import autocompact_notice
 from ._trust_prompt import trust_cursor_on_no, trust_cursor_on_yes
 
 logger = slogging.getLogger(__name__)
@@ -521,6 +522,12 @@ PROMPT_HANDLERS: list[PromptHandler] = [
         name="codex-hooks-review",
         detect=_detect_codex_hooks_review,
         keys=[],  # unknown or changed hooks require reviewed authority
+        priority=1,
+    ),
+    PromptHandler(
+        name="autocompact-notice",
+        detect=autocompact_notice,
+        keys=["Escape"],  # Enter would change a setting for all models
         priority=1,
     ),
     PromptHandler(

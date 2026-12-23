@@ -10,6 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from scitex_agent_container._account.codex_account import CodexAccountSyncError
+from scitex_agent_container._account.codex_pick import Quota
 from scitex_agent_container.cli_pkg._account_add_codex import (
     _refuse_known_account,
     add_codex_cmd,
@@ -72,7 +73,7 @@ def test_the_same_working_account_under_a_second_name_is_refused(
     # Act
     # Assert
     with pytest.raises(CodexAccountSyncError, match="same account as work"):
-        _refuse_known_account(login, "private", root, lambda _: (12.0, ""))
+        _refuse_known_account(login, "private", root, lambda _: Quota(12.0))
 
 
 def test_an_expired_login_of_the_same_account_is_no_obstacle(
@@ -83,7 +84,9 @@ def test_an_expired_login_of_the_same_account_is_no_obstacle(
     root = tmp_path / STORE
     login = root / "old" / "auth.json"
     # Act
-    refused = _refuse_known_account(login, "new", root, lambda _: (None, "expired"))
+    refused = _refuse_known_account(
+        login, "new", root, lambda _: Quota(None, "expired")
+    )
     # Assert
     assert refused is None
 

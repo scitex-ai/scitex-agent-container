@@ -236,6 +236,9 @@ def resume_pass(
     switch_model: bool = False,
     switch_fn: Callable[[str, str], bool | None] | None = None,
     switch_history_file: Path | None = None,
+    switch_account: bool = False,
+    find_account: Callable[[Any], str | None] | None = None,
+    move_fn: Callable[[str], bool] | None = None,
     default_tz: timezone = timezone.utc,
     err_stream: Any = None,
 ) -> PassOutcome:
@@ -267,9 +270,14 @@ def resume_pass(
         The model-switch seams: the three-step mutation and the ledger that
         remembers whose model this pass already changed. That ledger is
         SEPARATE from the resume one — see :mod:`._switch_pass`.
+    switch_account, find_account, move_fn
+        Restart a held agent on another account that has quota left
+        (:mod:`._account_move`). Default ``False``. A move spends the same
+        budget as a resume.
     """
     from .._reconcile._pass import fleet_spec_paths
     from ..config import load_config
+    from ._account_move import decide_move, find_free_account, real_move
     from ._modelcap import observe_model_cap
     from ._switch import real_switch
     from ._switch_pass import (
@@ -425,6 +433,18 @@ def resume_pass(
                 )
                 continue
 
+        wake = resume_fn
+        if switch_account:
+            woken = budget.history.get(name, []) if budget is not None else []
+            move = decide_move(
+                config,
+                decision,
+                find_account or find_free_account,
+                woken_before=any(now - moment_s < 3600 for moment_s in woken),
+            )
+            if move is not None:
+                decision, wake = move, move_fn or real_move
+
         if decision.verdict is not Verdict.RESUME:
             reports.append(
                 AgentReport(name, decision.verdict, decision.reason, decision.detail)
@@ -436,7 +456,7 @@ def resume_pass(
             budget=budget,
             apply=apply,
             now=now,
-            resume_fn=resume_fn,
+            resume_fn=wake,
         )
         if budget is not None and report.verdict in _SPENT:
             budget.record(name, now)

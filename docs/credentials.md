@@ -87,7 +87,7 @@ spec:
 ```
 
 - With several accounts, log in to each once and name them all with `*`. Every
-  start takes the account with the most quota left:
+  start takes the account with the most quota left per hour until its weekly reset:
 
   ```bash
   sac accounts add-token work private   # one browser approval per account
@@ -101,6 +101,8 @@ spec:
   ```
 
   A running agent keeps its account until its next restart.
+  `sac agents resume-rate-limited --apply --switch-account` restarts agents that
+  are at their limit on an account with quota left. They keep their conversation.
 - Codex works the same way. Its logins renew themselves and are shared by all
   agents through one file per account:
 

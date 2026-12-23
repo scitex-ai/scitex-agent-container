@@ -17,6 +17,7 @@ from typing import Callable
 
 import scitex_logging as slogging
 
+from ...runtimes._autocompact_prompt import autocompact_notice
 from ...runtimes._trust_prompt import trust_cursor_on_no, trust_cursor_on_yes
 from ._account_prompt import (
     OTHER_ACCOUNT,
@@ -342,6 +343,12 @@ PROMPT_HANDLERS: list[PromptHandler] = [
         detect=session_of_other_account,
         keys=[],  # a person must choose; see _account_prompt
         priority=0,
+    ),
+    PromptHandler(
+        name="autocompact-notice",
+        detect=autocompact_notice,
+        keys=["Escape"],  # Enter would change a setting for all models
+        priority=1,
     ),
     PromptHandler(
         name="bypass-permissions",
