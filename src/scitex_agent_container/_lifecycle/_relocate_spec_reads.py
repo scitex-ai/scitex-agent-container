@@ -96,6 +96,9 @@ def credential_paths_from_spec(spec: dict) -> tuple[str, ...]:
     single = claude.get("credentials_file")
     if isinstance(single, str) and single.strip():
         paths.append(single.strip())
+    token = claude.get("token_file")
+    if isinstance(token, str) and token.strip():
+        paths.append(token.strip())
     listed = claude.get("credentials_files")
     if isinstance(listed, list):
         paths += [p.strip() for p in listed if isinstance(p, str) and p.strip()]

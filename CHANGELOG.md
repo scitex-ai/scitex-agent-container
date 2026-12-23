@@ -12,6 +12,16 @@ versioning follows [SemVer](https://semver.org/).
   It keeps the session id, shortens the copy to what fits a context window and
   never changes the source. `--workdir` names the new agent's folder when it is
   not the old one. It needs `txcript` 0.14.4, checked by checksum.
+- `spec.claude.token_file` names a file with a long-lived token from
+  `claude setup-token`. The token is never renewed, so several agents can share
+  it. The file must be readable by its owner only.
+- `sac accounts add-token NAME...` logs in to several Claude accounts for one
+  year each, and `sac accounts check-tokens` shows their quota. With
+  `token_file: ~/.scitex/agent-container/claude-login/*/token` every start takes
+  the account with the most quota left.
+- `sac accounts add-codex NAME...` logs in to several Codex accounts. With
+  `subscription.account: "openai:*"` every start takes the one with the most
+  quota left.
 - Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
 - `sac image build` no longer copies hook logs from the source checkout into the
   image. They hold blocked commands and local user names.

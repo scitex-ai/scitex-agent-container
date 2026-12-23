@@ -50,6 +50,9 @@ EXCLUDED from the required map, each with its reason:
     converter materializes the explicit line per spec, and turning
     omission into an error is that later step — the same posture
     ``to_home_layers`` took (see ``_validation._KNOWN_SPEC_KEYS``).
+  * ``spec.claude.token_file`` — added after the corpus was written; an
+    agent without a shared token has nothing to declare, and requiring it
+    would refuse every live spec.
   * ``spec.multiplexer`` / ``spec.env-file`` / ``spec.exclude_hooks`` /
     ``spec.exclude_skills`` — read by ``load_v3`` but ABSENT from
     ``_KNOWN_SPEC_KEYS``, so ``validate_raw`` rejects them as unknown;
@@ -271,6 +274,7 @@ def _claude_fields() -> list[RequiredField]:
     return _section(
         "claude",
         ClaudeSpec,
+        exclude=("token_file",),
         paste_overrides={
             # null keeps the role-derived session default (continue for
             # coordinator roles, fresh otherwise) — exactly what omission

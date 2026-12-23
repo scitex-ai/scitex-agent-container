@@ -436,6 +436,8 @@ def apply_engine(config: Any, engine: EngineSpec) -> None:
                 claude.credentials_files = []
             if hasattr(claude, "credentials_file"):
                 claude.credentials_file = ""
+            if hasattr(claude, "token_file"):
+                claude.token_file = ""
     merged = dict(getattr(config, "env", {}) or {})
     # An EXPLICIT ``spec.apptainer.env`` entry still wins, exactly as it does
     # over the loader's auto-derived value: this refreshes the DERIVED half,

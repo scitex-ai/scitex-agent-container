@@ -143,6 +143,26 @@ def validate_claude(spec: dict) -> list[str]:
                 "not an Anthropic OAuth credentials pool. Set exactly one."
             )
 
+    # spec.claude.token_file — a long-lived token; it is a login of its own.
+    token_file = claude_block.get("token_file")
+    if token_file is not None and not isinstance(token_file, str):
+        errors.append(
+            "spec.claude.token_file must be a string path, got "
+            f"{type(token_file).__name__}"
+        )
+    elif token_file:
+        others = [
+            key
+            for key in ("account", "credentials_file", "credentials_files")
+            if claude_block.get(key)
+        ] + (["provider"] if has_provider else [])
+        if others:
+            errors.append(
+                "spec.claude.token_file is a login of its own and cannot be "
+                f"combined with spec.claude.{', spec.claude.'.join(others)}. "
+                "Set exactly one."
+            )
+
     # spec.claude.resume_id — the explicit session id passed to
     # ``claude --resume <id>`` (TUI) / ``ClaudeAgentOptions(resume=<id>)``
     # (SDK) when ``spec.claude.session: resume``. When set it MUST be a
