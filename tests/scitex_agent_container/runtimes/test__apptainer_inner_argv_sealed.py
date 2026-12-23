@@ -38,6 +38,7 @@ def _sandbox():
                 "egress": {"allow": ["pypi.org:443"]},
                 "env": {"allow": [], "model_key": "K"},
                 "run": {"root": "/scratch/unused", "size": "1G", "after": "remove"},
+                "tools": ["Bash", "Read"],
             }
         }
     )
