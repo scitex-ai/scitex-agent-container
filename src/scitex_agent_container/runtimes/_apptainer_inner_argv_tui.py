@@ -253,7 +253,9 @@ def _tui_runner_argv(
         flag = str(flag).strip()
         if flag:
             argv.append(flag)
-    return argv
+    from .._sandbox._tools import sealed_tool_flags
+
+    return argv + sealed_tool_flags(config)
 
 
 # In-SIF resolution of the bundled ``sac`` console-script for the

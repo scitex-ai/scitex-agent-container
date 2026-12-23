@@ -329,6 +329,7 @@ def written_record(provider_port, right_key, tmp_path):
         egress_forward_strings=[],
         env_allow=(),
         model_key="MODEL_KEY",
+        tools=(),
     )
     run_dir = prepare_run_dir(sb, "reader", record=served_model_entry(cfg))
     return RunPaths(Path(run_dir)).outcome.read_text()

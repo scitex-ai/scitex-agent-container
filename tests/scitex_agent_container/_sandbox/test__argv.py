@@ -21,6 +21,7 @@ SANDBOX = {
         "egress": {"allow": ["opencode.ai:443", "pypi.org:443"]},
         "env": {"allow": ["KEEP_ME"], "model_key": "MODEL_KEY"},
         "run": {"root": "/scratch/someone/sac-runs", "size": "2G", "after": "remove"},
+        "tools": ["Bash", "Read"],
     }
 }
 

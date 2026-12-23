@@ -159,6 +159,7 @@ def prepare_run_dir(sb: Any, name: str, *, record: dict | None = None) -> Path:
             "sac_version": _sac_version(),
             "policy": {
                 "egress_allow": sb.egress_allow_strings,
+                "tools": list(sb.tools),
                 "egress_forward": sb.egress_forward_strings,
                 "env_allow": list(sb.env_allow),
                 "model_key": sb.model_key,

@@ -21,10 +21,13 @@ One optional top-level block. When present, every launch of the agent is a
   ``run.size``-capped overlay image, a fresh ``$HOME``, ``/tmp`` and
   ``/uvwork``), removed or archived afterwards (``run.after``), and a
   machine-readable ``outcome.json``.
+* ``tools`` — the ONLY built-in tools the harness registers. Required for
+  Claude Code, refused for other harnesses (:mod:`._tools`): some of its tools
+  run at the provider, over the one host the seal has to allow.
 
 Every sub-key is REQUIRED once the block is present (the explicit-spec
 ruling) except ``egress.forward``, which only ever ADDS one exact target
-(absent = no forward); unknown keys are refused so a typo can never silently
+(absent = no forward), and ``tools`` (see above); unknown keys are refused so a typo can never silently
 weaken the seal.
 """
 
@@ -34,6 +37,8 @@ import ipaddress
 import os
 import re
 from dataclasses import dataclass
+
+from ._tools import parse_tools
 
 __all__ = [
     "AFTER_MODES",
@@ -50,14 +55,15 @@ AFTER_MODES = ("remove", "archive")
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
 _KEYS = {
-    "": {"egress", "env", "run"},
+    "": {"egress", "env", "run", "tools"},
     "egress": {"allow", "forward"},
     "env": {"allow", "model_key"},
     "run": {"root", "size", "after"},
     "egress.forward[]": {"listen", "to"},
 }
-#: Keys that may be left out (each only ever ADDS a declared exact target).
-_OPTIONAL = {"egress": {"forward"}}
+#: Keys that may be left out: a forward only ever ADDS a declared exact target;
+#: a missing ``tools`` is refused later, where the harness is known.
+_OPTIONAL = {"": {"tools"}, "egress": {"forward"}}
 #: The only address a forward listens on inside the sealed namespace.
 FORWARD_LISTEN_HOST = "127.0.0.1"
 #: In-container ports a forward may not take (netgw's own proxy relay).
@@ -83,6 +89,8 @@ class SandboxSpec:
     run_after: str
     #: ``((listen_port, to_ip, to_port), ...)`` — see ``egress.forward``.
     egress_forward: tuple[tuple[int, str, int], ...] = ()
+    #: Built-in tools the harness registers; ``()`` = not declared.
+    tools: tuple[str, ...] = ()
 
     @property
     def egress_allow_strings(self) -> list[str]:
@@ -315,4 +323,5 @@ def parse_sandbox(spec: dict) -> SandboxSpec | None:
         run_size_mb=parse_size_mb(run["size"]),
         run_after=after,
         egress_forward=forward,
+        tools=parse_tools(top.get("tools")),
     )

@@ -7,12 +7,15 @@ A spec with a `sandbox:` block launches every run **sealed**:
 | egress | the container gets `--net --network none`; the inner command runs under `netgw` (in-container, private user+net namespace) whose only way out is `127.0.0.1:3128` → unix socket → a host-side CONNECT proxy that tunnels **only** to `egress.allow`. Everything else is refused (403 / TCP RST / NXDOMAIN) and logged. No iptables, netns or sudo on the host. |
 | control plane | a sealed agent gets no builtin `sac` MCP server / `server:sac` channel (agent spawn, host exec and store tools are host authority; a sealed spec declaring them is refused). On EVERY sealed TUI pane (Claude Code, Codex, Hermes, OpenCode) the agent tree — its `startup_commands`, the harness and every tool child — starts through `_sandbox/_hide`: a nested user+mount+PID namespace in which `/state/<name>`, the launching SAC environment, the image's SAC (venvs, console scripts, source tree) and the run's proxy/ingress socket directory are covered by empty read-only mounts, `/proc` shows only the agent's own processes (outer processes' `environ`, fds and `root` are unreachable), and the agent holds no capability to undo either. The launcher refuses to start anything (exit 125) when a mask step fails or a `sac` stays runnable. No `sac` is on the agent's `PATH`. See "How each pane is masked" below. |
 | env | the container environment is `env.allow` + the keys of `spec.apptainer.env` + **one** `env.model_key` + SAC's declared launch wiring (`_sandbox/_env_policy.SAC_WIRING`). Fleet-default env and binds (`~/.scitex/cards`, host `/tmp`, quota cache …), host `~/.claude` commands/skills and skills of packages installed next to the launching SAC never reach the agent. apptainer itself is started with a minimal process environment, never `os.environ`. |
+| tools | Claude Code registers only the built-in tools in `tools`, no connector of the account and no `claude-artifacts`. Some of its tools (publish a page, message a session, start a cloud agent) work through the model's own host, so the egress seal cannot stop them. |
 | per-run reset | each start creates `<run.root>/<agent>/<run_id>/`: a directory overlay (the writable rootfs), a fresh `$HOME`, `/tmp` + `/var/tmp` (`--workdir`) and `/uvwork`. `run.size` caps the WHOLE run dir: the supervisor measures it every 5 s and terminates the container on overflow (`exit.reason` says so). After the run, `run.after: remove` deletes every layer except `out/`; `archive` keeps them. |
 | outcome | `<run_dir>/out/outcome.json` (written atomically at every transition), `exit_code`, `egress_blocked.jsonl`, `egress_allowed.jsonl`, `egress_gateway.jsonl`. |
 
 ```yaml
 spec:
   sandbox:
+    # Claude Code only, and required there:
+    # tools: [Bash, Read, Write, Edit, Skill]
     egress:
       allow: [opencode.ai:443, pypi.org:443, files.pythonhosted.org:443]
     env:
@@ -25,7 +28,15 @@ spec:
 ```
 
 Every key is required once the block is present (except the optional
-`egress.forward`, below); unknown keys are refused.
+`egress.forward`, below, and `tools`); unknown keys are refused.
+
+**`tools`** is required for Claude Code and refused for every other harness.
+`ToolSearch` is refused because it loads tools that are not in the list.
+`WebSearch` runs at the provider: naming it lets the agent search the web past
+the egress seal. MCP servers of the agent's own definition stay available.
+
+Not covered: tools that other harnesses run at their provider, for example the
+web search of Codex. Switch those off in the harness's own configuration.
 
 ## Plain-HTTP endpoints (`egress.forward`)
 
