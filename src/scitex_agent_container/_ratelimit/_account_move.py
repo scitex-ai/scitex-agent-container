@@ -94,7 +94,7 @@ def real_move(name: str) -> bool:
     from .._delivery._deliver import deliver
     from .._lifecycle._stop import agent_restart
 
-    # stx-allow: fallback (reason: one agent that cannot be restarted must not end the pass for the others. The error is logged and the pass reports FAILED.)
+    # stx-allow: fallback (reason: one agent that cannot be restarted must not end the pass for the others. The traceback goes to this module's logger on stderr (the systemd journal for a timer run), and the FAILED report of this agent to the `sac agents resume-rate-limited` stdout line and to runtime_root()/sac-events.jsonl via ._alarm.record_reports)
     try:
         if agent_restart(name) is False:
             return False
