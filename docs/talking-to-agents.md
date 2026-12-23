@@ -259,6 +259,25 @@ See [`spec-reference.md` § `kind: AgentProxy`](spec-reference.md#kind-agentprox
 and [`examples/agents/proxy-agent/`](../examples/agents/proxy-agent/)
 for the full reference.
 
+## Claude Code sessions on the host
+
+Claude Code sessions of one user can write to each other (`SendMessage`,
+`ListAgents`). They meet in a socket folder that a container does not see by
+default. To let a Claude agent take part, bind that folder. For user id 1000:
+
+```yaml
+spec:
+  apptainer:
+    binds:
+      - /run/user/1000/cc-socks:/run/user/1000/cc-socks:rw
+    env:
+      XDG_RUNTIME_DIR: /run/user/1000
+```
+
+The agent then reaches every session of that user on this host, and they reach
+the agent. Do not give this to an agent that must stay apart, such as one that
+handles confidential or untrusted material. Restart the agent after the change.
+
 ## Picking a transport
 
 - **A2A-spec client / browser / curl** → POST to the URL the AgentCard advertises (`<base>/agents/<name>/turn`). Loopback only; no auth.
