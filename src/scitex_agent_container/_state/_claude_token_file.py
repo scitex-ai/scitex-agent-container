@@ -47,4 +47,37 @@ def read_token_file(path: Path) -> str:
     return token
 
 
-__all__ = ["TOKEN_ENV", "declared_token_file", "read_token_file"]
+def is_pattern(path: Path) -> bool:
+    """``claude-login/*/token`` names the tokens of all accounts."""
+    return "*" in str(path)
+
+
+def usable_token_files(path: Path) -> list[Path]:
+    """The readable token files ``path`` names; raises when there is none."""
+    if not is_pattern(path):
+        read_token_file(path)
+        return [path]
+    root = Path(path.anchor)
+    found = sorted(root.glob(str(path.relative_to(root))))
+    usable, faults = [], []
+    for file in found:
+        try:
+            read_token_file(file)
+            usable.append(file)
+        except (OSError, ValueError) as exc:
+            faults.append(str(exc))
+    if not usable:
+        raise FileNotFoundError(
+            f"spec.claude.token_file {path} matches no usable token. "
+            + (" ".join(faults) or "Add one with `sac accounts add-token NAME`.")
+        )
+    return usable
+
+
+__all__ = [
+    "TOKEN_ENV",
+    "declared_token_file",
+    "is_pattern",
+    "read_token_file",
+    "usable_token_files",
+]

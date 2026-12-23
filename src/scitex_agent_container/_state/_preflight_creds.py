@@ -61,7 +61,7 @@ import os
 import time
 from pathlib import Path
 
-from ._claude_token_file import declared_token_file, read_token_file
+from ._claude_token_file import declared_token_file, usable_token_files
 
 # Skew threshold: refuse to dispatch when the token has less than this
 # many seconds of life left. Five minutes is the practical lower bound —
@@ -310,8 +310,7 @@ def check_spec_oauth_credentials(
     token_file = declared_token_file(claude_spec)
     if token_file is not None:
         # Carries no expiry to check; an API key in the env does not replace it.
-        read_token_file(token_file)
-        return token_file
+        return usable_token_files(token_file)[0]
 
     if _api_key_env_is_set():
         return None

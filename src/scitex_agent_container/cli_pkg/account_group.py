@@ -295,6 +295,10 @@ from ._account_login import register_login_command
 
 register_login_command(account)
 
+from ._account_tokens import register_token_commands
+
+register_token_commands(account)
+
 
 # ---------------------------------------------------------------------------
 # quota-watch — exposed both at top-level (legacy `quota_watch`, re-exported

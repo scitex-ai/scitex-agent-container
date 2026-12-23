@@ -86,6 +86,21 @@ spec:
     token_file: ~/.scitex/agent-container/claude-login/token
 ```
 
+- With several accounts, log in to each once and name them all with `*`. Every
+  start takes the account with the most quota left:
+
+  ```bash
+  sac accounts add-token work private   # one browser approval per account
+  sac accounts check-tokens             # quota used, per account
+  ```
+
+  ```yaml
+  spec:
+    claude:
+      token_file: ~/.scitex/agent-container/claude-login/*/token
+  ```
+
+  A running agent keeps its account until its next restart.
 - It cannot be combined with `account`, `credentials_file`, `credentials_files`
   or `provider`.
 - sac refuses to start when the file is missing, readable by others, or holds

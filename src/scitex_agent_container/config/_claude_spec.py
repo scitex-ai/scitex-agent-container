@@ -120,7 +120,9 @@ class ClaudeSpec:
     credentials_files: list[str] = field(default_factory=list)
     # Host path to a file that holds one long-lived token from
     # ``claude setup-token``. It is never renewed, so many agents can share
-    # it. Mutually exclusive with every other login field and ``provider``.
+    # it. ``claude-login/*/token`` names all accounts: each start takes the
+    # one with the most quota left. Mutually exclusive with every other login
+    # field and ``provider``.
     token_file: str = ""
     # Vendor-agnostic backend override (see :class:`ProviderSpec`).
     # When set, the SDK session runs against an Anthropic-SDK-compatible

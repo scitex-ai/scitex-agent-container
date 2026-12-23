@@ -10,6 +10,10 @@ versioning follows [SemVer](https://semver.org/).
 - `spec.claude.token_file` names a file with a long-lived token from
   `claude setup-token`. The token is never renewed, so several agents can share
   it. The file must be readable by its owner only.
+- `sac accounts add-token NAME...` logs in to several Claude accounts for one
+  year each, and `sac accounts check-tokens` shows their quota. With
+  `token_file: ~/.scitex/agent-container/claude-login/*/token` every start takes
+  the account with the most quota left.
 - Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
 - `sac image build` no longer copies hook logs from the source checkout into the
   image. They hold blocked commands and local user names.
