@@ -46,6 +46,7 @@ from typing import Callable
 
 from ._relocate_effects_handover import HandoverEffects
 from ._relocate_effects_handshake import HandshakeEffects
+from ._relocate_effects_memory import MemoryEffects
 from ._relocate_effects_source import SourceEffects
 from ._relocate_effects_standby import StandbyEffects
 from ._relocate_effects_transport import TransportEffects
@@ -63,6 +64,7 @@ __all__ = ["RelocateAdapters", "adapters_for", "build_effects"]
 class RelocateAdapters(
     SourceEffects,
     TransportEffects,
+    MemoryEffects,
     StandbyEffects,
     HandshakeEffects,
     HandoverEffects,
@@ -104,6 +106,12 @@ class RelocateAdapters(
 
     source_dir: str = ""
     target_dir: str = ""
+    #: The main checkout on each host, set only for an agent that has its own
+    #: recorded worktree; see :mod:`_relocate_agent_cwd`.
+    source_repo_root: str = ""
+    target_repo_root: str = ""
+    #: Where the memory of the main checkout landed on the target, if any did.
+    repo_memory_dir: str = ""
     carried: tuple[str, ...] = ()
     sent: tuple[TranscriptFile, ...] = ()
     landed: tuple[TranscriptFile, ...] = ()

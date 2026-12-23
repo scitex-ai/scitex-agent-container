@@ -19,11 +19,11 @@ strands the work it was checking for. So every command's exit code is inspected
 and anything other than a clean success leaves the count ``None``, which the
 check reports as UNKNOWN and refuses on.
 
-UNPUSHED IS COUNTED AGAINST THE UPSTREAM, AND NO UPSTREAM IS NOT ZERO. A branch
-with no upstream has nowhere to have been pushed TO, so every commit on it is
-unreachable from any other machine. Reporting 0 there would be the most
-expensive kind of wrong — it is precisely the branch a relocation strands. It is
-reported as un-measured, with the reason, rather than as clean.
+UNPUSHED MEANS: ON NO REMOTE-TRACKING BRANCH. Those are the commits a move
+strands. The upstream of the branch is not asked: the branch of an agent's own
+worktree normally has none, and its commits may well be on the remote. A
+repository WITHOUT a remote has nowhere to push to; that is reported as
+un-measured, never as zero.
 
 The runner is injected, so the decision logic is testable against captured git
 output with no repo and no subprocess.
@@ -84,17 +84,24 @@ def run_git(argv: Sequence[str], *, timeout_s: float = 20.0) -> CommandResult:
     )
 
 
+#: The folder in a main checkout that holds sac's own worktrees.
+_WORKTREES = "?? .worktrees/"
+
+
 def scan_repo(
     path: str,
     *,
     runner: Callable[[Sequence[str]], CommandResult] = run_git,
+    skip_worktrees: bool = True,
 ) -> RepoWork:
     """Measure one repo. Any command that did not succeed leaves its count ``None``.
 
     Three questions, each independent so a failure costs only its own answer:
-    the branch name, the working-tree status, and the commits ahead of the
-    upstream. A repo whose branch could not be read is still worth counting
-    files in.
+    the branch name, the working-tree status, and the commits on no remote. A
+    repo whose branch could not be read is still worth counting files in.
+
+    ``skip_worktrees`` leaves out an untracked ``.worktrees/``: it holds the
+    separate checkouts of agents, not work of this checkout.
     """
     if not path:
         raise ValueError("scan_repo needs a repo path")
@@ -105,21 +112,29 @@ def scan_repo(
     status_run = runner(["git", "-C", path, "status", "--porcelain"])
     uncommitted: int | None
     if status_run.ok:
-        uncommitted = len([ln for ln in status_run.stdout.splitlines() if ln.strip()])
+        uncommitted = len(
+            [
+                ln
+                for ln in status_run.stdout.splitlines()
+                if ln.strip() and not (skip_worktrees and ln.startswith(_WORKTREES))
+            ]
+        )
     else:
         # An empty stdout from a FAILED status is indistinguishable from a clean
         # tree. Refusing to count it is the whole reason this branch exists.
         uncommitted = None
 
-    ahead_run = runner(["git", "-C", path, "rev-list", "--count", "@{u}..HEAD"])
+    remote_run = runner(["git", "-C", path, "remote"])
+    ahead_run = runner(
+        ["git", "-C", path, "rev-list", "--count", "HEAD", "--not", "--remotes"]
+    )
     unpushed: int | None
-    if ahead_run.ok:
+    if remote_run.ok and remote_run.stdout.strip() and ahead_run.ok:
         raw = ahead_run.stdout.strip()
         unpushed = int(raw) if raw.isdigit() else None
     else:
-        # Usually "no upstream configured". That is NOT zero unpushed commits —
-        # it is a branch that exists on this machine only, which is exactly the
-        # work a relocation would strand.
+        # Usually "no remote configured". That is NOT zero unpushed commits: all
+        # of them exist on this machine only.
         unpushed = None
 
     return RepoWork(
@@ -130,9 +145,13 @@ def scan_repo(
 def scan_source(
     repo_paths: Sequence[str],
     *,
+    worktree: str = "",
     runner: Callable[[Sequence[str]], CommandResult] = run_git,
 ) -> SourceFacts:
     """Scan every repo the agent works in, into the facts preflight consumes.
+
+    ``worktree`` is the agent's own recorded worktree, where its real work is. It
+    is scanned as one more repo, unless it is already in ``repo_paths``.
 
     An empty ``repo_paths`` yields an empty tuple, which is an OBSERVED "no
     repos to strand" and passes the check. That is different from passing no
@@ -140,7 +159,10 @@ def scan_source(
     and the difference is the caller's to state deliberately, which is why this
     function does not try to discover repos on its own.
     """
-    return SourceFacts(repos=tuple(scan_repo(p, runner=runner) for p in repo_paths))
+    repos = [scan_repo(p, runner=runner) for p in repo_paths]
+    if worktree and worktree not in repo_paths:
+        repos.append(scan_repo(worktree, runner=runner, skip_worktrees=False))
+    return SourceFacts(repos=tuple(repos))
 
 
 def scan_session(
@@ -148,6 +170,7 @@ def scan_session(
     *,
     transcript_dir: str,
     state_dir: str,
+    problem: str = "",
 ) -> SourceFacts:
     """Add the source's transcripts and its runtime session marker to ``facts``.
 
@@ -166,6 +189,9 @@ def scan_session(
     A missing marker file yields ``""`` (looked, absent) and NOT ``None`` (nobody
     looked): with several transcripts those two lead to different answers, since
     an unread marker may name a file other than the newest.
+
+    ``problem`` says why the folder of the conversation cannot be used, if that
+    is already known; the check then reports it instead of "not listed".
     """
     from pathlib import Path
 
@@ -193,5 +219,8 @@ def scan_session(
             marker = ""
 
     return SourceFacts(
-        repos=facts.repos, transcripts=transcripts, session_marker=marker
+        repos=facts.repos,
+        transcripts=transcripts,
+        session_marker=marker,
+        session_problem=problem,
     )

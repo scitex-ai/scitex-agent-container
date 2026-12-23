@@ -16,10 +16,9 @@ autonomous runner (which cannot prompt) keeps the documented last-resort
 fresh start, but now surfaces the same candidate list loudly via
 ``session.jsonl`` (see ``_runners/_session_conversation.py``).
 
-The conversations live inside the agent's container ``$HOME``: for a
-local apptainer agent that is ``runtime/<name>/home/.claude/projects/
-<encode(container_workdir)>/``. This module resolves that store and lists
-the candidates. When the store can't be located (e.g. a remote agent
+The conversations live inside the agent's container ``$HOME``, under
+``.claude/projects/<encoded folder the agent runs in>/``. This module resolves
+that store and lists the candidates. When the store can't be located (e.g. a remote agent
 whose conversations live on another host), the preflight degrades to a
 LOUD warning rather than a hard block — the runner-side candidate
 surfacing then becomes the operator's window.
@@ -27,6 +26,7 @@ surfacing then becomes the operator's window.
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 import click
@@ -45,25 +45,35 @@ class ResumePreflightError(click.ClickException):
     """
 
 
-def _container_home(config: AgentConfig) -> Path | None:
-    """Return the host-side path that backs the container ``$HOME``.
+def _container_homes(config: AgentConfig) -> list[Path]:
+    """Existing host folders that can back the container ``$HOME``.
 
-    For a local apptainer agent sac binds ``runtime/<name>/home/`` →
-    ``/home/agent`` (ADR-0003 D6), so the conversations land under
-    ``runtime/<name>/home/.claude/projects/``. Returns None when the
-    runtime root / name can't be resolved (the caller then degrades to a
-    loud warning rather than a hard block).
+    The same list the launch uses to decide whether there is a conversation: a
+    bind or an overlay in the spec first, then ``runtime/<name>/home``. Empty when
+    none exists yet (the caller then degrades to a loud warning).
     """
-    import os
+    from ..._runtime_paths import runtime_base_dir
+    from ...runtimes._apptainer_inner_argv_tui import _candidate_transcript_homes
 
-    root = Path(
-        os.environ.get(
-            "SCITEX_AGENT_CONTAINER_RUNTIME_DIR",
-            str(Path.home() / ".scitex" / "agent-container" / "runtime"),
-        )
-    )
-    home = root / config.name / "home"
-    return home if home.is_dir() else None
+    homes = _candidate_transcript_homes(config)
+    homes.append(runtime_base_dir() / config.name / "home")
+    return [home for home in dict.fromkeys(homes) if home.is_dir()]
+
+
+def _start_cwd(config: AgentConfig) -> str:
+    """The folder the start will open, which names the conversation store.
+
+    For a git checkout that is the agent's own worktree, not ``spec.workdir``.
+    ``config`` is not planned yet at this point, so plan a copy.
+    """
+    from ..._lifecycle._worktree_policy import WorktreePolicyError, plan_task_worktree
+
+    planned = copy.copy(config)
+    try:
+        plan_task_worktree(planned, provision=False)
+    except WorktreePolicyError:  # stx-allow: fallback (reason: the start itself refuses with this error right after; here only the folder name is needed)
+        return str(Path(config.workdir).expanduser())
+    return str(Path(planned.workdir).expanduser())
 
 
 def preflight_resume_id(
@@ -106,9 +116,7 @@ def preflight_resume_id(
         list_session_candidates,
     )
 
-    effective_tail_lines = (
-        DEFAULT_TAIL_LINES if tail_lines is None else tail_lines
-    )
+    effective_tail_lines = DEFAULT_TAIL_LINES if tail_lines is None else tail_lines
 
     if is_remote:
         click.echo(
@@ -120,8 +128,8 @@ def preflight_resume_id(
         )
         return
 
-    home = _container_home(config)
-    if home is None:
+    homes = _container_homes(config)
+    if not homes:
         click.echo(
             f"[--resume] could not locate the conversation store for "
             f"{config.name!r} (container home not materialised yet); the "
@@ -132,17 +140,14 @@ def preflight_resume_id(
         )
         return
 
-    # The conversation store is keyed on the cwd the inner ``claude``
-    # actually ran in — i.e. the ``--pwd`` build_run_argv emits, which is
-    # now simply ``spec.workdir`` (SSoT: workdir IS the cwd; there is no
-    # ``access``/``/work`` rewrite anymore). Resolve it the same way the
-    # runtime does so the resume-id lookup scans the right projects subdir.
-    from pathlib import Path as _Path
-
-    workdir = str(_Path(config.workdir).expanduser())
-    candidates = list_session_candidates(
-        workdir, home=home, tail_lines=effective_tail_lines
-    )
+    workdir = _start_cwd(config)
+    candidates = [
+        candidate
+        for home in homes
+        for candidate in list_session_candidates(
+            workdir, home=home, tail_lines=effective_tail_lines
+        )
+    ]
     if any(c.session_id == resume_id for c in candidates):
         return  # valid choice — proceed to launch.
 

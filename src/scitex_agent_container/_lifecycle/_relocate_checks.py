@@ -6,7 +6,7 @@ reported HEALTHY, and did nothing, which is the worst failure shape available
 because it looks exactly like success.
 
     binds        the spec bound /mnt/c — a Windows drive absent on the nas
-    card store   SCITEX_CARDS_DB is 5432 here and 5442 there
+    card store   the store address is 5432 here and 5442 there
     credentials  the nas had a stale file (expired 2026-05-23, empty
                  refreshToken) that sac loaded IN PREFERENCE to the good one;
                  every turn 401'd while `sac agents health` still said healthy
@@ -175,7 +175,7 @@ def check_card_store(facts: TargetFacts, to_host: str) -> Check:
             ok=False,
             detail=f"card store {url} not reachable from {to_host}",
             hint=(
-                "set SCITEX_CARDS_DB to the target's own store before relocating "
+                "set SCITEX_STORE_DSN to the target's own store before relocating "
                 "(2026-08-07: 5432 here, 5442 there) — an agent that cannot reach its "
                 "board runs and records nothing"
             ),
@@ -328,6 +328,16 @@ def check_session_resolvable(source: SourceFacts, agent: str) -> Check:
     that passes on ten agents that cannot proceed is not a check; the gap is as
     much the bug as the guard was.
     """
+    if source.session_problem:
+        return Check(
+            name=CHECK_SESSION,
+            ok=False,
+            detail=source.session_problem,
+            hint=(
+                f"settle that first: without that folder {agent} would arrive with no "
+                "memory of its conversation"
+            ),
+        )
     if source.transcripts is None:
         return Check(
             name=CHECK_SESSION,
@@ -376,8 +386,8 @@ def check_source_work(source: SourceFacts, from_host: str) -> Check:
             ok=None,
             detail=f"un-saved work on {where} was not looked for",
             hint=(
-                f"scan the agent's repos on {where} with `git status --porcelain` and a "
-                "`@{u}..` count, and record the numbers; a relocation carries the spec "
+                f"scan the agent's repos on {where} with `git status --porcelain` and "
+                "`git rev-list --count HEAD --not --remotes`, and record the numbers; a relocation carries the spec "
                 "and the transcript, so anything unsaved stays behind"
             ),
         )
@@ -389,8 +399,10 @@ def check_source_work(source: SourceFacts, from_host: str) -> Check:
             ok=None,
             detail=f"un-saved work on {where} was not measured for: {listed}",
             hint=(
-                "run `git status --porcelain` and a `@{u}..` count in each and record "
-                "the numbers; an unscanned repo is not a clean one"
+                "run `git status --porcelain` and `git rev-list --count HEAD --not "
+                "--remotes` in each; an unscanned repo is not a clean one. A repository "
+                "without a remote has nowhere to push its commits: add a remote and "
+                "push, or its commits stay on this host only"
             ),
         )
     dirty = tuple(r for r in source.repos if r.has_work is True)

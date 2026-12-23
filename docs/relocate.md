@@ -61,8 +61,8 @@ sac agents relocate <name> --to <host> --dry-run
 | `target_reachable` | host does not answer | — nothing else in the report means anything until this passes |
 | `image_present` | SIF absent on the target | a missing image fails at boot, **after** the lease has moved |
 | `binds_exist_on_target` | bind source paths absent there | the spec bound `/mnt/c`, a Windows drive that does not exist on the nas |
-| `workdir_exists_on_target` | `spec.workdir` absent there | it becomes apptainer's `--pwd`; there is no `spec.repo`, the workdir **is** the checkout |
-| `card_store_dsn_correct` | the DSN itself is wrong | `5432` is wrong on every host with no exceptions, and a port-less DSN means the same thing to libpq |
+| `workdir_exists_on_target` | `spec.workdir` absent there | there is no `spec.repo`: the workdir **is** the checkout, and the agent runs in it or in its own worktree below it (section 5) |
+| `card_store_dsn_correct` | the DSN itself is wrong (`SCITEX_STORE_DSN`, else the older `SCITEX_CARDS_DB`; read from `spec.apptainer.env`, `spec.env` and `--env` in `raw_args`) | `5432` is wrong on every host with no exceptions, and a port-less DSN means the same thing to libpq |
 | `card_store_reachable` | agent cannot reach its board | the fleet's endpoint is `55432`; an agent that cannot reach its board runs and records nothing |
 | `credentials_valid` | **validity, not presence** | the nas had a file expired 2026-05-23 with an empty `refreshToken`, and sac loaded it *in preference to* the good one — every turn 401'd while `sac agents health` still said healthy |
 | `runtime_supported` | target's sac rejects the runtime | nas's sac 0.21.9 rejects `tui` |
@@ -121,8 +121,13 @@ target; the report says so in those words and leaves every target fact UNKNOWN.
 gathered locally rather than over ssh, and an unscanned repo is UNKNOWN — never
 "clean". A failed `git status --porcelain` prints nothing and so does a clean
 tree; counting lines conflates them, and the conflation clears exactly the repo
-the check exists to protect. A branch with no upstream is likewise unmeasured
-rather than zero-unpushed.
+the check exists to protect.
+
+It scans `spec.workdir` and the agent's own recorded worktree, not the worktrees
+of other agents. The untracked folder `.worktrees/` in the main checkout is not
+unsaved work. "Unpushed" means a commit on no remote-tracking branch
+(`git rev-list --count HEAD --not --remotes`), so a branch without an upstream is
+judged by its commits. A repository without a remote is UNKNOWN, never zero.
 
 ### Three answers, not two
 
@@ -351,11 +356,30 @@ session you want to leave behind — and should be loud about what it discards.
 1. Resolve the source's current session uuid from `<state>/session_id`.
 2. Write that uuid as the target's `session_id` marker, so `session: continue`
    resumes it.
-3. Copy the source's `<uuid>.jsonl` into the target's projects store,
-   **mirroring the source's project subdir name** so claude's cwd encoding
-   matches without recomputing it.
+3. Copy the source's `<uuid>.jsonl` into the target's projects store, under the
+   name of the folder the agent will run in **on the target**.
 4. **First boot only.** If the target already has its own marker it has booted
    and diverged, and re-seeding would discard that history.
+
+### Which folder that is
+
+Claude Code files a conversation under the folder it was started in. When
+`spec.workdir` is a git checkout, sac starts the agent in its own worktree,
+`<checkout>/.worktrees/sac-<name>-<hash>`, and records it in
+`runtime/<agent>/worktree-owner.json`.
+
+- **On the source**, relocate reads that record. Without a record it uses
+  `spec.workdir`. If the recorded folder is gone, it stops and names the folder.
+- **On the target**, it asks the target's sac which folder `sac agents start`
+  would use. This creates nothing. If that start would refuse the folder (not a
+  git checkout, wrong branch, unsaved changes), the transport stops before it
+  copies anything. The dry run does not ask this question yet.
+- **`memory/`** belongs to the main checkout, not to the worktree. It is carried
+  to the main checkout's folder on the target. An older `memory/` there is moved
+  to `.old/<stamp>/`.
+
+**The branch does not travel.** The target makes the worktree from its own
+checkout. Push the agent's branch first and fetch it on the target.
 
 ### Verify readability ON THE TARGET
 

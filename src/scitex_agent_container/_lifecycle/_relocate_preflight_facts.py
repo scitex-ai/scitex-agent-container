@@ -222,6 +222,9 @@ class SourceFacts:
     #: no marker the newest travels, but an UNREAD marker may name a different
     #: one, so it must not be treated as absent.
     session_marker: str | None = None
+    #: Why the folder of the conversation cannot be used, and what to do. ``""``
+    #: when nothing is known to be wrong with it.
+    session_problem: str = ""
 
 
 #: RELOCATION's rollup policy, stated once, here, at the aggregation site.

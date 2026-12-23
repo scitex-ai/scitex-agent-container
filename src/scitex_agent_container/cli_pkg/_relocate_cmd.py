@@ -78,13 +78,13 @@ EXIT_REFUSED = 3
 EXIT_RETIRED_UNIMPLEMENTED = 4
 
 
-def _source_repo_facts(spec_body: dict, from_host: str):
-    """Scan the agent's workdir for un-saved work, or report that nobody looked.
+def _source_repo_facts(spec_body: dict, worktree: str):
+    """Scan the agent's workdir and its own worktree for un-saved work.
 
-    ONLY the workdir, and only when it is a git repo. The alternative — walk and
-    guess at every repo an agent might touch — would produce a check whose PASS
-    means "the repos I happened to think of are clean", which is worse than the
-    UNKNOWN it replaces because it reads as an answer.
+    ONLY those two, and the workdir only when it is a git repo. The alternative
+    — walk and guess at every repo an agent might touch — would produce a check
+    whose PASS means "the repos I happened to think of are clean", which is worse
+    than the UNKNOWN it replaces because it reads as an answer.
 
     A workdir that is not a repo yields an OBSERVED empty scan: there is nothing
     to strand, which is a real answer and passes. That is deliberately different
@@ -96,11 +96,11 @@ def _source_repo_facts(spec_body: dict, from_host: str):
 
     workdir = str(spec_body.get("workdir") or "").strip()
     if not workdir or not (Path(workdir) / ".git").exists():
-        return scan_source(())
-    return scan_source((workdir,))
+        return scan_source((), worktree=worktree)
+    return scan_source((str(Path(workdir).resolve()),), worktree=worktree)
 
 
-def _source_facts(spec: dict, spec_body: dict, agent: str, from_host: str):
+def _source_facts(spec: dict, spec_body: dict, agent: str):
     """The repo scan PLUS which conversation would travel, both read locally.
 
     ``session_resolvable`` is a preflight check for one reason: the phase that
@@ -110,6 +110,9 @@ def _source_facts(spec: dict, spec_body: dict, agent: str, from_host: str):
     session when there was exactly one. Answering it HERE is what turns that into
     a refusal while the agent is still up.
 
+    An agent with a recorded worktree ran there, so its conversation is filed
+    under that folder and not under the workdir.
+
     The workdir is resolved against THIS filesystem, which is right precisely
     because these are the SOURCE's facts and the coordinator is standing on the
     source. When it is not, the directory is simply not there and
@@ -117,22 +120,31 @@ def _source_facts(spec: dict, spec_body: dict, agent: str, from_host: str):
     """
     from pathlib import Path
 
+    from .._lifecycle._relocate_agent_cwd import read_local_worktree
     from .._lifecycle._relocate_source_scan import scan_session
     from .._lifecycle._relocate_transcript_home import transcript_home_from_spec
     from .._lifecycle._relocate_transport_paths import derive_target_dir
+    from .._runtime_paths import runtime_base_dir
 
-    facts = _source_repo_facts(spec_body, from_host)
+    state_dir = runtime_base_dir() / agent
+    own = read_local_worktree(state_dir)
+    facts = _source_repo_facts(spec_body, own.path if own else "")
     home = transcript_home_from_spec(spec)
     workdir = str(spec_body.get("workdir") or "").strip()
+    cwd = own.path if own else (str(Path(workdir).resolve()) if workdir else "")
     transcript_dir = ""
-    if home.path and workdir:
+    if home.path and cwd:
         derived = derive_target_dir(
             target_home=home.path,
-            target_resolved_workdir=str(Path(workdir).resolve()),
+            target_resolved_workdir=cwd,
         )
         transcript_dir = derived.path or ""
-    state_dir = str(Path.home() / ".scitex" / "agent-container" / "runtime" / agent)
-    return scan_session(facts, transcript_dir=transcript_dir, state_dir=state_dir)
+    return scan_session(
+        facts,
+        transcript_dir=transcript_dir,
+        state_dir=str(state_dir),
+        problem=own.problem if own else "",
+    )
 
 
 def _dig(body: dict, *path: str) -> object:
@@ -375,9 +387,7 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
         facts=gathered.facts,
         runtime=str(declared.get("runtime") or ""),
         required_ports=_required_ports(declared),
-        source_facts=_source_facts(
-            spec, body if isinstance(body, dict) else {}, name, where.host or ""
-        ),
+        source_facts=_source_facts(spec, body if isinstance(body, dict) else {}, name),
         from_host=where.host or "",
         lease_facts=gather_lease_facts(name, from_host=where.host or ""),
         # The spec's own claims, passed in rather than dug out inside preflight:

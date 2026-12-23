@@ -75,10 +75,15 @@ class RepoWork:
 
     @property
     def has_work(self) -> bool | None:
-        """True if anything is un-saved, ``None`` if neither count was measured."""
-        if self.uncommitted is None and self.unpushed is None:
+        """True if anything is un-saved, ``None`` if that is not known.
+
+        One measured zero does not make a repo clean: the other count is unknown.
+        """
+        if self.uncommitted or self.unpushed:
+            return True
+        if self.uncommitted is None or self.unpushed is None:
             return None
-        return bool(self.uncommitted or self.unpushed)
+        return False
 
 
 @dataclass(frozen=True)

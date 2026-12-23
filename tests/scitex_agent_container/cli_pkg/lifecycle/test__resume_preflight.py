@@ -13,10 +13,17 @@ No-mocks: real on-disk projects store under a tmp runtime dir + a real
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
 
+from scitex_agent_container._lifecycle._worktree_policy import (
+    enforce_task_worktree_policy,
+)
+
+# Imported here so its state root is fixed before a test sets the runtime folder.
+from scitex_agent_container._runners import _session_state  # noqa: F401
 from scitex_agent_container._runners._session_candidates import (
     encode_claude_project,
 )
@@ -24,6 +31,7 @@ from scitex_agent_container.cli_pkg.lifecycle._resume_preflight import (
     ResumePreflightError,
     preflight_resume_id,
 )
+from scitex_agent_container.config import AgentConfig
 
 
 @pytest.fixture
@@ -70,6 +78,7 @@ class _FakeConfig:
         self.hosts_spec = _FakeHostsSpec()
         # ``spec.workdir`` is the sole cwd the resume lookup keys on.
         self.workdir = workdir if workdir is not None else container_workdir
+        self.expanded_workdir = self.workdir
 
 
 def _seed_conversation(
@@ -172,9 +181,7 @@ class TestPreflightResumeId:
         p = _seed_conversation(runtime_root, "clew", "/home/agent/work", "uuid-live")
         with p.open("a", encoding="utf-8") as fh:
             fh.write(
-                json.dumps(
-                    {"type": "assistant", "message": {"content": "final reply"}}
-                )
+                json.dumps({"type": "assistant", "message": {"content": "final reply"}})
                 + "\n"
             )
         # Act
@@ -215,5 +222,48 @@ class TestPreflightResumeId:
         )
         # Act
         result = preflight_resume_id(cfg, "uuid-canon")
+        # Assert
+        assert result is None
+
+    def test_a_conversation_in_the_own_worktree_is_found(
+        self, runtime_root: Path, tmp_path: Path
+    ) -> None:
+        # Arrange: a git checkout as workdir, so the agent runs in its worktree.
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        identity = ["-c", "user.name=T", "-c", "user.email=t@example.com"]
+        for args in (
+            ["init", "-q", "-b", "develop"],
+            [*identity, "-c", "commit.gpgsign=false", "commit", "-q"]
+            + ["--allow-empty", "-m", "base"],
+        ):
+            subprocess.run(["git", "-C", str(repo), *args], check=True)
+        started = AgentConfig(name="wt", workdir=str(repo))
+        enforce_task_worktree_policy(started)
+        _seed_conversation(runtime_root, "wt", started.workdir, "uuid-worktree")
+        # Act
+        result = preflight_resume_id(
+            AgentConfig(name="wt", workdir=str(repo)), "uuid-worktree"
+        )
+        # Assert
+        assert result is None
+
+    def test_a_conversation_in_the_overlay_of_the_agent_is_found(
+        self, runtime_root: Path, tmp_path: Path
+    ) -> None:
+        # Arrange: the overlay backs the container home; runtime/<name>/home
+        # exists too and holds no conversation.
+        config = AgentConfig(name="ov", workdir="/home/agent/work")
+        config.apptainer.overlay = str(tmp_path / "overlay")
+        (runtime_root / "ov" / "home").mkdir(parents=True)
+        folder = (
+            tmp_path
+            / "overlay/upper/home/agent/.claude/projects"
+            / encode_claude_project("/home/agent/work")
+        )
+        folder.mkdir(parents=True)
+        (folder / "uuid-overlay.jsonl").write_text("{}\n", encoding="utf-8")
+        # Act
+        result = preflight_resume_id(config, "uuid-overlay")
         # Assert
         assert result is None
