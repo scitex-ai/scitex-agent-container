@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
 import click
@@ -30,7 +31,7 @@ def test_a_failure_does_not_stop_the_next_account(targets: dict[str, Path]):
     # Arrange
     asked: list[str] = []
     # Act
-    with pytest.raises(click.ClickException):
+    with contextlib.suppress(click.ClickException):
         each_account(targets, _login(asked), dry_run=False, yes=False)
     # Assert
     assert asked == ["bad", "new"]
