@@ -205,9 +205,7 @@ def _perform(
             f"{decision.detail} — but {check.detail}",
         )
     if not apply:
-        return AgentReport(
-            name, Verdict.WOULD_RESUME, decision.reason, decision.detail
-        )
+        return AgentReport(name, Verdict.WOULD_RESUME, decision.reason, decision.detail)
     woke = resume_fn(name)
     verdict = Verdict.RESUMED if woke else Verdict.FAILED
     detail = (
@@ -237,6 +235,7 @@ def resume_pass(
     switch_fn: Callable[[str, str], bool | None] | None = None,
     switch_history_file: Path | None = None,
     switch_account: bool = False,
+    several_accounts_only: bool = False,
     find_account: Callable[[Any], str | None] | None = None,
     move_fn: Callable[[str], bool] | None = None,
     default_tz: timezone = timezone.utc,
@@ -277,7 +276,12 @@ def resume_pass(
     """
     from .._reconcile._pass import fleet_spec_paths
     from ..config import load_config
-    from ._account_move import decide_move, find_free_account, real_move
+    from ._account_move import (
+        decide_move,
+        find_free_account,
+        names_several_accounts,
+        real_move,
+    )
     from ._modelcap import observe_model_cap
     from ._switch import real_switch
     from ._switch_pass import (
@@ -323,8 +327,7 @@ def resume_pass(
         )
         if switch_budget is None:
             write_stream(
-                f"[{SUBSYSTEM}] REFUSING to switch any model: "
-                f"{switch_read.detail}",
+                f"[{SUBSYSTEM}] REFUSING to switch any model: {switch_read.detail}",
                 stream,
             )
 
@@ -370,6 +373,8 @@ def resume_pass(
             )
             continue
 
+        if several_accounts_only and not names_several_accounts(config):
+            continue
         name = config.name
         policy = config.restart.policy
         pane1, pane2 = captures.get(name, (None, None))

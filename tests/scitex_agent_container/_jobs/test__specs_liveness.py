@@ -245,3 +245,14 @@ def test_resume_rate_limited_constructs_as_a_real_jobspec() -> None:
     job = _job("scitex-agent-container-resume-rate-limited-agents")
     # Assert
     assert isinstance(job, jobs_mod.JobSpec)
+
+
+def test_the_move_job_touches_only_agents_with_several_accounts() -> None:
+    # Arrange
+    job = _job("scitex-agent-container-move-limited-agents")
+    # Act
+    _bound, _payload, rest = _split_command(job.command)
+    # Assert
+    assert rest == (
+        "agents resume-rate-limited --apply --switch-account --several-accounts-only"
+    )

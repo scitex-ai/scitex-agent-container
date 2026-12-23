@@ -211,4 +211,23 @@ def liveness_jobs(*, executable: str | None = None) -> "list[JobSpec]":
             on_boot_sec="5min",
             on_unit_active_sec="5min",
         ),
+        JobSpec(
+            name="scitex-agent-container-move-limited-agents",
+            schedule="*/5 * * * *",
+            command=(
+                f"/usr/bin/timeout 600 {sac} agents resume-rate-limited "
+                "--apply --switch-account --several-accounts-only"
+            ),
+            description=(
+                "Moves an agent that is at its usage limit to another account "
+                "with quota left. The restart continues the same conversation. "
+                "Only agents whose spec names several accounts are touched, so "
+                "it can run where resume-rate-limited-agents is switched off. "
+                "Both share one ledger: an agent is woken or moved at most "
+                "twice per hour."
+            ),
+            kind="timer",
+            on_boot_sec="5min",
+            on_unit_active_sec="5min",
+        ),
     ]

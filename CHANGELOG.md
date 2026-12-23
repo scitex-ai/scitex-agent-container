@@ -33,6 +33,8 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents resume-rate-limited --switch-account` restarts an agent that is at
   its usage limit on another account with quota left, with the same conversation.
   It is off by default and needs a spec that names several accounts.
+  `--several-accounts-only` leaves all other agents alone, and the new job
+  `scitex-agent-container-move-limited-agents` runs both every five minutes.
 - Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
 - `sac image build` no longer copies hook logs from the source checkout into the
   image. They hold blocked commands and local user names.
