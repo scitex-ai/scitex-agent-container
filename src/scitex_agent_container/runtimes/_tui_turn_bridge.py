@@ -676,7 +676,10 @@ class _TurnBridgeHandler(BaseHTTPRequestHandler):
                     getattr(delivery, "delivery_mode", "") or delivery_mode
                 )
                 visibility = str(getattr(delivery, "visibility", "") or "")
-                if native_status == "already_visible" and visibility:
+                own_message = str(getattr(delivery, "message", "") or "")
+                if own_message:
+                    visible_message = own_message
+                elif native_status == "already_visible" and visibility:
                     visible_message = (
                         "Hermes delivery was already visible "
                         f"(status={native_status}, proof={visibility}); "
@@ -711,7 +714,7 @@ class _TurnBridgeHandler(BaseHTTPRequestHandler):
                     code=200,
                     message=(
                         visible_message
-                        if effective_visible_id
+                        if effective_visible_id or own_message
                         else "the TUI accepted the turn"
                     ),
                 )
@@ -1116,9 +1119,12 @@ def _build_on_turn(
                     config, text, delivery_mode=delivery_mode
                 )
             elif delivery_mode == "queue":
-                raise RuntimeError(
-                    "this runtime does not expose explicit queue delivery"
-                )
+                queue_turn = getattr(runtime, "queue_turn", None)
+                if not callable(queue_turn):
+                    raise RuntimeError(
+                        "this runtime does not expose explicit queue delivery"
+                    )
+                delivered = queue_turn(config, text)
             else:
                 delivered = runtime.send_turn(config, text, wait_ready=False)
         if not delivered:
@@ -1157,8 +1163,10 @@ def _build_on_turn(
                 f"turn NOT delivered to agent {config.name!r}: {why}\n"
                 "NOTHING WAS QUEUED — this turn is not stored anywhere and "
                 "will not be retried by sac.\n"
-                "NEXT: if the agent is BUSY, resend when it idles, or use a "
-                "durable rail (scitex-cards DM) that survives a busy pane. "
+                "NEXT: if the agent is BUSY, resend when it idles, queue it "
+                "behind the current turn (`sac agents send --queue`, Claude "
+                "Code), or use a durable rail (scitex-cards DM) that survives "
+                "a busy pane. "
                 "If the agent is ABSENT, resending cannot help — start it "
                 f"with `sac agents start {config.name}` and check "
                 f"`sac agents list {config.name}` first."

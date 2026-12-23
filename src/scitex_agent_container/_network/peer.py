@@ -167,6 +167,7 @@ def post_turn_to_url(
     to_agent: str | None = None,
     conversation_id: str | None = None,
     wait_for_final: bool = True,
+    delivery_mode: str | None = None,
 ) -> str:
     """POST a turn; return its reply or confirmed delivery acceptance.
 
@@ -229,6 +230,7 @@ def post_turn_to_url(
                 from_agent=requester,
                 started_at=started_at,
                 wait_for_final=wait_for_final,
+                delivery_mode=delivery_mode,
             )
         except PeerError as exc:
             from ._peer_timeout import PeerTimeoutPending
@@ -250,6 +252,7 @@ def post_turn_to_url(
         "exit_after": bool(exit_after),
         "dispatch_id": dispatch_id,
         "visible_delivery_id": visible_delivery_id,
+        **({"delivery_mode": delivery_mode} if delivery_mode else {}),
     }
     if requester is not None:
         turn_body["from_agent"] = requester
@@ -411,6 +414,7 @@ def _post_turn_via_ssh(
     from_agent: str | None = None,
     started_at: float | None = None,
     wait_for_final: bool = True,
+    delivery_mode: str | None = None,
 ) -> str:
     """Dispatch a turn via ``ssh <host> curl ...`` and parse the response.
 
@@ -421,11 +425,7 @@ def _post_turn_via_ssh(
 
     ADR-0015 Stage 2: the ssh argv + remote-curl construction now lives
     in :func:`_ssh_curl._post_via_ssh_curl` and is shared with the
-    cross-host ``message:send`` forwarder. The argv shape and the
-    ``rc != 0 → PeerError`` semantics here are preserved verbatim; the
-    only behavior change is that a ``subprocess.TimeoutExpired`` is now
-    surfaced as ``rc=124`` by the helper, which this wrapper still
-    maps to the same ``ssh+curl timeout`` ``PeerError``.
+    cross-host ``message:send`` forwarder. A timeout comes back as ``rc=124``.
     """
     import urllib.parse
 
@@ -445,6 +445,8 @@ def _post_turn_via_ssh(
         turn_body["visible_delivery_id"] = visible_delivery_id
     if from_agent is not None:
         turn_body["from_agent"] = from_agent
+    if delivery_mode:
+        turn_body["delivery_mode"] = delivery_mode
     body = json.dumps(turn_body).encode("utf-8")
     rc, stdout, stderr = _post_via_ssh_curl(
         host=host,
