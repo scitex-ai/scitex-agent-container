@@ -9,7 +9,7 @@ from ..config import AgentConfig
 
 
 def use_free_token_file(config: AgentConfig, log_stream: Any = None) -> bool:
-    """Replace a ``*`` pattern by the freest account's file.
+    """Replace a ``*`` pattern by the file of the account to use first.
 
     Returns True when the spec logs in with a token file, so no other login
     needs to be chosen.
@@ -27,7 +27,7 @@ def use_free_token_file(config: AgentConfig, log_stream: Any = None) -> bool:
 
 
 def use_free_codex_account(config: AgentConfig, log_stream: Any = None) -> None:
-    """Replace ``openai:*`` by the freest stored Codex account."""
+    """Replace ``openai:*`` by the stored Codex account to use first."""
     from .._account.codex_pick import ANY_ACCOUNT, pick_codex_account
 
     if getattr(config, "subscription_account", "") != ANY_ACCOUNT:

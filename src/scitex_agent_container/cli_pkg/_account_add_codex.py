@@ -8,8 +8,12 @@ import subprocess
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import click
+
+if TYPE_CHECKING:
+    from .._account.codex_pick import Quota
 
 
 @click.command("add-codex")
@@ -75,7 +79,7 @@ def _refuse_known_account(
     login: Path,
     name: str,
     root: Path,
-    ask: Callable[[Path], tuple[float | None, str]] | None = None,
+    ask: Callable[[Path], Quota] | None = None,
 ) -> None:
     """The browser may still be signed in as the previous account.
 
@@ -83,16 +87,16 @@ def _refuse_known_account(
     the way to get that account back.
     """
     from .._account.codex_account import CodexAccountSyncError, _read_metadata_at
-    from .._account.codex_pick import used_percent
+    from .._account.codex_pick import read_quota
 
-    ask = ask or used_percent
+    ask = ask or read_quota
     new_id = _read_metadata_at(login).get("account_id")
     for other in sorted(root.glob("*/account.json")):
         if other.parent.name == name or not new_id:
             continue
         if json.loads(other.read_text()).get("account_id") != new_id:
             continue
-        if ask(other.parent / "auth.json")[0] is not None:
+        if ask(other.parent / "auth.json").percent is not None:
             raise CodexAccountSyncError(
                 f"this is the same account as {other.parent.name}; "
                 f"sign out in the browser and sign in as {name}"

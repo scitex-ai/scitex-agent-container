@@ -109,6 +109,15 @@ def _print_report(report) -> None:
     "--apply/--yes to type anything.",
 )
 @click.option(
+    "--switch-account",
+    "switch_account",
+    is_flag=True,
+    default=False,
+    help="Do not wait when the spec names several accounts and one has quota "
+    "left: restart the agent on it with the same conversation. OFF by default; "
+    "needs --apply/--yes to restart anything.",
+)
+@click.option(
     "--dry-run",
     is_flag=True,
     help="Describe arguments only; no observation or state recording.",
@@ -123,6 +132,7 @@ def resume_rate_limited(
     limit: int,
     interval: float,
     switch_model: bool,
+    switch_account: bool,
     as_json: bool,
 ) -> None:
     """Resume LIVE agents parked behind a provider rate wall that has RESET.
@@ -176,7 +186,12 @@ def resume_rate_limited(
     agent, or a spec carrying no model — is NEVER switched, however its pane
     reads; every other agent keeps the verdict it has today.
 
-    The agent is CONTINUED, never restarted: its session, context and
+    \b
+    SEVERAL ACCOUNTS (--switch-account, OFF by default):
+      $ sac agents resume-rate-limited --switch-account
+      $ sac agents resume-rate-limited --apply --switch-account
+
+    Without these two switches the agent is CONTINUED, never restarted: its session, context and
     conversation all survived the wall. Rate-limited exactly like its siblings
     (30-min/agent debounce, <=2/agent/hour, --limit per pass); an agent that
     cannot be woken is RECORDED as degraded rather than nudged forever.
@@ -200,11 +215,16 @@ def resume_rate_limited(
             limit=limit,
             interval=interval,
             switch_model=switch_model,
+            switch_account=switch_account,
         )
         return
 
     outcome = resume_pass(
-        apply=apply, limit=limit, interval=interval, switch_model=switch_model
+        apply=apply,
+        limit=limit,
+        interval=interval,
+        switch_model=switch_model,
+        switch_account=switch_account,
     )
     code = outcome.exit_code()
 
@@ -214,6 +234,7 @@ def resume_rate_limited(
                 {
                     "mode": "apply" if apply else "check",
                     "switch_model": switch_model,
+                    "switch_account": switch_account,
                     "exit_code": code,
                     "counts": outcome.counts(),
                     "pass_recorded": outcome.heartbeat_ok,

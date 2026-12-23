@@ -18,10 +18,14 @@ versioning follows [SemVer](https://semver.org/).
 - `sac accounts add-token NAME...` logs in to several Claude accounts for one
   year each, and `sac accounts check-tokens` shows their quota. With
   `token_file: ~/.scitex/agent-container/claude-login/*/token` every start takes
-  the account with the most quota left.
+  the account with the most quota left per hour until its weekly reset, because
+  unused quota is lost then.
 - `sac accounts add-codex NAME...` logs in to several Codex accounts. With
-  `subscription.account: "openai:*"` every start takes the one with the most
-  quota left.
+  `subscription.account: "openai:*"` every start chooses in the same
+  way.
+- `sac agents resume-rate-limited --switch-account` restarts an agent that is at
+  its usage limit on another account with quota left, with the same conversation.
+  It is off by default and needs a spec that names several accounts.
 - Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
 - `sac image build` no longer copies hook logs from the source checkout into the
   image. They hold blocked commands and local user names.
@@ -39,6 +43,11 @@ versioning follows [SemVer](https://semver.org/).
   response must send `"wait": true`. Agents pick this up with a new image.
 
 ### Fixed
+
+- An agent no longer stays at Claude Code's notice about the new autocompact
+  default. sac closes it without changing the setting.
+- A sealed run (`spec.sandbox`) no longer gets sac's own hooks and status line.
+  sac is hidden there, so each of them failed on every tool call.
 - An agent in a git worktree no longer waits at its first start for an answer
   about CLAUDE.md imports.
 - Codex agents read their own role and helper agents. `to_home/.codex/AGENTS.md`
