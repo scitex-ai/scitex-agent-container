@@ -53,6 +53,10 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- An agent with `claude.account` reads its own role, skills and settings, and
+  keeps its own conversations, once `sac accounts add-token NAME` has stored a
+  one-year token for that account. Without one, or with no login setting, Claude
+  uses the login folder instead; sac now says so at start.
 - `sac agents restart` returns once the agent can take a message, like `start`.
   A message sent right after a restart could be refused. The JSON output has a
   new field `accepts_messages`.
