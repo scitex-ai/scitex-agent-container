@@ -6,6 +6,14 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.47.1] - 2026-12-23
+
+### Fixed
+
+- The agents page follows its operator lists everywhere. Behind a host's login
+  it is only for the names in `SCITEX_AGENT_CONTAINER_LIFECYCLE_OPERATORS` or
+  `SCITEX_AGENT_CONTAINER_CROSSHOST_OPERATORS`; an empty list admits nobody.
+
 ## [0.47.0] - 2026-12-15
 
 ### Added
