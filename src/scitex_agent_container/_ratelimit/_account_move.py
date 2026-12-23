@@ -65,7 +65,7 @@ def decide_move(
     woken_before: bool = False,
     age: Callable[[Any], LimitAge] = real_limit_age,
 ) -> Decision | None:
-    """RESUME on another account, or ``None``: the agent stays held.
+    """What to do about a held agent, or ``None``: it stays held.
 
     A limit message from before the running session began says nothing about
     the account the agent has now, so it never causes another restart.
@@ -92,11 +92,16 @@ def decide_move(
             f"{config.name} was restarted after it hit its limit, and nobody "
             "has told it to go on",
         )
-    # stx-allow: fallback (reason: no account can run now, or no login is readable. The agent then keeps its held verdict, which this pass reports.)
+    # stx-allow: fallback (reason: no account can run now, or no login is readable. That is a verdict of its own, which this pass reports and records.)
     try:
         account = find(config)
-    except (RuntimeError, OSError, ValueError):
-        return None
+    except (RuntimeError, OSError, ValueError) as exc:
+        return Decision(
+            Verdict.NO_FREE_ACCOUNT,
+            "no-free-account",
+            f"{config.name} is at its limit and has no account to move to: {exc}. "
+            f"{held.detail}",
+        )
     if account is None:
         return None
     return Decision(

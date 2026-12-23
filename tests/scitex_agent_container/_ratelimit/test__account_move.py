@@ -93,13 +93,13 @@ def test_otherwise_the_agent_is_not_restarted(run, case):
     assert moved == expected
 
 
-def test_an_agent_without_a_free_account_still_waits(run):
+def test_an_agent_without_a_free_account_is_reported(run):
     # Arrange
     find = _no_quota
     # Act
     outcome, _ = run(find=find)
     # Assert
-    assert outcome.reports[0].verdict is Verdict.WAITING
+    assert outcome.reports[0].verdict is Verdict.NO_FREE_ACCOUNT
 
 
 def test_a_second_move_is_held_back_by_the_shared_budget(run):

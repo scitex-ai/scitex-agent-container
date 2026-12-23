@@ -78,6 +78,7 @@ class Verdict(str, Enum):
     RESET_UNKNOWN = "RESET-UNKNOWN"  # walled, reset unreadable → hold + report
     RESUME = "RESUME"  # walled, the wall HAS lifted → wake it
     ONE_ACCOUNT = "ONE-ACCOUNT"  # walled, and the spec names no other account
+    NO_FREE_ACCOUNT = "NO-FREE-ACCOUNT"  # walled, and no other account can run
 
     # --- reachable only by the pass (what it did with a RESUME) -----------
     WOULD_RESUME = "WOULD-RESUME"  # --check: reported, not performed

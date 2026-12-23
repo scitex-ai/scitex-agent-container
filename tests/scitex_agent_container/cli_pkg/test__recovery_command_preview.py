@@ -27,6 +27,7 @@ from scitex_agent_container.cli import main
                 "switch_model": False,
                 "switch_account": False,
                 "several_accounts_only": False,
+                "alarm_command": False,
             },
         ),
     ]

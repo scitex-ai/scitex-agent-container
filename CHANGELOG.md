@@ -35,7 +35,9 @@ versioning follows [SemVer](https://semver.org/).
   It is off by default and needs a spec that names several accounts.
   `--several-accounts-only` leaves all other agents alone, and the new job
   `scitex-agent-container-move-limited-agents` runs both every five minutes. An
-  agent at its limit whose spec names one account is reported as `ONE-ACCOUNT`.
+  agent at its limit whose spec names one account is reported as `ONE-ACCOUNT`,
+  one for which no account is free as `NO-FREE-ACCOUNT`. `--alarm-command` runs
+  a command of yours once for every agent that comes to such a standstill.
 - An agent whose Claude account changed carries its conversation over by itself.
   sac answers Claude's question with "Copy to ... and continue", each key only
   after it has seen which row is selected. The copy has a new session id, and
