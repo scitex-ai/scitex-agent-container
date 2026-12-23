@@ -134,6 +134,7 @@ __all__ = [
     "abort",
     "advance",
     "begin",
+    "blocks_move_to",
     "is_past_no_return",
     "leaves_source_stopped",
     "resume_from",
@@ -308,6 +309,14 @@ def begin(
         phase=PREFLIGHT,
         steps=(Step(phase=PREFLIGHT, at=now, detail=detail or "relocation opened"),),
     )
+
+
+def blocks_move_to(stored: Relocation | None, to_host: str) -> bool:
+    """True while an UNFINISHED relocation to another host is stored.
+
+    A finished or aborted one blocks nothing: the agent may move on, or back.
+    """
+    return stored is not None and not stored.is_terminal and stored.to_host != to_host
 
 
 def resume_from(relocation: Relocation) -> str | None:

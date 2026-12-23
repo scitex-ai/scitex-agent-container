@@ -74,6 +74,8 @@ versioning follows [SemVer](https://semver.org/).
   hook marks `*.src` files executable. A start checks sac's own folder there.
 - `sac agents relocate` reports the exit status and the last lines of the start
   on the target. It showed `exit 0` and a version warning for a refused start.
+- `sac agents relocate` moves an agent more than once. It took a finished move for
+  one still in flight, so an agent could not move on or back.
 - `sac agents relocate` reads the card store from `SCITEX_STORE_DSN`, also in
   `spec.env`. It knew only the older `SCITEX_CARDS_DB`.
 - An agent with `claude.account` reads its own role, skills and settings, and
