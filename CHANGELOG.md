@@ -7,6 +7,10 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `sac agents convert-history` writes a Claude Code session as a Codex session,
+  or the reverse, so an agent can change its harness and keep its conversation.
+  It keeps the session id, shortens the copy to what fits a context window and
+  never changes the source. It needs `txcript` 0.14.4, checked by checksum.
 - Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
 - `sac image build` no longer copies hook logs from the source checkout into the
   image. They hold blocked commands and local user names.
