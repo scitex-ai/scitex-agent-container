@@ -5,8 +5,8 @@ One folder per account, one token file in it::
     ~/.scitex/agent-container/claude-login/<account>/token
 
 ``spec.claude.token_file`` may name one of them, or all with ``*``. A start
-then asks each account how much of its quota is used and takes the one with
-the most left.
+then asks each account how much of its quota is used and takes the one whose
+quota would be lost first (:mod:`.quota_pace`).
 
 A token from ``claude setup-token`` can run Claude but may not read the usage
 page, so the numbers come from the headers of a one-token answer.
@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .._state._claude_token_file import read_token_file, usable_token_files
+from .quota_pace import rank
 
 _API_URL = "https://api.anthropic.com/v1/messages"
 _MODEL = "claude-haiku-4-5-20251001"
@@ -50,6 +51,11 @@ class TokenState:
         """The fuller of the two windows, 0.0 to 1.0."""
         known = [u for u in (self.used_5h, self.used_7d) if u is not None]
         return max(known) if known else None
+
+    def hours_until_reset(self, now: float | None = None) -> float | None:
+        if not self.resets_at:
+            return None
+        return max(0.0, self.resets_at - (now or time.time())) / 3600
 
 
 def store_root(home: Path | None = None) -> Path:
@@ -134,8 +140,8 @@ def describe(state: TokenState, now: float | None = None) -> str:
     parts = [head if state.usable else f"{head} ({state.detail})"]
     if state.used is not None:
         parts.append(f"{state.used:.0%} used")
-    if state.resets_at:
-        hours = max(0.0, state.resets_at - (now or time.time())) / 3600
+    hours = state.hours_until_reset(now)
+    if hours is not None:
         parts.append(f"resets in {hours:.0f} h")
     return ", ".join(parts)
 
@@ -143,10 +149,10 @@ def describe(state: TokenState, now: float | None = None) -> str:
 def pick_token_file(
     pattern: Path, *, ask: Callable[[str], TokenState] = ask_state
 ) -> tuple[Path, str]:
-    """The token file with the most quota left, and why.
+    """The token file whose quota should be used first, and why.
 
-    Accounts that answered come before those that did not. When every account
-    is refused or used up, starting would only fail later, so this raises.
+    The order is that of :mod:`.quota_pace`. When every account is refused or
+    used up, starting would only fail later, so this raises.
     """
     states = {p: ask(read_token_file(p)) for p in usable_token_files(pattern)}
     open_ones = [p for p, s in states.items() if s.usable is not False]
@@ -154,11 +160,11 @@ def pick_token_file(
     if not open_ones:
         raise RuntimeError(f"no Claude account can run now. {summary}")
 
-    def rank(path: Path) -> tuple[bool, float]:
+    def order(path: Path) -> tuple[int, float]:
         state = states[path]
-        return state.usable is None, 1.0 if state.used is None else state.used
+        return rank(state.used, state.hours_until_reset())
 
-    return min(open_ones, key=rank), summary
+    return min(open_ones, key=order), summary
 
 
 __all__ = [

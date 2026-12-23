@@ -87,7 +87,7 @@ spec:
 ```
 
 - With several accounts, log in to each once and name them all with `*`. Every
-  start takes the account with the most quota left:
+  start takes the account with the most quota left per hour until its weekly reset:
 
   ```bash
   sac accounts add-token work private   # one browser approval per account
