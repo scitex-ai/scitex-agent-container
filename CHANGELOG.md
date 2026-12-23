@@ -7,6 +7,10 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `spec.sandbox.tools`: a sealed Claude Code agent must name the built-in tools it
+  may use; the start is refused without the list. Before, it was offered tools
+  that publish pages or message other sessions through the model's own host, past
+  the network seal. Connectors of the account are off as well.
 - `sac agents convert-history` writes a Claude Code session as a Codex session,
   or the reverse, so an agent can change its harness and keep its conversation.
   It keeps the session id, shortens the copy to what fits a context window and
