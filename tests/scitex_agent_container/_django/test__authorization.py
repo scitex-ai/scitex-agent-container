@@ -11,10 +11,13 @@ import json
 import os
 from pathlib import Path
 
+import pytest
+
 from scitex_agent_container._django._authorization import (
     can_control,
     is_own_scope,
     local_hostname,
+    may_open,
     resolve_identity,
     scope_rows,
 )
@@ -200,6 +203,8 @@ def test_resolve_identity_prefers_django_user():
     class _Req:
         class user:
             username = "django-user"
+            is_authenticated = True
+            is_active = True
 
     # Act
     identity = resolve_identity(_Req())
@@ -222,55 +227,68 @@ def test_resolve_identity_falls_back_to_declared():
     assert identity == "declared"
 
 
-def _authed_request(active=True):
-    # Arrange helper: minimal stand-in for a Django request with a live user.
+def _signed_in(name="newcomer", active=True):
+    """Minimal stand-in for a request that passed a host's own login."""
     from types import SimpleNamespace
 
     return SimpleNamespace(
-        user=SimpleNamespace(is_authenticated=True, is_active=active),
+        user=SimpleNamespace(username=name, is_authenticated=True, is_active=active),
         path="/apps/agent-container/create/",
         method="GET",
     )
 
 
-def test_verified_user_controls_own_agent_without_allowlist():
+@pytest.mark.parametrize("operators", ["op1", ""])
+@pytest.mark.parametrize("cross_host", [False, True])
+def test_being_signed_in_grants_no_control(env_save_restore, operators, cross_host):
     # Arrange
-    os.environ[OPS_ENV] = "op1"
-    try:
-        # Act
-        allowed = can_control("newcomer", cross_host=False, request=_authed_request())
-    finally:
-        del os.environ[OPS_ENV]
+    env_save_restore.set(OPS_ENV, operators)
+    env_save_restore.set(CROSS_ENV, operators)
+    # Act
+    allowed = can_control("newcomer", cross_host=cross_host, request=_signed_in())
+    # Assert
+    assert allowed is False
+
+
+@pytest.mark.parametrize("env", [OPS_ENV, CROSS_ENV])
+def test_a_listed_operator_may_open_the_app(env_save_restore, env):
+    # Arrange
+    env_save_restore.set(env, "op1")
+    # Act
+    allowed = may_open(_signed_in("op1"))
     # Assert
     assert allowed is True
 
 
-def test_verified_user_still_denied_cross_host():
+@pytest.mark.parametrize("operators", ["op1", ""])
+def test_another_signed_in_user_may_not_open_the_app(env_save_restore, operators):
     # Arrange
-    os.environ[CROSS_ENV] = "op1"
-    try:
-        # Act
-        allowed = can_control(
-            "newcomer", cross_host=True, agent="gamma", request=_authed_request()
-        )
-    finally:
-        del os.environ[CROSS_ENV]
+    env_save_restore.set(OPS_ENV, operators)
+    env_save_restore.set(CROSS_ENV, "")
+    # Act
+    allowed = may_open(_signed_in())
     # Assert
     assert allowed is False
 
 
-def test_inactive_user_not_granted_by_request():
+def test_a_locked_operator_account_may_not_open_the_app(env_save_restore):
     # Arrange
-    os.environ[OPS_ENV] = "op1"
-    try:
-        # Act
-        allowed = can_control(
-            "newcomer", cross_host=False, request=_authed_request(active=False)
-        )
-    finally:
-        del os.environ[OPS_ENV]
+    env_save_restore.set(OPS_ENV, "op1")
+    # Act
+    allowed = may_open(_signed_in("op1", active=False))
     # Assert
     assert allowed is False
+
+
+def test_a_visitor_never_acts_under_the_declared_identity(env_save_restore):
+    # Arrange
+    env_save_restore.set(IDENT_ENV, "op1")
+    request = _signed_in("")
+    request.user.is_authenticated = False
+    # Act
+    identity = resolve_identity(request)
+    # Assert
+    assert identity == ""
 
 
 DECLARED_ENV = "SCITEX_AGENT_CONTAINER_HOSTNAME"

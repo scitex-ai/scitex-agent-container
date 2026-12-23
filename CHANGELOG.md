@@ -53,6 +53,9 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- The agents page follows its operator lists everywhere. Behind a host's login
+  it is only for the names in `SCITEX_AGENT_CONTAINER_LIFECYCLE_OPERATORS` or
+  `SCITEX_AGENT_CONTAINER_CROSSHOST_OPERATORS`; an empty list admits nobody.
 - `sac agents restart` returns once the agent can take a message, like `start`.
   A message sent right after a restart could be refused. The JSON output has a
   new field `accepts_messages`.
