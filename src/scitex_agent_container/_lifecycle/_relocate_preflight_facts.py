@@ -195,6 +195,9 @@ class TargetFacts:
     #: What the TARGET'S OWN sac says about the spec source it would launch from.
     #: ``None`` means it was not asked or could not answer.
     spec_source_drift: SpecSourceDrift | None = None
+    #: Why the target's start would refuse the agent's own worktree. ``""`` when
+    #: it would accept it, or when the agent has none.
+    start_folder_problem: str = ""
 
 
 @dataclass(frozen=True)

@@ -43,6 +43,7 @@ never eleven of either because one section failed.
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
 import click
 
@@ -145,6 +146,27 @@ def _source_facts(spec: dict, spec_body: dict, agent: str):
         state_dir=str(state_dir),
         problem=own.problem if own else "",
     )
+
+
+def _start_folder_problem(spec: dict, agent: str, to_host: str) -> str:
+    """Why the target's start would refuse the agent's own worktree, or ``""``.
+
+    Asked only for an agent that has one: the transport asks the same question,
+    but by then the agent has been stopped.
+    """
+    from .._lifecycle._relocate_agent_cwd import plan_target_cwd, read_local_worktree
+    from .._lifecycle._relocate_effects import shell_for
+    from .._lifecycle._relocate_probe_ssh import ProbeTransportError
+    from .._runtime_paths import runtime_base_dir
+    from ._relocate_run import _safe_local
+
+    if read_local_worktree(runtime_base_dir() / agent) is None:
+        return ""
+    try:
+        shell = shell_for(to_host, local_host=_safe_local())
+        return plan_target_cwd(shell, agent, spec).problem
+    except ProbeTransportError as exc:
+        return f"{to_host} could not be asked which folder it would start {agent} in: {exc}"
 
 
 def _dig(body: dict, *path: str) -> object:
@@ -375,6 +397,9 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
         to_host, spec, required_ports=_required_ports(declared)
     )
     gathered = gather_target_facts(probes)
+    facts = replace(
+        gathered.facts, start_folder_problem=_start_folder_problem(spec, name, to_host)
+    )
     # THE LEASE IS READ HERE, not at the handover — which is the last phase
     # before DONE and therefore runs with the agent already stopped, its
     # transcript already carried and the target already booted. Measured
@@ -384,7 +409,7 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
     report = preflight(
         agent=name,
         to_host=to_host,
-        facts=gathered.facts,
+        facts=facts,
         runtime=str(declared.get("runtime") or ""),
         required_ports=_required_ports(declared),
         source_facts=_source_facts(spec, body if isinstance(body, dict) else {}, name),

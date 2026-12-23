@@ -373,7 +373,8 @@ Claude Code files a conversation under the folder it was started in. When
 - **On the target**, it asks the target's sac which folder `sac agents start`
   would use. This creates nothing. If that start would refuse the folder (not a
   git checkout, wrong branch, unsaved changes), the transport stops before it
-  copies anything. The dry run does not ask this question yet.
+  copies anything. The dry run asks the same question
+  (`target_start_accepts`).
 - **`memory/`** belongs to the main checkout, not to the worktree. It is carried
   to the main checkout's folder on the target. An older `memory/` there is moved
   to `.old/<stamp>/`.
