@@ -191,7 +191,7 @@ def test_pr_gate_job_names_match_the_required_status_checks():
     # a caller-local `runs-on` or `steps` would fork execution policy back
     # into this repo, which is exactly what ci.yml exists to end.
     central = "scitex-ai/.github/.github/workflows/"
-    pin = "@7dcc970a0424d379c6190e826b881850c7c79f9b"
+    pin = "@68e52b9831957de7043e0355f795e20b7f14af6a"
     expected = {
         "pytest-matrix": f"{central}pytest-matrix.yml{pin}",
         "import-smoke": f"{central}import-smoke.yml{pin}",
