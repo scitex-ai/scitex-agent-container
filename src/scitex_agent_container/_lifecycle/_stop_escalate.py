@@ -290,6 +290,11 @@ def ensure_previous_runtime_down(
     factory = runtime_factory or _get_runtime
     runtime = factory(config)
 
+    # An agent that has ended needs no SIGKILL, only time to unmount.
+    wait_for_teardown = getattr(runtime, "wait_for_teardown", None)
+    if wait_for_teardown is not None:
+        wait_for_teardown(config)
+
     if _poll_until_stopped(runtime, config, sleep_fn=sleep_fn, timeout_s=timeout_s):
         return
 

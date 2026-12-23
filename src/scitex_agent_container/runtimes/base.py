@@ -85,6 +85,14 @@ class RuntimeBase(ABC):
         del config
         return None
 
+    def wait_for_teardown(self, config: AgentConfig) -> None:
+        """Let the container of an agent that has ended finish shutting down.
+
+        Nothing to wait for by default. A runtime that wraps another one must
+        pass the call on, or a start reports the ended agent as running.
+        """
+        del config
+
     def session_name(self, config: AgentConfig) -> str | None:
         """Return the multiplexer session this runtime launches into, or ``None``.
 

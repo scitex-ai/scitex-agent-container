@@ -44,6 +44,14 @@ versioning follows [SemVer](https://semver.org/).
 - Codex agents read their own role and helper agents. `to_home/.codex/AGENTS.md`
   and `to_home/.codex/agents/` reached the container, but Codex looks in the
   folder sac names with `CODEX_HOME`, so it never saw them.
+- A restarted headless agent uses the packages of a new image. sac took a
+  process number from inside the old container for a running agent and refused
+  to clear the outdated copies in the agent's own layer.
+- `sac agents start` right after a stop starts the agent. While the old
+  container was still unmounting, which takes minutes on a busy disk, it said
+  "already running" and launched nothing. It now waits up to 180 s, and fails
+  with the reason if the container is still there. `sac agents restart` waits
+  the same way instead of force-killing the container.
 - `sac agents send` reports a turn that a busy terminal agent refused. It used to
   say "accepted, do not resend" although nothing was queued.
 - `spec.container.network: none` and `bridge` are refused. They were accepted

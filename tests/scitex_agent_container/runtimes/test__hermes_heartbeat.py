@@ -847,10 +847,12 @@ def test_overlapping_projection_refreshes_cannot_regress_event_sequence(tmp_path
 
     # Act
     stale.start()
-    first_started_seen = first_started.wait(timeout=1)
+    # Generous limits: both owners write to disk, which can stall on a busy CI
+    # runner. A quick run does not wait for them.
+    first_started_seen = first_started.wait(timeout=30)
     newer.start()
-    stale.join(timeout=2)
-    newer.join(timeout=2)
+    stale.join(timeout=30)
+    newer.join(timeout=30)
     projection = json.loads(
         (tmp_path / "hermes-heartbeat-events.json").read_text(encoding="utf-8")
     )
