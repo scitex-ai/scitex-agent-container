@@ -52,6 +52,9 @@ versioning follows [SemVer](https://semver.org/).
   "already running" and launched nothing. It now waits up to 180 s, and fails
   with the reason if the container is still there. `sac agents restart` waits
   the same way instead of force-killing the container.
+- Claude TUI agents also pass the trust question in a git repository, where
+  Claude Code now writes "Yes, I trust this repository". A first start in such a
+  folder waited at that question until it timed out.
 - `sac agents send` reports a turn that a busy terminal agent refused. It used to
   say "accepted, do not resend" although nothing was queued.
 - `spec.container.network: none` and `bridge` are refused. They were accepted
