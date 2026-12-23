@@ -27,6 +27,17 @@ MOVED_MESSAGE = (
 _HELD = (Verdict.WAITING, Verdict.RESET_UNKNOWN)
 
 
+def names_several_accounts(config: Any) -> bool:
+    """The spec lets a start choose between accounts."""
+    from .._account.codex_pick import ANY_ACCOUNT
+    from .._state._claude_token_file import declared_token_file, is_pattern
+
+    path = declared_token_file(getattr(config, "claude", None))
+    if path is not None and is_pattern(path):
+        return True
+    return getattr(config, "subscription_account", "") == ANY_ACCOUNT
+
+
 def find_free_account(config: Any) -> str | None:
     """The account a restart would take now; ``None`` when there is no choice."""
     from .._account.codex_pick import ANY_ACCOUNT, pick_codex_account
@@ -93,4 +104,10 @@ def real_move(name: str) -> bool:
     return assess_delivery(deliver(name, MOVED_MESSAGE)).verdict is True
 
 
-__all__ = ["MOVED_MESSAGE", "decide_move", "find_free_account", "real_move"]
+__all__ = [
+    "MOVED_MESSAGE",
+    "decide_move",
+    "find_free_account",
+    "names_several_accounts",
+    "real_move",
+]

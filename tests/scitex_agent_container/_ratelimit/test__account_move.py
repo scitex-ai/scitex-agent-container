@@ -6,8 +6,11 @@ from datetime import datetime, timezone
 
 import pytest
 
+from scitex_agent_container._ratelimit._account_move import names_several_accounts
 from scitex_agent_container._ratelimit._pass import resume_pass
 from scitex_agent_container._ratelimit._rule import Verdict
+from scitex_agent_container.config._claude_spec import ClaudeSpec
+from scitex_agent_container.config._types import AgentConfig
 from tests.scitex_agent_container._reconcile._fleet import Recorder, write_spec
 
 WALLED_PANE = "\n".join(
@@ -116,3 +119,34 @@ def test_an_agent_woken_in_vain_is_moved(run):
     _, moved = run(now=seems_past + 31 * 60)
     # Assert
     assert moved == ["alpha"]
+
+
+def test_an_agent_with_one_account_is_left_out_when_asked(run):
+    # Arrange
+    options = {"several_accounts_only": True}
+    # Act
+    outcome, _ = run(**options)
+    # Assert
+    assert outcome.reports == ()
+
+
+@pytest.mark.parametrize(
+    ("token_file", "codex", "expected"),
+    [
+        pytest.param("~/login/*/token", "", True, id="several Claude accounts"),
+        pytest.param("~/login/work/token", "", False, id="one Claude account"),
+        pytest.param("", "openai:*", True, id="several Codex accounts"),
+        pytest.param("", "openai:work", False, id="one Codex account"),
+    ],
+)
+def test_a_spec_names_several_accounts(token_file, codex, expected):
+    # Arrange
+    config = AgentConfig(
+        name="alpha",
+        claude=ClaudeSpec(token_file=token_file),
+        subscription_account=codex,
+    )
+    # Act
+    several = names_several_accounts(config)
+    # Assert
+    assert several is expected

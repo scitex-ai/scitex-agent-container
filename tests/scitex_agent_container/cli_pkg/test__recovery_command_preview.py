@@ -23,7 +23,11 @@ from scitex_agent_container.cli import main
             "_agents_resume_rate_limited",
             "resume_pass",
             "_ratelimit",
-            {"switch_model": False, "switch_account": False},
+            {
+                "switch_model": False,
+                "switch_account": False,
+                "several_accounts_only": False,
+            },
         ),
     ]
 )

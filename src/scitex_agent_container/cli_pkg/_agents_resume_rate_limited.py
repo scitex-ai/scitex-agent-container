@@ -118,6 +118,13 @@ def _print_report(report) -> None:
     "needs --apply/--yes to restart anything.",
 )
 @click.option(
+    "--several-accounts-only",
+    "several_accounts_only",
+    is_flag=True,
+    default=False,
+    help="Leave every agent alone whose spec does not name several accounts.",
+)
+@click.option(
     "--dry-run",
     is_flag=True,
     help="Describe arguments only; no observation or state recording.",
@@ -133,6 +140,7 @@ def resume_rate_limited(
     interval: float,
     switch_model: bool,
     switch_account: bool,
+    several_accounts_only: bool,
     as_json: bool,
 ) -> None:
     """Resume LIVE agents parked behind a provider rate wall that has RESET.
@@ -216,6 +224,7 @@ def resume_rate_limited(
             interval=interval,
             switch_model=switch_model,
             switch_account=switch_account,
+            several_accounts_only=several_accounts_only,
         )
         return
 
@@ -225,6 +234,7 @@ def resume_rate_limited(
         interval=interval,
         switch_model=switch_model,
         switch_account=switch_account,
+        several_accounts_only=several_accounts_only,
     )
     code = outcome.exit_code()
 
@@ -235,6 +245,7 @@ def resume_rate_limited(
                     "mode": "apply" if apply else "check",
                     "switch_model": switch_model,
                     "switch_account": switch_account,
+                    "several_accounts_only": several_accounts_only,
                     "exit_code": code,
                     "counts": outcome.counts(),
                     "pass_recorded": outcome.heartbeat_ok,
