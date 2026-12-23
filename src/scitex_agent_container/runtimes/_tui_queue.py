@@ -1,0 +1,141 @@
+"""Hand a message to a Claude Code pane that is in the middle of a turn.
+
+Claude Code takes text typed during a turn, shows it as "Queued" and reads it
+at the next step of that turn (measured 2026-12-23 on Claude Code with Opus
+5.6: two messages, one of them long, were both read about 3 s later).
+
+This is a separate, explicit route and not the default. In August 2026 queued
+messages were not reliably read, which is why :mod:`._pane_acceptance` refuses
+a busy pane; one good measurement does not change that for every sender.
+
+THE PROOF IS THE INPUT BOX, NOT THE TEXT. A long message shows only its
+beginning once queued and only its end while typed, so searching for the text
+fails exactly there. The box is seen empty, then holding something, then empty
+again after Enter. Anything else is reported as not delivered.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from typing import Any, Callable
+
+import scitex_logging as slogging
+
+from . import _pane_acceptance
+from .prompts import is_ready
+
+logger = slogging.getLogger(__name__)
+
+_RULE = "───"
+_PROMPT = "❯"
+#: What the box shows while earlier messages wait: it holds no text of its own.
+_WAITING = "Press up to edit queued messages"
+
+
+@dataclass(frozen=True)
+class QueuedReceipt:
+    """A message Claude Code holds until the next step of the current turn."""
+
+    status: str = "queued"
+    delivery_mode: str = "queue"
+    message: str = (
+        "the agent is mid-turn; Claude Code queued the message and reads it at "
+        "the next step of this turn"
+    )
+
+
+def input_box(pane: str) -> str | None:
+    """Text in Claude's input box, "" when it is empty, None when not visible.
+
+    The box is what stands between the last two horizontal rules. Its top rule
+    may carry a counter ("─── ↑ 3 more ───") when the text is longer than it.
+    """
+    rows = (pane or "").splitlines()
+    rules = [i for i, row in enumerate(rows) if row.lstrip().startswith(_RULE)]
+    if len(rules) < 2:
+        return None
+    top, bottom = rules[-2], rules[-1]
+    body = " ".join(" ".join(rows[top + 1 : bottom]).split())
+    scrolled = "more" in rows[top]
+    if not body.startswith(_PROMPT) and not scrolled:
+        return None
+    text = body.removeprefix(_PROMPT).strip()
+    return "" if text == _WAITING else text
+
+
+def why_not_queueable(pane: str) -> str | None:
+    """Why a message cannot be typed into this pane now, or None."""
+    if not is_ready(pane):
+        return "a modal is blocking the input (not at the main prompt)"
+    box = input_box(pane)
+    if box is None:
+        return "no Claude Code input box is visible, so queueing cannot be proven"
+    if box:
+        return "the input box already holds text that somebody has not sent"
+    return None
+
+
+def queue_turn_in_pane(
+    mux: Any,
+    name: str,
+    text: str,
+    *,
+    poll_s: float = 0.2,
+    step_timeout_s: float = 3.0,
+    paste_timeout_s: float = 15.0,
+    max_enters: int = 3,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> QueuedReceipt | None:
+    """Queue ``text`` behind the current turn; None when that is not proven."""
+
+    def wait_for(wanted: Callable[[str], bool], timeout_s: float) -> bool:
+        """True once the screen is as wanted in two looks in a row."""
+        hits = 0
+        for _ in range(max(2, round(timeout_s / poll_s))):
+            sleep_fn(poll_s)
+            hits = hits + 1 if wanted(mux.capture_content(name)) else 0
+            if hits == 2:
+                return True
+        return False
+
+    def can_submit(pane: str) -> bool:
+        # The footer is gone while Claude Code takes in a large paste, and also
+        # while it asks a question. Enter is safe only once it is back.
+        return is_ready(pane) and bool(input_box(pane))
+
+    reason = why_not_queueable(mux.capture_content(name))
+    if reason is not None:
+        logger.warning("message NOT queued for %s: %s", name, reason)
+        return None
+
+    mux.send_text_literal(name, text)
+    for _ in range(max_enters):
+        # Before every key: Enter into a question that popped up meanwhile
+        # would answer it.
+        if not wait_for(can_submit, paste_timeout_s):
+            break
+        mux.send_keys(name, "Enter")
+        if wait_for(lambda pane: input_box(pane) == "", step_timeout_s):
+            return QueuedReceipt()
+    logger.error(
+        "message NOT queued for %s: it was typed but not taken, and may still "
+        "stand in the input box. Look with: tmux attach -t %s",
+        name,
+        name,
+    )
+    return None
+
+
+def is_mid_turn(pane: str) -> bool:
+    """True when the pane would refuse an ordinary turn only because it is busy."""
+    return _pane_acceptance.is_busy(pane) or _pane_acceptance.has_queued_input(pane)
+
+
+__all__ = [
+    "QueuedReceipt",
+    "input_box",
+    "is_mid_turn",
+    "queue_turn_in_pane",
+    "why_not_queueable",
+]

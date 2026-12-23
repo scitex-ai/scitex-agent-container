@@ -168,6 +168,11 @@ async def agent_send(request: Request) -> Response:
     dispatch_id = options.get("dispatch_id")
     if dispatch_id is not None and (not isinstance(dispatch_id, str) or not dispatch_id.strip()):
         return JSONResponse({"error": "dispatch_id must be a nonempty string"}, status_code=400)
+    delivery_mode = options.get("delivery_mode")
+    if delivery_mode not in (None, "steer", "queue"):
+        return JSONResponse(
+            {"error": "delivery_mode must be 'steer' or 'queue'"}, status_code=400
+        )
     live = await forward_to_live_runner(cfg, name, prompt, options)
     if live is not None:
         return live
@@ -189,6 +194,7 @@ async def agent_send(request: Request) -> Response:
     remote = await forward_to_remote_runner(
         name, prompt, local_host=local_host,
         **({"dispatch_id": dispatch_id} if dispatch_id else {}),
+        **({"delivery_mode": delivery_mode} if delivery_mode else {}),
     )
     if remote is not None:
         return remote

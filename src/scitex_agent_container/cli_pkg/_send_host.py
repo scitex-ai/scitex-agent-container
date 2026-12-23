@@ -29,16 +29,15 @@ def request_host_send(
     max_turns: int | None = None,
     timeout_s: float | None = None,
     opener: Callable | None = None,
+    delivery_mode: str | None = None,
 ) -> tuple[int, Any]:
     """Submit once to the host's existing ACL gate; validate nonfinal receipts."""
     body: dict[str, Any] = {"prompt": prompt}
-    if model is not None or max_turns is not None:
-        # This is the host route's authored options field, not an engine change.
-        body["options"] = {}
-        if model is not None:
-            body["options"]["model"] = model
-        if max_turns is not None:
-            body["options"]["max_turns"] = max_turns
+    # This is the host route's authored options field, not an engine change.
+    given = {"model": model, "max_turns": max_turns, "delivery_mode": delivery_mode}
+    options = {key: value for key, value in given.items() if value is not None}
+    if options:
+        body["options"] = options
     path = f"/agents/{quote(name, safe='')}/send"
     status, response = host_listen_call(
         "POST", path, body=body, timeout_s=timeout_s, opener=opener

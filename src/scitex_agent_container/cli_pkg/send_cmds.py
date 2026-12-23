@@ -66,6 +66,7 @@ def _send_via_host_listen(
     prompt: str,
     model: str | None,
     max_turns: int | None,
+    delivery_mode: str | None = None,
 ) -> None:
     """In-SIF send proxy — POST /agents/<name>/send → outcome JSON.
 
@@ -89,7 +90,13 @@ def _send_via_host_listen(
     from ._send_host import request_host_send
 
     try:
-        status, resp = request_host_send(name, prompt, model=model, max_turns=max_turns)
+        status, resp = request_host_send(
+            name,
+            prompt,
+            model=model,
+            max_turns=max_turns,
+            **({"delivery_mode": delivery_mode} if delivery_mode else {}),
+        )
         outcome = build_outcome(http_status=status, body=resp)
     except HostListenTransportError as exc:
         outcome = transport_outcome(str(exc), url=exc.url)
@@ -97,7 +104,9 @@ def _send_via_host_listen(
     _sys.exit(outcome.exit_code)
 
 
-def _try_dispatch_remote_send(name: str, prompt: str) -> bool:
+def _try_dispatch_remote_send(
+    name: str, prompt: str, delivery_mode: str | None = None
+) -> bool:
     """POST a turn to ``name`` on a remote peer via /v1/turn.
 
     Looks up the agent's active row in ``state.db.instances``; when
@@ -140,7 +149,12 @@ def _try_dispatch_remote_send(name: str, prompt: str) -> bool:
     url = f"ssh://{peer}:{a2a_port}/v1/turn"
     click.echo(f"# send {name}: POST {url}", err=True)
     try:
-        reply = post_turn_to_url(url, prompt, wait_for_final=False)
+        reply = post_turn_to_url(
+            url,
+            prompt,
+            wait_for_final=False,
+            **({"delivery_mode": delivery_mode} if delivery_mode else {}),
+        )
     except PeerError as exc:
         from .._network.peer import PeerTimeoutPending
 
@@ -152,7 +166,9 @@ def _try_dispatch_remote_send(name: str, prompt: str) -> bool:
     return True
 
 
-def _try_dispatch_local_send(name: str, prompt: str) -> bool:
+def _try_dispatch_local_send(
+    name: str, prompt: str, delivery_mode: str | None = None
+) -> bool:
     """POST a turn to a LOCAL agent via its loopback /v1/turn endpoint.
 
     Symmetric to :func:`_try_dispatch_remote_send`: when ``name`` has an
@@ -199,7 +215,12 @@ def _try_dispatch_local_send(name: str, prompt: str) -> bool:
     url = f"http://127.0.0.1:{a2a_port}/v1/turn"
     click.echo(f"# send {name}: POST {url}", err=True)
     try:
-        reply = post_turn_to_url(url, prompt, wait_for_final=False)
+        reply = post_turn_to_url(
+            url,
+            prompt,
+            wait_for_final=False,
+            **({"delivery_mode": delivery_mode} if delivery_mode else {}),
+        )
     except PeerError as exc:
         from .._network.peer import PeerTimeoutPending
 
@@ -367,6 +388,12 @@ def _refuse_unknown_agent(name: str) -> NoReturn:
 # reach nothing is the same doubt the container-engine choice was
 # abolished for — an option a reader cannot tell does anything.
 @click.option(
+    "--queue",
+    is_flag=True,
+    help="Deliver also during a turn: the message waits behind the current turn. "
+    "Without it a busy Claude Code agent refuses the message.",
+)
+@click.option(
     "--dry-run", is_flag=True, help="Preview arguments without resolving or sending."
 )
 @click.option("--yes", "-y", is_flag=True, help="Approve sending this prompt.")
@@ -375,6 +402,7 @@ def send(
     prompt: str | None,
     model: str | None,
     max_turns: int | None,
+    queue: bool = False,
     dry_run: bool = False,
     yes: bool = False,
 ) -> None:
@@ -385,6 +413,7 @@ def send(
       sac agents send worker "review this change" --dry-run
       sac agents send coverage-runner "now bump the threshold to 95%" --yes
       sac agents send coverage-runner --model opus --max-turns 3 "..." --yes
+      sac agents send worker "the deadline moved to 17:00" --queue --yes
 
     Delivery is always HTTP to the running (containerized) agent. Async
     adapters return a SciTeX http/202 exchange receipt which this command
@@ -402,7 +431,12 @@ def send(
         from ._send_preview import build_send_preview
 
         plan = build_send_preview(
-            name, prompt=prompt, model=model, max_turns=max_turns, wait=True
+            name,
+            prompt=prompt,
+            model=model,
+            max_turns=max_turns,
+            wait=True,
+            queue=queue,
         )
         click.echo(json.dumps(plan, indent=2))
         return
@@ -420,12 +454,14 @@ def send(
     # follow the same Checkpoint 2 contract as the other in-SIF verbs.
     from ._send_host import host_authority_declared
 
+    delivery_mode = "queue" if queue else None
     if host_authority_declared():
         _send_via_host_listen(
             name=name,
             prompt=prompt,
             model=model,
             max_turns=max_turns,
+            delivery_mode=delivery_mode,
         )
         return  # noreturn — _send_via_host_listen sys.exits
     # Cross-host: when the agent's active state.db.instances row lives
@@ -434,7 +470,7 @@ def send(
     # Architectural choice: prompt-style sends go through A2A (HTTP) so
     # the running runner re-uses its in-process Claude session, not via
     # a separate `claude --resume` shellout that would race the runner.
-    if _try_dispatch_remote_send(name, prompt):
+    if _try_dispatch_remote_send(name, prompt, delivery_mode):
         return
 
     # Local A2A: when the agent is running on THIS host with a bound
@@ -444,7 +480,7 @@ def send(
     # container's ~/.claude/projects/ store), so the HTTP path is the
     # only correct local delivery — and since apptainer is the only
     # container engine, it is the only local delivery there is.
-    if _try_dispatch_local_send(name, prompt):
+    if _try_dispatch_local_send(name, prompt, delivery_mode):
         return
 
     # Every delivery path declined. Refuse — do NOT run the turn on the
