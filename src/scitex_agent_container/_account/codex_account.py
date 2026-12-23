@@ -149,14 +149,21 @@ def _assert_safe_update(
     return source_refresh > stored_refresh
 
 
-def sync_codex_account(home: Path | None = None, *, name: str | None = None) -> Path:
-    """Collect the active Codex login into the provider-qualified SAC store.
+def sync_codex_account(
+    home: Path | None = None,
+    *,
+    name: str | None = None,
+    source: Path | None = None,
+) -> Path:
+    """Collect a Codex login into the provider-qualified SAC store.
+
+    ``source`` is the auth file to collect; default: the active login.
 
     The credential is written to ``accounts/openai/<slug>/auth.json`` and
     remains secret. The adjacent ``account.json`` contains only the same
     allowlisted display metadata returned by this module.
     """
-    source = _auth_path(home)
+    source = source or _auth_path(home)
     try:
         raw = source.read_bytes()
         parsed = json.loads(raw)

@@ -101,7 +101,19 @@ spec:
   ```
 
   A running agent keeps its account until its next restart.
-- It cannot be combined with `account`, `credentials_file`, `credentials_files`
+- Codex works the same way. Its logins renew themselves and are shared by all
+  agents through one file per account:
+
+  ```bash
+  sac accounts add-codex work private
+  ```
+
+  ```yaml
+  subscription:
+    provider: openai
+    account: "openai:*"
+  ```
+- `token_file` cannot be combined with `account`, `credentials_file`, `credentials_files`
   or `provider`.
 - sac refuses to start when the file is missing, readable by others, or holds
   anything but one token.

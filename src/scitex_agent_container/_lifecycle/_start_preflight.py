@@ -378,7 +378,9 @@ def _rotate_to_healthy_account(
     do not activate their credentials until selected for a launch.
     """
     from ..runtimes._apptainer_provider import anthropic_oauth_active
-    from ._pick_token import use_free_token_file
+    from ._pick_token import use_free_codex_account, use_free_token_file
+
+    use_free_codex_account(config, log_stream)
 
     # Only the selected Claude OAuth launch may inspect or rotate this pool.
     if not anthropic_oauth_active(config):

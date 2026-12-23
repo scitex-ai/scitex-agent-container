@@ -14,6 +14,9 @@ versioning follows [SemVer](https://semver.org/).
   year each, and `sac accounts check-tokens` shows their quota. With
   `token_file: ~/.scitex/agent-container/claude-login/*/token` every start takes
   the account with the most quota left.
+- `sac accounts add-codex NAME...` logs in to several Codex accounts. With
+  `subscription.account: "openai:*"` every start takes the one with the most
+  quota left.
 - Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
 - `sac image build` no longer copies hook logs from the source checkout into the
   image. They hold blocked commands and local user names.

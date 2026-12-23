@@ -299,6 +299,10 @@ from ._account_tokens import register_token_commands
 
 register_token_commands(account)
 
+from ._account_add_codex import register_add_codex_command
+
+register_add_codex_command(account)
+
 
 # ---------------------------------------------------------------------------
 # quota-watch — exposed both at top-level (legacy `quota_watch`, re-exported
