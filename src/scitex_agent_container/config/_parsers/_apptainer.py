@@ -129,6 +129,7 @@ def parse_apptainer(spec: dict):
         tmpfs_size=(str(raw["tmpfs_size"]) if raw.get("tmpfs_size") is not None else "")
         if "tmpfs_size" in raw
         else "2G",
+        memory_max=str(raw.get("memory_max", "") or ""),
         relaxed=bool(raw.get("relaxed", False)),
         # JAILED-capsule mount-boundary opt-in (security guardrail — see
         # runtimes/_apptainer_jail.py). Solver-group specs are jailed

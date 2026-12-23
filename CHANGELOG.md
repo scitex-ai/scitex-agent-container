@@ -7,6 +7,9 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `spec.apptainer.memory_max` (for example `"16G"`) limits the memory of an agent
+  and everything it starts. Beyond it only the largest process of that agent
+  ends; before, forgotten processes of one agent could take down the host.
 - `spec.sandbox.tools`: a sealed Claude Code agent must name the built-in tools it
   may use; the start is refused without the list. Before, it was offered tools
   that publish pages or message other sessions through the model's own host, past
@@ -50,6 +53,11 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- `sac agents start --dry-run` leaves no secret on disk. It had left the
+  agent's GitHub token, API key and other logins in the agent's folders, also
+  for agents that were never started. Files that were there before keep their
+  content. To remove what earlier dry runs left, delete `home/.env` and
+  `secret-env/` in the runtime folder of an agent that is not running.
 - An agent no longer stays at Claude Code's notice about the new autocompact
   default. sac closes it without changing the setting.
 - A sealed run (`spec.sandbox`) no longer gets sac's own hooks and status line.
