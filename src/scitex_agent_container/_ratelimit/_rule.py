@@ -77,6 +77,7 @@ class Verdict(str, Enum):
     WAITING = "WAITING"  # walled, and the wall has NOT lifted yet → hold
     RESET_UNKNOWN = "RESET-UNKNOWN"  # walled, reset unreadable → hold + report
     RESUME = "RESUME"  # walled, the wall HAS lifted → wake it
+    ONE_ACCOUNT = "ONE-ACCOUNT"  # walled, and the spec names no other account
 
     # --- reachable only by the pass (what it did with a RESUME) -----------
     WOULD_RESUME = "WOULD-RESUME"  # --check: reported, not performed

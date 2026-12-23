@@ -69,6 +69,8 @@ and cannot fix this itself.
 * ``RESET-UNKNOWN`` — a wall we can see and cannot time. Nothing here can
   resolve it; only a new pattern in :data:`.._ratelimit._banner.LIMIT_RE`'s
   reset clause can.
+* ``ONE-ACCOUNT`` — asked to move agents between accounts, we met one at its
+  limit whose spec names a single account. Only a change of the spec helps.
 
 ``COOLING-DOWN`` and ``CAPPED`` get no per-agent record and are carried in
 the pass record's counts instead: both resolve themselves on the next tick
@@ -101,6 +103,8 @@ _DEGRADED = (
     Verdict.FAILED,
     Verdict.OVER_BUDGET,
     Verdict.RESET_UNKNOWN,
+    # It stands still until its reset although other accounts may be free.
+    Verdict.ONE_ACCOUNT,
     # The model-switch remedy's two unresolved ends, admitted for exactly the
     # reason the three above are: sac tried and cannot fix this itself. A cap
     # still rendered after all three steps needs a human at that pane, and a

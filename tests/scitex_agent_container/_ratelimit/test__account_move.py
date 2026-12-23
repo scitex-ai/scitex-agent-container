@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import pytest
 
 from scitex_agent_container._ratelimit._account_move import names_several_accounts
+from scitex_agent_container._ratelimit._limit_age import LimitAge
 from scitex_agent_container._ratelimit._pass import resume_pass
 from scitex_agent_container._ratelimit._rule import Verdict
 from scitex_agent_container.config._claude_spec import ClaudeSpec
@@ -41,6 +42,7 @@ def run(tmp_path):
                 "apply": True,
                 "switch_account": True,
                 "now": BEFORE_RESET,
+                "limit_age": lambda config: LimitAge.CURRENT,
                 **options,
             },
             specs_dir=tmp_path / "agents",
@@ -51,6 +53,7 @@ def run(tmp_path):
             move_fn=moved,
             resume_fn=resumed,
         )
+        _run.resumed = resumed.names
         return outcome, moved.names
 
     return _run
@@ -73,6 +76,12 @@ def test_an_agent_at_its_limit_moves_to_the_free_account(run):
         pytest.param({"find": lambda config: None}, id="one account"),
         pytest.param({"find": _no_quota}, id="all used up"),
         pytest.param({"pane": CLEAN_PANE}, id="not at a limit"),
+        pytest.param(
+            {"limit_age": lambda config: LimitAge.UNANSWERED}, id="old limit"
+        ),
+        pytest.param(
+            {"limit_age": lambda config: LimitAge.ANSWERED}, id="old limit, went on"
+        ),
     ],
 )
 def test_otherwise_the_agent_is_not_restarted(run, case):
@@ -121,13 +130,36 @@ def test_an_agent_woken_in_vain_is_moved(run):
     assert moved == ["alpha"]
 
 
-def test_an_agent_with_one_account_is_left_out_when_asked(run):
+@pytest.mark.parametrize(
+    ("age", "expected"),
+    [
+        pytest.param(LimitAge.UNANSWERED, ["alpha"], id="nobody spoke to it"),
+        pytest.param(LimitAge.ANSWERED, [], id="it has gone on"),
+    ],
+)
+def test_an_agent_restarted_after_its_limit_is_told_to_go_on(run, age, expected):
     # Arrange
-    options = {"several_accounts_only": True}
+    options = {"limit_age": lambda config: age}
     # Act
-    outcome, _ = run(**options)
+    run(**options)
     # Assert
-    assert outcome.reports == ()
+    assert run.resumed == expected
+
+
+@pytest.mark.parametrize(
+    ("pane", "expected"),
+    [
+        pytest.param(WALLED_PANE, [Verdict.ONE_ACCOUNT], id="at its limit"),
+        pytest.param(CLEAN_PANE, [], id="working"),
+    ],
+)
+def test_an_agent_with_one_account_is_only_reported(run, pane, expected):
+    # Arrange
+    options = {"several_accounts_only": True, "pane": pane}
+    # Act
+    outcome, moved = run(**options)
+    # Assert
+    assert ([r.verdict for r in outcome.reports], moved) == (expected, [])
 
 
 @pytest.mark.parametrize(

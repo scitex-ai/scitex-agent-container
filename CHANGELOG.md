@@ -34,7 +34,13 @@ versioning follows [SemVer](https://semver.org/).
   its usage limit on another account with quota left, with the same conversation.
   It is off by default and needs a spec that names several accounts.
   `--several-accounts-only` leaves all other agents alone, and the new job
-  `scitex-agent-container-move-limited-agents` runs both every five minutes.
+  `scitex-agent-container-move-limited-agents` runs both every five minutes. An
+  agent at its limit whose spec names one account is reported as `ONE-ACCOUNT`.
+- An agent whose Claude account changed carries its conversation over by itself.
+  sac answers Claude's question with "Copy to ... and continue", each key only
+  after it has seen which row is selected. The copy has a new session id, and
+  later starts follow it although `resume_id` names the old one. **The new account
+  then sees the history**: give an agent only logins that may see it.
 - Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
 - `sac image build` no longer copies hook logs from the source checkout into the
   image. They hold blocked commands and local user names.
@@ -55,6 +61,9 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- `sac agents resume-rate-limited --switch-account` does not restart an agent
+  because of a limit message from before its last restart. If nobody has spoken
+  to that agent since, it is told to go on. A reset such as "Dec 27, 1pm" is read.
 - Starting an agent no longer moves other packages' files in `~/.scitex`, and
   two agents can start at the same moment (needs scitex-dev 0.73.0).
 - `sac agents relocate` recognises a one-year Claude login on the target host.
@@ -154,11 +163,9 @@ versioning follows [SemVer](https://semver.org/).
 - An agent can continue a Claude session that was started without sac: set
   `spec.claude.session: resume` and `resume_id`. The first start copies the
   transcript from the host user's `~/.claude/projects`; the original is kept.
-- A terminal agent that continues a session of another Claude account now fails
-  with that reason. sac pressed Enter on Claude's menu, whose first row quits.
-  Rows of menus sac does not know are no longer taken for unsent text.
-- sac refuses to take over a Claude session with a login of another account.
-  Headless agents used to carry on under that account without a word.
+- sac no longer presses Enter on Claude's menu for a session of another account,
+  whose first row quits. Rows of menus sac does not know are no longer taken for
+  unsent text.
 - A headless Claude agent's reply belongs to the message it answers. When Claude
   had also run a turn of its own, such as after a restart that ended background
   commands, the sender got that turn's (often empty) text. Needs a new image.

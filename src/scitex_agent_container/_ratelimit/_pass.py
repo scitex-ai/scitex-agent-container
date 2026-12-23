@@ -238,6 +238,7 @@ def resume_pass(
     several_accounts_only: bool = False,
     find_account: Callable[[Any], str | None] | None = None,
     move_fn: Callable[[str], bool] | None = None,
+    limit_age: Callable[[Any], Any] | None = None,
     default_tz: timezone = timezone.utc,
     err_stream: Any = None,
 ) -> PassOutcome:
@@ -269,7 +270,7 @@ def resume_pass(
         The model-switch seams: the three-step mutation and the ledger that
         remembers whose model this pass already changed. That ledger is
         SEPARATE from the resume one — see :mod:`._switch_pass`.
-    switch_account, find_account, move_fn
+    switch_account, find_account, move_fn, limit_age
         Restart a held agent on another account that has quota left
         (:mod:`._account_move`). Default ``False``. A move spends the same
         budget as a resume.
@@ -277,11 +278,14 @@ def resume_pass(
     from .._reconcile._pass import fleet_spec_paths
     from ..config import load_config
     from ._account_move import (
+        MOVE,
         decide_move,
         find_free_account,
         names_several_accounts,
         real_move,
+        report_one_account,
     )
+    from ._limit_age import real_limit_age
     from ._modelcap import observe_model_cap
     from ._switch import real_switch
     from ._switch_pass import (
@@ -373,8 +377,6 @@ def resume_pass(
             )
             continue
 
-        if several_accounts_only and not names_several_accounts(config):
-            continue
         name = config.name
         policy = config.restart.policy
         pane1, pane2 = captures.get(name, (None, None))
@@ -387,6 +389,13 @@ def resume_pass(
             second=observe_pane(pane2, now=moment, default_tz=default_tz),
             now=moment,
         )
+        if several_accounts_only and not names_several_accounts(config):
+            stuck = report_one_account(config, decision)
+            if stuck is not None:
+                reports.append(
+                    AgentReport(name, stuck.verdict, stuck.reason, stuck.detail)
+                )
+            continue
 
         # THE MODEL-CAP BRANCH. Evaluated only when armed, so with the flag
         # off this pass is byte-for-byte the pass it was before the branch
@@ -446,9 +455,12 @@ def resume_pass(
                 decision,
                 find_account or find_free_account,
                 woken_before=any(now - moment_s < 3600 for moment_s in woken),
+                age=limit_age or real_limit_age,
             )
             if move is not None:
-                decision, wake = move, move_fn or real_move
+                decision = move
+                if move.reason == MOVE:
+                    wake = move_fn or real_move
 
         if decision.verdict is not Verdict.RESUME:
             reports.append(

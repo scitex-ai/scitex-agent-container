@@ -45,6 +45,7 @@ _STYLE = {
     Verdict.OVER_BUDGET: ("red", "OVER-BUDGET"),
     Verdict.FAILED: ("red", "FAILED"),
     Verdict.SWITCH_FAILED: ("red", "SWITCH-FAILED"),
+    Verdict.ONE_ACCOUNT: ("red", "ONE-ACCOUNT"),
     Verdict.RESET_UNKNOWN: ("magenta", "RESET-UNKNOWN"),
     Verdict.SWITCH_UNVERIFIED: ("magenta", "SWITCH-UNVERIFIED"),
     Verdict.UNREADABLE: ("magenta", "UNREADABLE"),
@@ -122,7 +123,8 @@ def _print_report(report) -> None:
     "several_accounts_only",
     is_flag=True,
     default=False,
-    help="Leave every agent alone whose spec does not name several accounts.",
+    help="Never touch an agent whose spec does not name several accounts; one "
+    "that is at its limit is only reported.",
 )
 @click.option(
     "--dry-run",

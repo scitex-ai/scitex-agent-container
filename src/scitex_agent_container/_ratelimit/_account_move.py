@@ -12,6 +12,7 @@ from typing import Any, Callable
 
 import scitex_logging as slogging
 
+from ._limit_age import LimitAge, real_limit_age
 from ._rule import Decision, Verdict
 
 logger = slogging.getLogger(__name__)
@@ -23,6 +24,9 @@ MOVED_MESSAGE = (
     "continue the work that was interrupted; if nothing is outstanding, say "
     "so and stop."
 )
+
+#: ``Decision.reason`` that asks for a restart, not only for a message.
+MOVE = "other-account-free"
 
 _HELD = (Verdict.WAITING, Verdict.RESET_UNKNOWN)
 
@@ -59,8 +63,12 @@ def decide_move(
     find: Callable[[Any], str | None] = find_free_account,
     *,
     woken_before: bool = False,
+    age: Callable[[Any], LimitAge] = real_limit_age,
 ) -> Decision | None:
     """RESUME on another account, or ``None``: the agent stays held.
+
+    A limit message from before the running session began says nothing about
+    the account the agent has now, so it never causes another restart.
 
     The providers are asked only about an agent that is at its limit. A printed
     time such as "resets 11pm" has no date, so a reset that is far ahead can
@@ -70,6 +78,20 @@ def decide_move(
     in_vain = woken_before and held.verdict is Verdict.RESUME
     if held.verdict not in _HELD and not in_vain:
         return None
+    seen = age(config)
+    if seen is LimitAge.ANSWERED:
+        return Decision(
+            Verdict.NOT_LIMITED,
+            "limit-before-restart",
+            f"{config.name} shows a limit from before its restart and has gone on",
+        )
+    if seen is LimitAge.UNANSWERED:
+        return Decision(
+            Verdict.RESUME,
+            "restarted-after-limit",
+            f"{config.name} was restarted after it hit its limit, and nobody "
+            "has told it to go on",
+        )
     # stx-allow: fallback (reason: no account can run now, or no login is readable. The agent then keeps its held verdict, which this pass reports.)
     try:
         account = find(config)
@@ -79,9 +101,26 @@ def decide_move(
         return None
     return Decision(
         Verdict.RESUME,
-        "other-account-free",
+        MOVE,
         f"{config.name} is at the limit of its account, and account {account} "
         "has quota left",
+    )
+
+
+def report_one_account(config: Any, held: Decision) -> Decision | None:
+    """The verdict on a held agent that has no other account to move to.
+
+    ``None`` when it is not held. Without this line such an agent stands still
+    and nothing says why.
+    """
+    if held.verdict not in _HELD:
+        return None
+    return Decision(
+        Verdict.ONE_ACCOUNT,
+        "one-account",
+        f"{config.name} is at the limit of its only account ({held.detail}). Name "
+        "several in its spec to let sac move it: claude.token_file "
+        "\".../claude-login/*/token\" or subscription.account \"openai:*\"",
     )
 
 
@@ -105,9 +144,11 @@ def real_move(name: str) -> bool:
 
 
 __all__ = [
+    "MOVE",
     "MOVED_MESSAGE",
     "decide_move",
     "find_free_account",
     "names_several_accounts",
     "real_move",
+    "report_one_account",
 ]
