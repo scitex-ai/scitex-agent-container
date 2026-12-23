@@ -66,26 +66,39 @@ def _read(session: Path) -> list[str]:
     return text[: text.rfind(b"\n") + 1].decode("utf-8").splitlines()
 
 
-def _prepare(session: Path, home: Path) -> tuple[str, str, str]:
-    """Write the shortened copy into ``home``; return (harness, id, summary)."""
+@dataclass(frozen=True)
+class Shortened:
+    """What would be converted; nothing is written yet."""
+
+    lines: list[str]
+    session_id: str
+    source: str
+    summary: str
+
+
+def shorten_history(session: Path) -> Shortened:
+    """Read ``session`` and shorten it in memory."""
     lines = _read(session)
     if not lines:
         raise HistoryError(f"{session} is empty")
     first = json.loads(lines[0])
     if first.get("type") == "session_meta":
         kept, report = cut_codex(lines)
-        source, session_id = "codex", str(first["payload"]["id"])
+        return Shortened(kept, str(first["payload"]["id"]), "codex", str(report))
+    kept = cut_claude(lines)
+    summary = f"kept {len(kept)} of {len(lines)} records"
+    return Shortened(kept, session.stem, "claude", summary)
+
+
+def _place(short: Shortened, name: str, home: Path) -> None:
+    """Write the shortened copy where the converter looks for sessions."""
+    if short.source == "codex":
         folder = home / ".codex" / "sessions" / "2000" / "01" / "01"
-        summary = str(report)
     else:
-        kept = cut_claude(lines)
-        source, session_id = "claude", session.stem
         folder = home / ".claude" / "projects" / "session"
-        summary = f"kept {len(kept)} of {len(lines)} records"
     folder.mkdir(parents=True)
-    # The names carry the id; the converter looks sessions up by it.
-    (folder / session.name).write_text("\n".join(kept) + "\n", encoding="utf-8")
-    return source, session_id, summary
+    # The file name carries the id; the converter looks sessions up by it.
+    (folder / name).write_text("\n".join(short.lines) + "\n", encoding="utf-8")
 
 
 def convert_history(
@@ -102,20 +115,21 @@ def convert_history(
     Claude Code, a ``CODEX_HOME`` for Codex. An existing file is not replaced.
     """
     program = check_converter(converter or default_converter(), sha256)
+    short = shorten_history(session)
+    if short.source == target:
+        raise HistoryError(f"{session} is already a {target} session")
     with tempfile.TemporaryDirectory(prefix="sac-history-") as tmp:
         home, made = Path(tmp) / "home", Path(tmp) / "out"
         home.mkdir()
         made.mkdir()
-        source, session_id, summary = _prepare(session, home)
-        if source == target:
-            raise HistoryError(f"{session} is already a {target} session")
+        _place(short, session.name, home)
         run = subprocess.run(
             [
                 str(program.resolve()),
                 "continue",
-                session_id,
+                short.session_id,
                 "--from",
-                _HARNESS[source],
+                _HARNESS[short.source],
                 "--with",
                 _HARNESS[target],
                 "--out",
@@ -144,4 +158,4 @@ def convert_history(
             ) from exc
         with os.fdopen(handle, "wb") as stream:
             stream.write(files[0].read_bytes())
-    return Converted(destination, session_id, source, summary)
+    return Converted(destination, short.session_id, short.source, short.summary)

@@ -25,8 +25,17 @@ import click
     type=click.Path(dir_okay=False, path_type=Path),
     help="The txcript program (default: ~/.scitex/agent-container/bin/txcript).",
 )
+@click.option(
+    "--dry-run", is_flag=True, help="Show what would be kept; write nothing."
+)
+@click.option("--yes", "-y", is_flag=True, help="Do not ask before writing.")
 def convert_history_cmd(
-    session: Path, target: str, out: Path, converter: Path | None
+    session: Path,
+    target: str,
+    out: Path,
+    converter: Path | None,
+    dry_run: bool,
+    yes: bool,
 ) -> None:
     """Write SESSION as a session of the other harness.
 
@@ -35,15 +44,24 @@ def convert_history_cmd(
     in the new agent's spec to continue the conversation there.
 
     The copy is shortened: from Claude Code, everything since the last
-    compaction; from Codex, all messages and the newest tool calls.
+    compaction; from Codex, all messages and the newest tool calls. An existing
+    session is never replaced.
 
     \b
     Example:
-      $ sac agents convert-history rollout-ID.jsonl --to claude --out ~/.claude/projects
+      $ sac agents convert-history rollout-ID.jsonl --to claude --out ~/.claude/projects --dry-run
     """
-    from .._history import HistoryError, convert_history
+    from .._history import HistoryError, convert_history, shorten_history
 
     try:
+        if dry_run:
+            short = shorten_history(session)
+            click.echo(f"{short.source} -> {target}: {short.summary}")
+            click.echo(f"session id: {short.session_id}")
+            click.echo("dry run: nothing written")
+            return
+        if not yes:
+            click.confirm(f"Write a {target} session under {out}?", abort=True)
         done = convert_history(session, target, out, converter=converter)
     except (HistoryError, OSError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
