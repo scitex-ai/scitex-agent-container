@@ -40,6 +40,9 @@ versioning follows [SemVer](https://semver.org/).
   response must send `"wait": true`. Agents pick this up with a new image.
 
 ### Fixed
+
+- A sealed run (`spec.sandbox`) no longer gets sac's own hooks and status line.
+  sac is hidden there, so each of them failed on every tool call.
 - An agent in a git worktree no longer waits at its first start for an answer
   about CLAUDE.md imports.
 - Codex agents read their own role and helper agents. `to_home/.codex/AGENTS.md`

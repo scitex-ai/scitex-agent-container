@@ -306,8 +306,10 @@ def setup_settings_json(
 
     # Always inject hook wiring — even if skip-permissions / dev-channels
     # aren't active we still want Last tool / Last MCP / Last action rows
-    # to populate on the dashboard (fleet todo#59).
-    settings["hooks"] = _HOOKS_CONFIG
+    # to populate on the dashboard (fleet todo#59). A sealed run hides sac, so
+    # sac's own commands would only fail there, on every tool call.
+    sealed = getattr(config, "sandbox", None) is not None
+    settings["hooks"] = {} if sealed else _HOOKS_CONFIG
 
     # Register sac-statusline as the statusLine command so the JSON payload
     # is persisted to ~/.scitex/agent-container/runtime/statusline/<agent>.json each
@@ -315,7 +317,8 @@ def setup_settings_json(
     # approximation (sac issue #52). sac-statusline both persists the payload
     # and renders the line itself, so this is the only statusLine command an
     # agent ever needs and it depends on nothing outside sac.
-    settings["statusLine"] = {"type": "command", "command": "sac-statusline"}
+    if not sealed:
+        settings["statusLine"] = {"type": "command", "command": "sac-statusline"}
 
     if not settings:
         return
