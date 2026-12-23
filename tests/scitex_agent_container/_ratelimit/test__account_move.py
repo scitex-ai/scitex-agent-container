@@ -1,0 +1,95 @@
+"""Tests for moving an agent at its limit to another account."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import pytest
+
+from scitex_agent_container._ratelimit._pass import resume_pass
+from scitex_agent_container._ratelimit._rule import Verdict
+from tests.scitex_agent_container._reconcile._fleet import Recorder, write_spec
+
+WALLED_PANE = "\n".join(
+    [
+        "● Working on the migration...",
+        "  ⎿ You’ve hit your weekly limit · resets 7:10pm (UTC)",
+        "────────────────────────────────────────────",
+        "❯ ",
+    ]
+)
+CLEAN_PANE = "● Done.\n────────────────────────────────────────────\n❯ "
+BEFORE_RESET = datetime(2026, 8, 28, 18, 0, tzinfo=timezone.utc).timestamp()
+
+
+def _no_quota(config) -> str:
+    raise RuntimeError("no Claude account can run now")
+
+
+@pytest.fixture
+def run(tmp_path):
+    """One pass over one agent at its limit; returns (outcome, moved names)."""
+    write_spec(tmp_path / "agents", "alpha")
+
+    def _run(pane=WALLED_PANE, find=lambda config: "private", **options):
+        moved, resumed = Recorder(), Recorder()
+        outcome = resume_pass(
+            **{"apply": True, "switch_account": True, **options},
+            specs_dir=tmp_path / "agents",
+            history_file=tmp_path / "history.json",
+            events_path=tmp_path / "events.jsonl",
+            now=BEFORE_RESET,
+            capture_fn=lambda: {"alpha": (pane, pane)},
+            find_account=find,
+            move_fn=moved,
+            resume_fn=resumed,
+        )
+        return outcome, moved.names
+
+    return _run
+
+
+def test_an_agent_at_its_limit_moves_to_the_free_account(run):
+    # Arrange
+    expected = ["alpha"]
+    # Act
+    _, moved = run()
+    # Assert
+    assert moved == expected
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param({"switch_account": False}, id="not asked for"),
+        pytest.param({"apply": False}, id="check only"),
+        pytest.param({"find": lambda config: None}, id="one account"),
+        pytest.param({"find": _no_quota}, id="all used up"),
+        pytest.param({"pane": CLEAN_PANE}, id="not at a limit"),
+    ],
+)
+def test_otherwise_the_agent_is_not_restarted(run, case):
+    # Arrange
+    expected: list[str] = []
+    # Act
+    _, moved = run(**case)
+    # Assert
+    assert moved == expected
+
+
+def test_an_agent_without_a_free_account_still_waits(run):
+    # Arrange
+    find = _no_quota
+    # Act
+    outcome, _ = run(find=find)
+    # Assert
+    assert outcome.reports[0].verdict is Verdict.WAITING
+
+
+def test_a_second_move_is_held_back_by_the_shared_budget(run):
+    # Arrange
+    run()
+    # Act
+    _, moved = run()
+    # Assert
+    assert moved == []

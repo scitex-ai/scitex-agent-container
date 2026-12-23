@@ -23,6 +23,9 @@ versioning follows [SemVer](https://semver.org/).
 - `sac accounts add-codex NAME...` logs in to several Codex accounts. With
   `subscription.account: "openai:*"` every start chooses in the same
   way.
+- `sac agents resume-rate-limited --switch-account` restarts an agent that is at
+  its usage limit on another account with quota left, with the same conversation.
+  It is off by default and needs a spec that names several accounts.
 - Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
 - `sac image build` no longer copies hook logs from the source checkout into the
   image. They hold blocked commands and local user names.

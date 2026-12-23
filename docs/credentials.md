@@ -101,6 +101,8 @@ spec:
   ```
 
   A running agent keeps its account until its next restart.
+  `sac agents resume-rate-limited --apply --switch-account` restarts agents that
+  are at their limit on an account with quota left. They keep their conversation.
 - Codex works the same way. Its logins renew themselves and are shared by all
   agents through one file per account:
 
