@@ -99,7 +99,9 @@ def resolve(tag, query=api):
     else:
         raise ValueError("tag annotation depth exceeded")
     commit = item["sha"]
-    comparison = query(prefix + "/compare/" + commit + "...develop")
+    # Page 2 carries the same verdict without the file list, which grows with
+    # every change on develop and passed the response limit.
+    comparison = query(prefix + "/compare/" + commit + "...develop?per_page=1&page=2")
     if comparison.get("base_commit", {}).get("sha") != commit or comparison.get(
         "status"
     ) not in {"ahead", "identical"}:

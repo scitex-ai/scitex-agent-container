@@ -161,6 +161,19 @@ versioning follows [SemVer](https://semver.org/).
   `GET /v1/exchanges/<id>` with the delivery status and the reply, and accepts
   `exchange_id` on a retry without running the turn twice.
 
+
+## [0.47.2] - 2026-12-24
+
+0.47.1 was tagged but never published; this release replaces it.
+
+### Fixed
+
+- The agents page follows its operator lists everywhere. Behind a host's login
+  it is only for the names in `SCITEX_AGENT_CONTAINER_LIFECYCLE_OPERATORS` or
+  `SCITEX_AGENT_CONTAINER_CROSSHOST_OPERATORS`; an empty list admits nobody.
+- The release check no longer refuses a release because develop has moved far
+  ahead of it.
+
 ## [0.47.0] - 2026-12-15
 
 ### Added
