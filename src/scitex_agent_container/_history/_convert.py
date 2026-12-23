@@ -112,7 +112,8 @@ def convert_history(
     """Write ``session`` as a ``target`` session under ``out``.
 
     ``out`` is the folder the target harness reads: ``~/.claude/projects`` for
-    Claude Code, a ``CODEX_HOME`` for Codex. An existing file is not replaced.
+    Claude Code, ``$CODEX_HOME/sessions`` for Codex. An existing file is not
+    replaced.
     """
     program = check_converter(converter or default_converter(), sha256)
     short = shorten_history(session)

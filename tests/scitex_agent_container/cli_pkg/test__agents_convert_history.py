@@ -38,13 +38,13 @@ def test_dry_run_writes_nothing(arguments: list[str], tmp_path: Path):
     assert not (tmp_path / "out").exists()
 
 
-def test_without_yes_it_asks_first(arguments: list[str]):
+def test_without_yes_it_refuses(arguments: list[str]):
     # Arrange
     runner = CliRunner()
     # Act
-    result = runner.invoke(convert_history_cmd, arguments, input="n\n")
+    result = runner.invoke(convert_history_cmd, arguments)
     # Assert
-    assert "Aborted" in result.output
+    assert "without --yes/-y" in " ".join(result.output.split())
 
 
 def test_a_failure_is_one_clear_line(arguments: list[str], tmp_path: Path):

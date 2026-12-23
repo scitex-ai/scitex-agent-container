@@ -8,27 +8,21 @@ import click
 
 
 @click.command(name="convert-history")
-@click.argument(
-    "session", type=click.Path(exists=True, dir_okay=False, path_type=Path)
-)
-@click.option(
-    "--to", "target", required=True, type=click.Choice(["claude", "codex"])
-)
+@click.argument("session", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--to", "target", required=True, type=click.Choice(["claude", "codex"]))
 @click.option(
     "--out",
     required=True,
     type=click.Path(file_okay=False, path_type=Path),
-    help="~/.claude/projects for Claude Code, a CODEX_HOME for Codex.",
+    help="~/.claude/projects for Claude Code, $CODEX_HOME/sessions for Codex.",
 )
 @click.option(
     "--converter",
     type=click.Path(dir_okay=False, path_type=Path),
     help="The txcript program (default: ~/.scitex/agent-container/bin/txcript).",
 )
-@click.option(
-    "--dry-run", is_flag=True, help="Show what would be kept; write nothing."
-)
-@click.option("--yes", "-y", is_flag=True, help="Do not ask before writing.")
+@click.option("--dry-run", is_flag=True, help="Show what would be kept; write nothing.")
+@click.option("--yes", "-y", is_flag=True, help="Write the session.")
 def convert_history_cmd(
     session: Path,
     target: str,
@@ -40,8 +34,9 @@ def convert_history_cmd(
     """Write SESSION as a session of the other harness.
 
     SESSION is a session file of Claude Code or Codex. It is only read, so it
-    may belong to a running agent. The copy keeps the session id. Name that id
-    in the new agent's spec to continue the conversation there.
+    may belong to a running agent. The copy keeps the session id. Continue it
+    with claude.resume_id in a Claude agent's spec, or for Codex with
+    `sac agents start NAME --resume ID`.
 
     The copy is shortened: from Claude Code, everything since the last
     compaction; from Codex, all messages and the newest tool calls. An existing
@@ -49,7 +44,7 @@ def convert_history_cmd(
 
     \b
     Example:
-      $ sac agents convert-history rollout-ID.jsonl --to claude --out ~/.claude/projects --dry-run
+      $ sac agents convert-history rollout-ID.jsonl --to claude --out ~/.claude/projects --yes
     """
     from .._history import HistoryError, convert_history, shorten_history
 
@@ -61,7 +56,10 @@ def convert_history_cmd(
             click.echo("dry run: nothing written")
             return
         if not yes:
-            click.confirm(f"Write a {target} session under {out}?", abort=True)
+            raise click.UsageError(
+                f"refusing to write a {target} session under {out} without "
+                "--yes/-y; --dry-run shows what would be kept"
+            )
         done = convert_history(session, target, out, converter=converter)
     except (HistoryError, OSError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
