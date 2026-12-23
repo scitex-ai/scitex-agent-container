@@ -51,6 +51,11 @@ versioning follows [SemVer](https://semver.org/).
 - Direct callers of a headless agent's `/v1/turn` that read the reply from the
   response must send `"wait": true`. Agents pick this up with a new image.
 
+### Changed
+
+- The guide says how a Claude agent in a container and Claude Code sessions on
+  the host can write to each other (`docs/talking-to-agents.md`).
+
 ### Fixed
 
 - Starting an agent no longer moves other packages' files in `~/.scitex`, and
