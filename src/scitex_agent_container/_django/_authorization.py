@@ -18,7 +18,8 @@ Two independent decisions, each with a single honest answer:
 The identity is supplied by the deployment: the mounted host passes an
 authenticated ``request.user``; the standalone server passes a declared
 ``SCITEX_AGENT_CONTAINER_GUI_IDENTITY``. An empty/unknown identity is a
-non-operator — it can see own-scope agents (read-only) and nothing else.
+non-operator: standalone it can read own-scope agents and nothing else; behind
+a host's login it gets no page at all (:func:`may_open`).
 """
 
 from __future__ import annotations
@@ -101,12 +102,34 @@ def is_own_scope(row: dict[str, Any]) -> bool:
 
 
 def resolve_identity(request: Any) -> str:
-    """The acting identity: a Django-authenticated user, else the declared one."""
+    """The acting identity: the signed-in user, or the declared one standalone.
+
+    A host with its own login puts a ``user`` on every request. The declared
+    identity then never applies, or a visitor would act under it.
+    """
     user = getattr(request, "user", None)
-    username = getattr(user, "username", None)
-    if username:
-        return str(username)
-    return os.environ.get(IDENTITY_ENV, "").strip()
+    if user is None:
+        return os.environ.get(IDENTITY_ENV, "").strip()
+    if not getattr(user, "is_authenticated", False):
+        return ""
+    if not getattr(user, "is_active", False):
+        return ""
+    return str(getattr(user, "username", "") or "")
+
+
+def may_open(request: Any) -> bool:
+    """Whether this caller may use the app at all, reading included.
+
+    Behind a host's login only listed operators may: the pages show what the
+    agents work on. The standalone server is a local tool and stays open.
+    """
+    if getattr(request, "user", None) is None:
+        return True
+    identity = resolve_identity(request)
+    return bool(identity) and (
+        identity in _parse_allowlist(OPERATORS_ENV)
+        or identity in _parse_allowlist(CROSSHOST_OPERATORS_ENV)
+    )
 
 
 def _audit_path() -> Path:
@@ -141,34 +164,6 @@ def record_audit(event: dict[str, Any]) -> Path:
                 raise
 
 
-def _verified_user(request: Any) -> bool:
-    """True iff the request carries a live, authenticated Django user.
-
-    Beta golden path (2026-09-28): any verified user may launch and drive
-    their OWN-scope (node-local) agents; the operator allowlists keep
-    guarding cross-host control. Anonymous, inactive and unauthenticated
-    callers are never granted by this — they still need the allowlist.
-    """
-    user = getattr(request, "user", None)
-    if user is None:
-        return False
-    is_authenticated = getattr(user, "is_authenticated", False)
-    if callable(is_authenticated):
-        try:
-            is_authenticated = bool(is_authenticated())
-        except Exception:
-            return False
-    if not is_authenticated:
-        return False
-    is_active = getattr(user, "is_active", True)
-    if callable(is_active):
-        try:
-            is_active = bool(is_active())
-        except Exception:
-            return False
-    return bool(is_active)
-
-
 def can_control(
     identity: str,
     *,
@@ -182,9 +177,7 @@ def can_control(
     the moment it is DECIDED true (not just at execution) so the trail is a
     faithful log of authorizations, not of successes.
 
-    Own-scope (``cross_host=False``) additionally admits any verified Django
-    user from the request: the beta golden path needs every newcomer able to
-    launch and drive node-local agents, while cross-host stays allowlisted.
+    Being signed in never grants control. An empty list refuses everyone.
     """
     if not identity:
         return False
@@ -201,9 +194,7 @@ def can_control(
             )
             return True
         return False
-    if identity in _parse_allowlist(OPERATORS_ENV):
-        return True
-    return request is not None and _verified_user(request)
+    return identity in _parse_allowlist(OPERATORS_ENV)
 
 
 def fleet_visibility(identity: str) -> str:
@@ -232,6 +223,7 @@ __all__ = [
     "fleet_visibility",
     "is_own_scope",
     "local_hostname",
+    "may_open",
     "record_audit",
     "resolve_identity",
     "scope_rows",

@@ -16,25 +16,26 @@ except ImportError as exc:
     ) from exc
 
 from . import views
+from ._access import operators_only
 
 app_name = "scitex_agent_container"
 
 urlpatterns = [
-    path("", views.index, name="index"),
-    path("api/fleet", views.fleet_api, name="fleet_api"),
-    path("api/timeline", views.timeline_api, name="timeline_api"),
-    path("timeline/", views.timeline, name="timeline"),
+    path("", operators_only(views.index), name="index"),
+    path("api/fleet", operators_only(views.fleet_api), name="fleet_api"),
+    path("api/timeline", operators_only(views.timeline_api), name="timeline_api"),
+    path("timeline/", operators_only(views.timeline), name="timeline"),
     # Static routes BEFORE <str:name>/: otherwise "launch"/"a2a" resolve as an
     # agent name and those surfaces are unreachable (a wiring bug).
-    path("launch/", views.launch, name="launch"),
-    path("create/", views.create_agent, name="create_agent"),
-    path("a2a/", views.a2a_panel, name="a2a_panel"),
-    path("a2a/action", views.a2a_action, name="a2a_action"),
-    path("<str:name>/", views.detail, name="detail"),
-    path("<str:name>/action", views.lifecycle_action, name="lifecycle_action"),
-    path("<str:name>/message", views.message_action, name="message_action"),
-    path("<str:name>/forget", views.forget_action, name="forget_action"),
-    path("<str:name>/delete", views.delete_action, name="delete_action"),
+    path("launch/", operators_only(views.launch), name="launch"),
+    path("create/", operators_only(views.create_agent), name="create_agent"),
+    path("a2a/", operators_only(views.a2a_panel), name="a2a_panel"),
+    path("a2a/action", operators_only(views.a2a_action), name="a2a_action"),
+    path("<str:name>/", operators_only(views.detail), name="detail"),
+    path("<str:name>/action", operators_only(views.lifecycle_action), name="lifecycle_action"),
+    path("<str:name>/message", operators_only(views.message_action), name="message_action"),
+    path("<str:name>/forget", operators_only(views.forget_action), name="forget_action"),
+    path("<str:name>/delete", operators_only(views.delete_action), name="delete_action"),
 ]
 
 __all__ = ["urlpatterns"]

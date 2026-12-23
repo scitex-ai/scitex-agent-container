@@ -11,6 +11,7 @@ except ImportError as exc:
         "scitex-agent-container[gui]."
     ) from exc
 
+from ._access import operators_only
 from .views import _fleet_context, _leaf_version
 
 
@@ -33,6 +34,7 @@ def _mount_base(prefix: str) -> str:
 
 
 @require_GET
+@operators_only
 def render_content(request, current_project=None, *, stx_mount: str):
     """Render the same scoped fleet without selecting a host shell.
 

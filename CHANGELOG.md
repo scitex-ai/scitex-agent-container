@@ -50,9 +50,13 @@ versioning follows [SemVer](https://semver.org/).
   not wait for a busy runner disk.
 - Direct callers of a headless agent's `/v1/turn` that read the reply from the
   response must send `"wait": true`. Agents pick this up with a new image.
+- The guide says how a Claude agent in a container and Claude Code sessions on
+  the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
 
+- Starting an agent no longer moves other packages' files in `~/.scitex`, and
+  two agents can start at the same moment (needs scitex-dev 0.73.0).
 - `sac agents relocate` recognises a one-year Claude login on the target host.
   Before, it judged another login file there, or reported one without a date as
   expired since 1970. It also works when run directly on a host, and no longer
@@ -160,6 +164,19 @@ versioning follows [SemVer](https://semver.org/).
   with the HTTP 202 receipt every sender requires, serves
   `GET /v1/exchanges/<id>` with the delivery status and the reply, and accepts
   `exchange_id` on a retry without running the turn twice.
+
+
+## [0.47.2] - 2026-12-24
+
+0.47.1 was tagged but never published; this release replaces it.
+
+### Fixed
+
+- The agents page follows its operator lists everywhere. Behind a host's login
+  it is only for the names in `SCITEX_AGENT_CONTAINER_LIFECYCLE_OPERATORS` or
+  `SCITEX_AGENT_CONTAINER_CROSSHOST_OPERATORS`; an empty list admits nobody.
+- The release check no longer refuses a release because develop has moved far
+  ahead of it.
 
 ## [0.47.0] - 2026-12-15
 
