@@ -115,6 +115,13 @@ spec:
     provider: openai
     account: "openai:*"
   ```
+- `account: NAME` uses the same token once `sac accounts add-token NAME` has
+  stored one. Without it, and also with no login setting at all, Claude reads
+  its role, skills and settings from the login folder (the account's folder, or
+  the host's `~/.claude`) and not from the agent's own home. sac says so at
+  every start.
+  An agent that worked that way before starts a new conversation when it gets
+  its token: the earlier ones stay in the login folder, under `projects/`.
 - `token_file` cannot be combined with `account`, `credentials_file`, `credentials_files`
   or `provider`.
 - sac refuses to start when the file is missing, readable by others, or holds

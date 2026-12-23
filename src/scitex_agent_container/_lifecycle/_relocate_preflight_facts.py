@@ -147,6 +147,8 @@ class TargetFacts:
     #: Seconds until the target-local credential expires. Negative = expired.
     credential_expires_in_s: float | None = None
     credential_refresh_token_present: bool | None = None
+    #: Path of a usable one-year token there; "" = looked, none; None = not asked.
+    long_lived_token: str | None = None
     supported_runtimes: tuple[str, ...] | None = None
     #: Top-level spec keys the target's validator rejects (e.g. "provider").
     rejected_spec_keys: tuple[str, ...] | None = None

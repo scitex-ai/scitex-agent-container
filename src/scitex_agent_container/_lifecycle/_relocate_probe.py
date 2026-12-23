@@ -108,6 +108,7 @@ class TargetProbes:
     card_store_reachable: Callable[[], bool] | None = None
     credential_expires_in_s: Callable[[], float] | None = None
     credential_refresh_token_present: Callable[[], bool] | None = None
+    long_lived_token: Callable[[], str] | None = None
     supported_runtimes: Callable[[], tuple[str, ...]] | None = None
     rejected_spec_keys: Callable[[], tuple[str, ...]] | None = None
     ports_in_use: Callable[[], tuple[int, ...]] | None = None
@@ -146,6 +147,7 @@ _FIELDS: tuple[str, ...] = (
     "card_store_reachable",
     "credential_expires_in_s",
     "credential_refresh_token_present",
+    "long_lived_token",
     "supported_runtimes",
     "rejected_spec_keys",
     "ports_in_use",

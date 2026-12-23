@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .._account.claude_tokens import stored_token_file
 from ..config import AgentConfig
 from ._apptainer_provider import anthropic_oauth_active
 
@@ -177,6 +178,8 @@ def credentials_file_bind(
         # ``sac agents start`` into the opaque "runtime.start() returned
         # False / empty pane" failure (2026-06-17 ywatanabe-scitex-ai).
         _assert_credential_unexpired(src, origin=src_origin, now=now)
+    elif stored_token_file(str(getattr(claude_spec, "account", "") or "").strip()):
+        return []  # logs in with the account's one-year token
     elif str(getattr(claude_spec, "account", "") or "").strip():
         # Account-pinned auto-resolution (operator+lead 2026-06-15):
         # delegate to the SDK-path resolver so SDK and TUI agree on

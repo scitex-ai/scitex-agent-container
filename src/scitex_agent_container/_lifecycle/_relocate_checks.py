@@ -185,8 +185,27 @@ def check_card_store(facts: TargetFacts, to_host: str) -> Check:
     )
 
 
+#: An expiry this long ago is the epoch, i.e. a file without a date.
+_TEN_YEARS_S = 10 * 365 * 86400
+
+
 def check_credentials(facts: TargetFacts) -> Check:
     """VALIDITY, not presence. Presence passes on an expired file."""
+    if facts.long_lived_token:
+        return Check(
+            name=CHECK_CREDENTIALS,
+            ok=True,
+            detail=f"one-year token present: {facts.long_lived_token} (it has no "
+            "expiry date to read; `sac accounts check-tokens` there asks Anthropic)",
+        )
+    if facts.long_lived_token == "":
+        return Check(
+            name=CHECK_CREDENTIALS,
+            ok=False,
+            detail="the target holds no one-year token this agent can log in with",
+            hint="run `sac accounts add-token NAME` on the target; another login "
+            "lying there is not used by this agent",
+        )
     if (
         facts.credential_expires_in_s is None
         or facts.credential_refresh_token_present is None
@@ -196,7 +215,12 @@ def check_credentials(facts: TargetFacts) -> Check:
         return Check(
             name=CHECK_CREDENTIALS,
             ok=False,
-            detail=f"target credential expired {abs(facts.credential_expires_in_s):.0f}s ago",
+            detail=(
+                "target credential carries no real expiry date (0)"
+                if facts.credential_expires_in_s < -_TEN_YEARS_S
+                else "target credential expired "
+                f"{abs(facts.credential_expires_in_s):.0f}s ago"
+            ),
             hint=(
                 "refresh or replace the target-local credential; sac loads it IN PREFERENCE "
                 "to a good one, so every turn 401s while `sac agents health` still says healthy"

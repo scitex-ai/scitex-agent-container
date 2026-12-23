@@ -70,6 +70,14 @@ def token_path(account: str, root: Path | None = None) -> Path:
     return (root or store_root()) / account / "token"
 
 
+def stored_token_file(account: str, root: Path | None = None) -> Path | None:
+    """The one-year token kept for ``account``, or None when there is none."""
+    if not _NAME.fullmatch(account or ""):
+        return None
+    path = token_path(account, root)
+    return path if path.is_file() else None
+
+
 def save_token(account: str, token: str, root: Path | None = None) -> Path:
     """Write ``token`` for ``account``, readable by the owner only."""
     path = token_path(account, root)
@@ -174,5 +182,6 @@ __all__ = [
     "pick_token_file",
     "save_token",
     "store_root",
+    "stored_token_file",
     "token_path",
 ]
