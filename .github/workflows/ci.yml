@@ -58,7 +58,7 @@ concurrency:
 # workflows that between them want one optional token. Fixed on merit.
 jobs:
   pytest-matrix:
-    uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@7dcc970a0424d379c6190e826b881850c7c79f9b
+    uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@68e52b9831957de7043e0355f795e20b7f14af6a
     with:
       runs_on: ${{ vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
       # Operator 2026-12-22: 60-minute legs at CI_XDIST_WORKERS=2 (shared default 30);
@@ -75,16 +75,16 @@ jobs:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   import-smoke:
-    uses: scitex-ai/.github/.github/workflows/import-smoke.yml@7dcc970a0424d379c6190e826b881850c7c79f9b
+    uses: scitex-ai/.github/.github/workflows/import-smoke.yml@68e52b9831957de7043e0355f795e20b7f14af6a
     with:
       runs_on: ${{ vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
 
   quality-audit:
-    uses: scitex-ai/.github/.github/workflows/quality-audit.yml@7dcc970a0424d379c6190e826b881850c7c79f9b
+    uses: scitex-ai/.github/.github/workflows/quality-audit.yml@68e52b9831957de7043e0355f795e20b7f14af6a
     with:
       runs_on: ${{ vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
 
   rtd-sphinx-build:
-    uses: scitex-ai/.github/.github/workflows/rtd-sphinx-build.yml@7dcc970a0424d379c6190e826b881850c7c79f9b
+    uses: scitex-ai/.github/.github/workflows/rtd-sphinx-build.yml@68e52b9831957de7043e0355f795e20b7f14af6a
     with:
       runs_on: ${{ vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
