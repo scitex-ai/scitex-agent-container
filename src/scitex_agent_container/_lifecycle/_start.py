@@ -420,10 +420,13 @@ def agent_start(
     if dry_run:
         # Materialize the workspace via the runtime's dry-run path; skip
         # hooks, registry, context-manager, health monitor.
+        from ._dry_run_secrets import secrets_put_back
+
         try:
-            return runtime.start(
-                config, no_preflight=no_preflight, force=force, dry_run=True
-            )
+            with secrets_put_back(config):
+                return runtime.start(
+                    config, no_preflight=no_preflight, force=force, dry_run=True
+                )
         except TypeError:
             # Older runtimes without dry_run support — fail loudly so
             # the caller knows this runtime can't dry-run.

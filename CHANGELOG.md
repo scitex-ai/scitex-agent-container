@@ -50,6 +50,11 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- `sac agents start --dry-run` leaves no secret on disk. It had left the
+  agent's GitHub token, API key and other logins in the agent's folders, also
+  for agents that were never started. Files that were there before keep their
+  content. To remove what earlier dry runs left, delete `home/.env` and
+  `secret-env/` in the runtime folder of an agent that is not running.
 - An agent no longer stays at Claude Code's notice about the new autocompact
   default. sac closes it without changing the setting.
 - A sealed run (`spec.sandbox`) no longer gets sac's own hooks and status line.
