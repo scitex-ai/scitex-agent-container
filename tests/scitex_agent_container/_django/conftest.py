@@ -302,3 +302,17 @@ def _isolate_global_cache():
         yield _module.CACHE
     finally:
         _module.CACHE = original
+
+
+@pytest.fixture(autouse=True)
+def _keep_the_real_audit_log_clean(tmp_path_factory):
+    """No test may write into this machine's own GUI audit log."""
+    from scitex_agent_container._django._constants import AUDIT_LOG_ENV
+
+    before = os.environ.get(AUDIT_LOG_ENV)
+    os.environ[AUDIT_LOG_ENV] = str(tmp_path_factory.mktemp("audit") / "gui-audit.log")
+    yield
+    if before is None:
+        os.environ.pop(AUDIT_LOG_ENV, None)
+    else:
+        os.environ[AUDIT_LOG_ENV] = before
