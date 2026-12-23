@@ -31,6 +31,9 @@ versioning follows [SemVer](https://semver.org/).
 ### Fixed
 - An agent in a git worktree no longer waits at its first start for an answer
   about CLAUDE.md imports.
+- Codex agents read their own role and helper agents. `to_home/.codex/AGENTS.md`
+  and `to_home/.codex/agents/` reached the container, but Codex looks in the
+  folder sac names with `CODEX_HOME`, so it never saw them.
 - `sac agents send` reports a turn that a busy terminal agent refused. It used to
   say "accepted, do not resend" although nothing was queued.
 - `spec.container.network: none` and `bridge` are refused. They were accepted
