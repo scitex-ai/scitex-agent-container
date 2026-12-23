@@ -8,6 +8,8 @@ from pathlib import Path
 
 import click
 
+WIPE_SCREEN = "\033[H\033[2J\033[3J"
+
 
 @click.command("add-token")
 @click.argument("names", nargs=-1, required=True, metavar="NAME...")
@@ -53,14 +55,23 @@ def add_token_cmd(
                 subprocess.run([claude_bin, "setup-token"], check=True)
             except (OSError, subprocess.CalledProcessError) as exc:
                 raise click.ClickException(f"claude setup-token failed: {exc}") from exc
-        # A person must approve this login in a browser and hand over the token.
-        # Without a terminal it is read from stdin.
-        # audit-cli: interactive-ok
-        return _store(
-            name, click.prompt("Paste the token (not shown)", hide_input=True)
-        )
+        return _store(name, _ask_token())
 
     each_account(targets, login, dry_run=dry_run, yes=yes)
+
+
+def _ask_token() -> str:
+    """Read the pasted token, then wipe the one ``setup-token`` printed.
+
+    People copy their terminal into mails, so it must not stay on the screen or
+    in the scrollback.
+    """
+    # A person must approve this login in a browser and hand over the token.
+    # Without a terminal it is read from stdin.
+    # audit-cli: interactive-ok
+    token = click.prompt("Paste the token (not shown)", hide_input=True)
+    click.echo(WIPE_SCREEN, nl=False, color=True)
+    return token
 
 
 def _store(name: str, token: str) -> str:

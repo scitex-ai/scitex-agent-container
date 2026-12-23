@@ -8,9 +8,22 @@ from click.testing import CliRunner
 
 from scitex_agent_container._account.claude_tokens import save_token, store_root
 from scitex_agent_container.cli_pkg._account_tokens import (
+    WIPE_SCREEN,
+    _ask_token,
     add_token_cmd,
     check_tokens_cmd,
 )
+
+
+def test_the_printed_token_is_wiped_from_the_screen():
+    # Arrange
+    runner = CliRunner()
+    # Act
+    with runner.isolation(input="secret\n") as streams:
+        _ask_token()
+        shown = streams[0].getvalue().decode()
+    # Assert
+    assert (shown.endswith(WIPE_SCREEN), "secret" in shown) == (True, False)
 
 
 def test_a_bad_account_name_is_refused_before_any_login(tmp_path: Path):
