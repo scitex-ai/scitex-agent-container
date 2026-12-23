@@ -46,12 +46,18 @@ def decide_move(
     config: Any,
     held: Decision,
     find: Callable[[Any], str | None] = find_free_account,
+    *,
+    woken_before: bool = False,
 ) -> Decision | None:
     """RESUME on another account, or ``None``: the agent stays held.
 
-    The providers are asked only about an agent that is held at its limit.
+    The providers are asked only about an agent that is at its limit. A printed
+    time such as "resets 11pm" has no date, so a reset that is far ahead can
+    look past. An agent that was woken already and is at its limit again shows
+    that; it is moved instead of woken in vain a second time.
     """
-    if held.verdict not in _HELD:
+    in_vain = woken_before and held.verdict is Verdict.RESUME
+    if held.verdict not in _HELD and not in_vain:
         return None
     # stx-allow: fallback (reason: no account can run now, or no login is readable. The agent then keeps its held verdict, which this pass reports.)
     try:

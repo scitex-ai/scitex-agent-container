@@ -34,11 +34,15 @@ def run(tmp_path):
     def _run(pane=WALLED_PANE, find=lambda config: "private", **options):
         moved, resumed = Recorder(), Recorder()
         outcome = resume_pass(
-            **{"apply": True, "switch_account": True, **options},
+            **{
+                "apply": True,
+                "switch_account": True,
+                "now": BEFORE_RESET,
+                **options,
+            },
             specs_dir=tmp_path / "agents",
             history_file=tmp_path / "history.json",
             events_path=tmp_path / "events.jsonl",
-            now=BEFORE_RESET,
             capture_fn=lambda: {"alpha": (pane, pane)},
             find_account=find,
             move_fn=moved,
@@ -93,3 +97,22 @@ def test_a_second_move_is_held_back_by_the_shared_budget(run):
     _, moved = run()
     # Assert
     assert moved == []
+
+
+def test_an_agent_whose_reset_seems_past_is_woken_first(run):
+    # Arrange
+    seems_past = BEFORE_RESET + 2 * 3600
+    # Act
+    _, moved = run(now=seems_past)
+    # Assert
+    assert moved == []
+
+
+def test_an_agent_woken_in_vain_is_moved(run):
+    # Arrange
+    seems_past = BEFORE_RESET + 2 * 3600
+    run(now=seems_past)
+    # Act
+    _, moved = run(now=seems_past + 31 * 60)
+    # Assert
+    assert moved == ["alpha"]

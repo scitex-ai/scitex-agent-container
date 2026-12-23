@@ -435,7 +435,13 @@ def resume_pass(
 
         wake = resume_fn
         if switch_account:
-            move = decide_move(config, decision, find_account or find_free_account)
+            woken = budget.history.get(name, []) if budget is not None else []
+            move = decide_move(
+                config,
+                decision,
+                find_account or find_free_account,
+                woken_before=any(now - moment_s < 3600 for moment_s in woken),
+            )
             if move is not None:
                 decision, wake = move, move_fn or real_move
 
