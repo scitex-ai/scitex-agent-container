@@ -403,6 +403,21 @@ class TuiSessionRuntime(
             ensure_ready=lambda: self.wait_until_input_ready(config),
         )
 
+    def queue_turn(self, config: AgentConfig, text: str) -> object:
+        """Deliver ``text`` even during a turn; falsy when NOT delivered.
+
+        An idle pane gets an ordinary turn. A busy one gets the message queued,
+        with proof from its input box (see :mod:`runtimes._tui_queue`).
+        """
+        from . import _tui_queue
+
+        name = self._session_name_or_canonical(config)
+        if self._mux.exists(name) and _tui_queue.is_mid_turn(
+            self._mux.capture_content(name)
+        ):
+            return _tui_queue.queue_turn_in_pane(self._mux, name, text)
+        return self.send_turn(config, text, wait_ready=False)
+
     def logs(self, config: AgentConfig, lines: int = 50) -> str:
         """Return the last ``lines`` of pane output; empty string when the
         session does not exist (distinguish via ``is_running`` first).

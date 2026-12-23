@@ -157,6 +157,17 @@ sac agents tail ecosystem-auditor -n 5 --json
 This is the right transport for shell scripts driving an agent
 locally — no port, no JSON, no token.
 
+A Claude Code agent in the middle of a turn refuses a message by default. To
+deliver it anyway, add `--queue`:
+
+```bash
+sac agents send --yes --queue ecosystem-auditor "The deadline moved to 17:00."
+```
+
+Claude Code holds the message and reads it at the next step of its turn. sac
+reports `delivered` only when the message has left the input box; it refuses
+when the box already holds text or a question is open.
+
 ---
 
 ## 3. `sac listen` — host-level HTTP control plane

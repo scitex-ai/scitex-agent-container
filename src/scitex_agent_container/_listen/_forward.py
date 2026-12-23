@@ -120,8 +120,17 @@ class ForwardOutcome:
         return self.kind != "reached"
 
 
+def _turn_payload(
+    prompt: str, dispatch_id: str | None, delivery_mode: str | None
+) -> dict:
+    """The ``/v1/turn`` body; optional fields only when they were given."""
+    optional = {"dispatch_id": dispatch_id, "delivery_mode": delivery_mode}
+    return {"text": prompt, **{k: v for k, v in optional.items() if v}}
+
+
 async def post_to_live_runner(
-    url: str, port: int, prompt: str, *, timeout: float, method: str = "POST", dispatch_id: str | None = None
+    url: str, port: int, prompt: str, *, timeout: float, method: str = "POST", dispatch_id: str | None = None,
+    delivery_mode: str | None = None,
 ) -> ForwardOutcome:
     """POST ``prompt`` to a runner sidecar and classify what happened.
 
@@ -129,7 +138,7 @@ async def post_to_live_runner(
     only WHAT HAPPENED and the caller decides WHAT TO DO — the two were
     entangled in the collapsed-sentinel version.
     """
-    payload = {"text": prompt, **({"dispatch_id": dispatch_id} if dispatch_id else {})}
+    payload = _turn_payload(prompt, dispatch_id, delivery_mode)
     body = _json.dumps(payload).encode("utf-8") if method == "POST" else None
     req = _urlrequest.Request(
         url,
@@ -295,7 +304,7 @@ async def forward_to_live_runner(
     url = f"http://{host}:{port}/v1/turn"
     outcome = await post_to_live_runner(
         url, port, prompt, timeout=timeout,
-        **({"dispatch_id": options["dispatch_id"]} if options.get("dispatch_id") else {}),
+        **{k: options[k] for k in ("dispatch_id", "delivery_mode") if options.get(k)},
     )
 
     if outcome.kind == "refused":
@@ -395,6 +404,7 @@ async def forward_to_remote_runner(
     local_host: str,
     timeout: float = 600.0,
     dispatch_id: str | None = None,
+    delivery_mode: str | None = None,
 ) -> JSONResponse | None:
     """Push a prompt onto a REMOTE runner's sidecar over the ssh transport.
     The cross-host half of :func:`agent_send`'s send path. The local
@@ -454,7 +464,8 @@ async def forward_to_remote_runner(
     peer_host, port = target
     return await push_to_remote_runner(
         name, prompt, peer_host=peer_host, port=port, timeout=timeout,
-        **({"dispatch_id": dispatch_id} if dispatch_id else {})
+        **({"dispatch_id": dispatch_id} if dispatch_id else {}),
+        **({"delivery_mode": delivery_mode} if delivery_mode else {}),
     )
 
 
@@ -489,6 +500,7 @@ async def push_to_remote_runner(
     port: int,
     timeout: float = 600.0,
     dispatch_id: str | None = None,
+    delivery_mode: str | None = None,
 ) -> JSONResponse:
     """Ssh-post one turn to a peer's loopback sidecar; proxy the receipt.
 
@@ -501,7 +513,7 @@ async def push_to_remote_runner(
     """
     from .._network._ssh_curl import _post_via_ssh_curl
 
-    body = _json.dumps({"text": prompt, **({"dispatch_id": dispatch_id} if dispatch_id else {})}).encode("utf-8")
+    body = _json.dumps(_turn_payload(prompt, dispatch_id, delivery_mode)).encode("utf-8")
     try:
         rc, stdout, stderr = await asyncio.to_thread(
             _post_via_ssh_curl,

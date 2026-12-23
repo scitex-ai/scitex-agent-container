@@ -1619,6 +1619,10 @@ the same day, `develop`'s tip ran green (17081 passed) while `main` ran red.
 
 ### Added
 
+- `sac agents send --queue`: a message reaches a Claude Code agent during its
+  turn. It waits behind the current turn and is read at the next step. sac
+  reports success only when Claude Code took it out of its input box. Without
+  the option a busy agent still refuses the message.
 - **The account quota cache refreshes on a schedule (#1085).** Placement decisions
   were reading day-old numbers; a stale snapshot now triggers a re-measure rather
   than being trusted.
