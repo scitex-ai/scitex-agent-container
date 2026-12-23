@@ -42,6 +42,7 @@ from scitex_agent_container._lifecycle._relocate_phases import (
     abort,
     advance,
     begin,
+    blocks_move_to,
     is_past_no_return,
     resume_from,
 )
@@ -472,3 +473,28 @@ def test_the_success_code_differs_from_the_idempotent_code() -> None:
     distinct = len(set(codes))
     # Assert
     assert distinct == 2
+
+
+def test_a_finished_move_does_not_block_the_way_back():
+    # Arrange
+    finished = _walk_to(DONE)
+    # Act
+    blocked = blocks_move_to(finished, SRC)
+    # Assert
+    assert blocked is False
+
+
+def test_an_unfinished_move_blocks_another_destination(fresh):
+    # Arrange
+    # Act
+    blocked = blocks_move_to(fresh, "a-third-host")
+    # Assert
+    assert blocked is True
+
+
+def test_an_unfinished_move_to_the_same_host_is_resumed(fresh):
+    # Arrange
+    # Act
+    blocked = blocks_move_to(fresh, DST)
+    # Assert
+    assert blocked is False

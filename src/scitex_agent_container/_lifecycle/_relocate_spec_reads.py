@@ -12,10 +12,9 @@ below exists because the obvious lookup returned a plausible wrong answer:
                   carrying nineteen of them (2026-08-08) — and "no binds" is
                   exactly the answer that makes a bind check look satisfied when
                   it was never asked.
-    card store    hides in TWO places: ``apptainer.env`` and the ``--env KEY=VALUE``
-                  pairs of ``apptainer.raw_args``. This repo's own spec uses the
-                  second and leaves the first empty, so a reader of ``env`` alone
-                  concludes the agent has no card store at all.
+    card store    hides in THREE places: ``apptainer.env``, the ``--env KEY=VALUE``
+                  pairs of ``apptainer.raw_args``, and ``spec.env``. A reader of
+                  one of them alone concludes that some agents have no card store.
     groups        are ``metadata.labels.groups`` / ``metadata.labels.group`` —
                   NOT ``spec.lineage.group``, which is the Phase-3 isolation
                   bucket and a different field wearing a similar name.
@@ -34,6 +33,7 @@ Pure dict traversal. No I/O, no yaml, no network.
 from __future__ import annotations
 
 __all__ = [
+    "CARD_STORE_KEYS",
     "apptainer_section",
     "bind_sources_from_spec",
     "card_store_url_from_spec",
@@ -56,24 +56,25 @@ def apptainer_section(spec: dict) -> dict:
     return app if isinstance(app, dict) else {}
 
 
-def card_store_url_from_spec(spec: dict) -> str:
-    """The ``SCITEX_CARDS_DB`` the agent would use, wherever the spec hides it.
+#: The setting that names the store, newest name first.
+CARD_STORE_KEYS = ("SCITEX_STORE_DSN", "SCITEX_CARDS_DB")
 
-    Two places, both real: ``apptainer.env`` and the ``--env KEY=VALUE`` pairs in
-    ``apptainer.raw_args``. Reading only the first is how the store check ends up
-    with nothing to check while looking like it passed.
+
+def card_store_url_from_spec(spec: dict) -> str:
+    """The store the agent would use: ``SCITEX_STORE_DSN``, else ``SCITEX_CARDS_DB``.
+
+    The places are read in the order of the launch, where the last ``--env`` of
+    ``apptainer.raw_args`` wins over ``apptainer.env`` and ``spec.env``.
     """
     app = apptainer_section(spec)
-    env = app.get("env")
-    if isinstance(env, dict):
-        value = env.get("SCITEX_CARDS_DB")
-        if isinstance(value, str) and value:
-            return value
     raw = app.get("raw_args")
-    if isinstance(raw, list):
-        for item in raw:
-            if isinstance(item, str) and item.startswith("SCITEX_CARDS_DB="):
-                return item.split("=", 1)[1]
+    pairs = [a for a in raw if isinstance(a, str)] if isinstance(raw, list) else []
+    from_raw_args = dict(a.split("=", 1) for a in pairs if "=" in a)
+    for key in CARD_STORE_KEYS:
+        for env in (from_raw_args, app.get("env"), spec_body(spec).get("env")):
+            value = env.get(key) if isinstance(env, dict) else None
+            if isinstance(value, str) and value:
+                return value
     return ""
 
 

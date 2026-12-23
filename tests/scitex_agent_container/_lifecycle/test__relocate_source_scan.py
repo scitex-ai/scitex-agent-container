@@ -5,17 +5,20 @@ as "0 uncommitted files" turns a git that could not run into a confident
 "nothing to strand", and the relocation proceeds away from work it was supposed
 to be protecting.
 
-The second is subtler and costs more: a branch with NO UPSTREAM makes
-`rev-list @{u}..HEAD` fail, and reporting 0 there would clear exactly the branch
-that exists on one machine only.
+The second is subtler and costs more: a repository with NO REMOTE has commits that
+exist on one machine only, and reporting 0 there would clear exactly those.
 
-The runner is a real callable returning real captured git output. Nothing is
-mocked, no repo is created, and no subprocess runs.
+The runner is a real callable returning real captured git output; the last section
+uses real repositories. Nothing is mocked.
 """
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
 from typing import Sequence
+
+import pytest
 
 from scitex_agent_container._lifecycle._relocate_source_scan import (
     CommandResult,
@@ -48,6 +51,7 @@ def _healthy(**overrides: CommandResult):
     answers = {
         "rev-parse": _ok("develop\n"),
         "status": _ok(""),
+        "remote": _ok("origin\n"),
         "rev-list": _ok("0\n"),
     }
     answers.update(overrides)
@@ -77,7 +81,7 @@ def test_modified_files_are_counted_one_per_porcelain_line() -> None:
     assert repo.uncommitted == 3
 
 
-def test_commits_ahead_of_the_upstream_are_counted() -> None:
+def test_commits_on_no_remote_are_counted() -> None:
     # Arrange
     runner = _healthy(**{"rev-list": _ok("4\n")})
     # Act
@@ -119,10 +123,9 @@ def test_a_failed_status_leaves_the_file_count_unmeasured() -> None:
     assert repo.uncommitted is None
 
 
-def test_a_branch_with_no_upstream_leaves_the_unpushed_count_unmeasured() -> None:
-    # Arrange: `rev-list @{u}..` fails with no upstream. Reporting 0 would clear
-    # exactly the branch that exists on one machine only.
-    runner = _healthy(**{"rev-list": _broken("fatal: no upstream configured")})
+def test_a_failed_commit_count_is_unmeasured_not_zero() -> None:
+    # Arrange
+    runner = _healthy(**{"rev-list": _broken("fatal: bad revision")})
     # Act
     repo = scan_repo(REPO, runner=runner)
     # Assert
@@ -179,3 +182,111 @@ def test_scanning_no_repos_is_an_observed_empty_rather_than_nothing_observed() -
     facts = scan_source([], runner=runner)
     # Assert
     assert facts.repos == ()
+
+
+# ---------------------------------------------------------------------------
+# real repositories: the main checkout and the agent's own worktree
+# ---------------------------------------------------------------------------
+
+
+def _git(repo: Path, *args: str) -> None:
+    identity = ["-c", "user.name=T", "-c", "user.email=t@example.com"]
+    subprocess.run(
+        ["git", "-C", str(repo), *identity, "-c", "commit.gpgsign=false", *args],
+        check=True,
+        capture_output=True,
+    )
+
+
+@pytest.fixture
+def pushed(tmp_path: Path) -> Path:
+    """A main checkout whose one commit is on its remote."""
+    remote, repo = tmp_path / "remote.git", tmp_path / "repo"
+    remote.mkdir()
+    repo.mkdir()
+    _git(remote, "init", "-q", "--bare")
+    _git(repo, "init", "-q", "-b", "develop")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+    _git(repo, "remote", "add", "origin", str(remote))
+    _git(repo, "push", "-q", "-u", "origin", "develop")
+    return repo
+
+
+@pytest.fixture
+def worktree(pushed: Path) -> Path:
+    """The agent's own worktree, on a branch without an upstream."""
+    path = pushed / ".worktrees" / "sac-agent"
+    _git(pushed, "worktree", "add", "-q", "-b", "feature/sac-agent", str(path))
+    return path
+
+
+def test_the_worktrees_folder_of_sac_is_not_unsaved_work(pushed, worktree) -> None:
+    # Arrange
+    # Act
+    repo = scan_repo(str(pushed))
+    # Assert
+    assert repo.uncommitted == 0
+
+
+def test_another_untracked_file_is_still_unsaved_work(pushed, worktree) -> None:
+    # Arrange
+    (pushed / "new.txt").write_text("x", encoding="utf-8")
+    # Act
+    repo = scan_repo(str(pushed))
+    # Assert
+    assert repo.uncommitted == 1
+
+
+def test_a_worktree_branch_without_new_commits_strands_nothing(worktree) -> None:
+    # Arrange: no upstream, and its only commit is on the remote.
+    # Act
+    repo = scan_repo(str(worktree))
+    # Assert
+    assert repo.unpushed == 0
+
+
+def test_a_commit_on_no_remote_branch_is_counted(worktree) -> None:
+    # Arrange
+    _git(worktree, "commit", "-q", "--allow-empty", "-m", "only here")
+    # Act
+    repo = scan_repo(str(worktree))
+    # Assert
+    assert repo.unpushed == 1
+
+
+def test_a_repository_without_a_remote_is_unmeasured_not_zero(tmp_path) -> None:
+    # Arrange
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "base")
+    # Act
+    repo = scan_repo(str(tmp_path))
+    # Assert
+    assert repo.has_work is None
+
+
+def test_unsaved_work_in_the_own_worktree_is_found(pushed, worktree) -> None:
+    # Arrange
+    (worktree / "half-done.py").write_text("x", encoding="utf-8")
+    # Act
+    facts = scan_source([str(pushed)], worktree=str(worktree))
+    # Assert
+    assert [r.has_work for r in facts.repos] == [False, True]
+
+
+def test_the_worktree_of_another_agent_is_not_scanned(pushed, worktree) -> None:
+    # Arrange
+    other = pushed / ".worktrees" / "sac-other"
+    _git(pushed, "worktree", "add", "-q", "-b", "feature/sac-other", str(other))
+    (other / "theirs.py").write_text("x", encoding="utf-8")
+    # Act
+    facts = scan_source([str(pushed)], worktree=str(worktree))
+    # Assert
+    assert [r.has_work for r in facts.repos] == [False, False]
+
+
+def test_a_workdir_that_is_the_worktree_is_scanned_once(worktree) -> None:
+    # Arrange
+    # Act
+    facts = scan_source([str(worktree)], worktree=str(worktree))
+    # Assert
+    assert len(facts.repos) == 1

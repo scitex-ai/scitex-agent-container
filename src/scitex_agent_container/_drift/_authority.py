@@ -98,8 +98,11 @@ def _head(repo: Path) -> str:
     return head
 
 
-def _require_clean(repo: Path) -> None:
-    dirty = _git(repo, "status", "--porcelain=v1", "--untracked-files=all")
+def _require_clean(repo: Path, folder: str = ".") -> None:
+    """Refuse uncommitted changes below ``folder`` of ``repo`` (default: all)."""
+    dirty = _git(
+        repo, "status", "--porcelain=v1", "--untracked-files=all", "--", folder
+    )
     if dirty:
         first = dirty.splitlines()[0]
         raise SpecAuthorityError(
@@ -121,7 +124,17 @@ def _spec_blob_digest(repo: Path, spec: Path) -> str:
     return committed
 
 
-def _require_stable(repo: Path, expected_head: str) -> None:
+def _package_folder(repo: Path, spec: Path) -> str:
+    """The top folder of a managed home that holds the spec: one package's own.
+
+    ``~/.scitex`` is shared by all SciTeX packages. Each start commits it first, but
+    a file of another package can stay changed (a git hook that sets a file mode, a
+    live writer), and that must not refuse every start on the host.
+    """
+    return spec.relative_to(repo).parts[0]
+
+
+def _require_stable(repo: Path, expected_head: str, folder: str = ".") -> None:
     """Reject an authority that changed while the multi-step proof ran."""
     observed = _head(repo)
     if observed != expected_head:
@@ -129,7 +142,7 @@ def _require_stable(repo: Path, expected_head: str) -> None:
             f"spec authority changed during validation: HEAD moved from "
             f"{expected_head} to {observed}"
         )
-    _require_clean(repo)
+    _require_clean(repo, folder)
 
 
 def _origin_present(repo: Path) -> bool:
@@ -158,7 +171,7 @@ def _origin_present(repo: Path) -> bool:
 
 
 def _validate_managed_home(spec: Path, repo: Path, head: str) -> SpecAuthority:
-    """Accept a self-contained home repo: no origin, clean, spec == HEAD.
+    """Accept a self-contained home repo: no origin, sac's folder clean, spec == HEAD.
 
     The proof is self-consistency, not provenance: anyone with home write
     access could commit a malicious spec — but they already own the user,
@@ -173,7 +186,7 @@ def _validate_managed_home(spec: Path, repo: Path, head: str) -> SpecAuthority:
             "remove it, or launch through the live/snapshot rules"
         )
     digest = _spec_blob_digest(repo, spec)
-    _require_stable(repo, head)
+    _require_stable(repo, head, _package_folder(repo, spec))
     if _origin_present(repo):
         raise SpecAuthorityError(
             f"managed-home authority gained an origin during validation: {repo}"
@@ -281,9 +294,10 @@ def _validate_live(spec: Path, repo: Path, head: str, branch: str) -> SpecAuthor
 def validate_spec_authority(spec_path: str | Path) -> SpecAuthority:
     """Return exact accepted authority identity, or fail closed and loudly."""
     spec, repo = _repo_for(spec_path)
-    _require_clean(repo)
+    managed_home = not _origin_present(repo)
+    _require_clean(repo, _package_folder(repo, spec) if managed_home else ".")
     head = _head(repo)
-    if not _origin_present(repo):
+    if managed_home:
         return _validate_managed_home(spec, repo, head)
     branch = _git(repo, "symbolic-ref", "--quiet", "--short", "HEAD", ok=(0, 1))
     if not branch:

@@ -24,6 +24,7 @@ import shlex
 
 __all__ = [
     "HELPERS",
+    "SAC_PYTHON",
     "SAC_SECTION",
     "SAC_WHERE_SECTION",
     "START_ACCEPT_SECTION",
@@ -132,6 +133,16 @@ echo "$M sac_usable=$(command -v sac 2>/dev/null)"
 """
 
 
+# Sets `$py` to the interpreter BACKING the target's `sac`, read off its shebang.
+SAC_PYTHON = """py=python3
+sacbin=$(command -v sac 2>/dev/null)
+if [ -n "$sacbin" ]; then
+  sb=$(head -1 "$sacbin" 2>/dev/null | sed -n 's|^#!\\([^ ]*\\).*|\\1|p')
+  if [ -n "$sb" ] && [ -x "$sb" ]; then py=$sb; fi
+fi
+"""
+
+
 # The two facts only the TARGET's own sac can answer: which runtimes its
 # validator accepts, and which top-level spec keys it knows. Asked through the
 # interpreter that BACKS the `sac` console script (read off its shebang), not
@@ -139,7 +150,8 @@ echo "$M sac_usable=$(command -v sac 2>/dev/null)"
 # different installation, which is the mistake `_hostsync._probe` documents at
 # length. Both are best-effort: an older sac without these symbols prints
 # nothing, the marker never appears, and the fact stays honestly unknown.
-SAC_SECTION = """
+SAC_SECTION = (
+    """
 SACRELOC_RUNTIMES_PY=$(cat <<'SACRELOCPY'
 from scitex_agent_container.config._validation import _VALID_RUNTIMES as r
 print(",".join(sorted(x for x in r if x)))
@@ -150,19 +162,16 @@ from scitex_agent_container.config._validation import _KNOWN_TOP_LEVEL_KEYS as k
 print(",".join(sorted(k)))
 SACRELOCPY
 )
-py=python3
-sacbin=$(command -v sac 2>/dev/null)
-if [ -n "$sacbin" ]; then
-  sb=$(head -1 "$sacbin" 2>/dev/null | sed -n 's|^#!\\([^ ]*\\).*|\\1|p')
-  if [ -n "$sb" ] && [ -x "$sb" ]; then py=$sb; fi
-fi
-if command -v "$py" >/dev/null 2>&1; then
+"""
+    + SAC_PYTHON
+    + """if command -v "$py" >/dev/null 2>&1; then
   rt=$("$py" -c "$SACRELOC_RUNTIMES_PY" 2>/dev/null)
   if [ -n "$rt" ]; then echo "$M runtimes=$rt"; fi
   sk=$("$py" -c "$SACRELOC_KEYS_PY" 2>/dev/null)
   if [ -n "$sk" ]; then echo "$M speckeys=$sk"; fi
 fi
 """
+)
 
 
 # WOULD THE TARGET'S OWN `sac agents start` ACCEPT THIS AGENT? Asked of the

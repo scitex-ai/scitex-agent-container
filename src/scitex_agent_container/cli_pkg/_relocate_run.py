@@ -40,7 +40,7 @@ from .._lifecycle._relocate_execute import (
     ExecuteOutcome,
     execute,
 )
-from .._lifecycle._relocate_phases import begin
+from .._lifecycle._relocate_phases import begin, blocks_move_to
 from .._logging import render_rich
 from .._state.relocation_pg import load_journal, save_journal
 
@@ -77,7 +77,7 @@ def run_relocation(
 ) -> ExecuteOutcome:
     """Drive the relocation and print each phase as it resolves."""
     stored = load_journal(name)
-    if stored is not None and stored.to_host != to_host:
+    if blocks_move_to(stored, to_host):
         render_rich(f"[red]refusing:[/red] a relocation of {name} to {stored.to_host!r} is already "
             f"in flight at phase {stored.phase!r}. Finish or abort that one before "
             f"starting a move to {to_host!r} — resuming it under a new destination would "

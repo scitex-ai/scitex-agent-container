@@ -14,9 +14,15 @@ operator needs printed rather than rejected.
 
 from __future__ import annotations
 
+import json
+
 import click
+import pytest
 from click.testing import CliRunner
 
+from scitex_agent_container._lifecycle._relocate_checks import (
+    check_session_resolvable,
+)
 from scitex_agent_container._lifecycle._residency import current_host
 from scitex_agent_container._state.relocation_pg import record_residency
 from scitex_agent_container.cli_pkg._relocate_cmd import (
@@ -24,6 +30,7 @@ from scitex_agent_container.cli_pkg._relocate_cmd import (
     EXIT_RETIRED_UNIMPLEMENTED,
     _required_ports,
     _residency_history,
+    _source_facts,
     declared_from_spec,
     register,
     relocate,
@@ -413,3 +420,53 @@ def test_an_agent_the_table_never_heard_of_yields_no_history(pg_schema: str) -> 
     history = _residency_history("never-relocated")
     # Assert
     assert history == ()
+
+
+# ---------------------------------------------------------------------------
+# an agent that ran in its own worktree
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def worktree_agent(tmp_path, env_save_restore):
+    """``(spec, worktree)`` of an agent with a record and one conversation."""
+    worktree = tmp_path / "repo" / ".worktrees" / "sac-a"
+    worktree.mkdir(parents=True)
+    runtime = tmp_path / "runtime"
+    env_save_restore.set("SCITEX_AGENT_CONTAINER_RUNTIME_DIR", str(runtime))
+    (runtime / "a").mkdir(parents=True)
+    (runtime / "a" / "worktree-owner.json").write_text(
+        json.dumps({"agent": "a", "worktree": str(worktree)}), encoding="utf-8"
+    )
+    folder = str(worktree).replace("/", "-").replace(".", "-")
+    store = tmp_path / "home" / ".claude" / "projects" / folder
+    store.mkdir(parents=True)
+    (store / "the-session.jsonl").write_text("{}\n", encoding="utf-8")
+    spec = {
+        "spec": {
+            "workdir": str(tmp_path / "repo"),
+            "apptainer": {"binds": [f"{tmp_path}/home:/home/agent"]},
+        }
+    }
+    return spec, worktree
+
+
+def test_the_dry_run_finds_the_conversation_of_the_own_worktree(worktree_agent) -> None:
+    # Arrange
+    spec, _ = worktree_agent
+    facts = _source_facts(spec, spec["spec"], "a")
+    # Act
+    check = check_session_resolvable(facts, "a")
+    # Assert
+    assert "the-session" in check.detail
+
+
+def test_the_dry_run_says_that_the_own_worktree_is_gone(worktree_agent) -> None:
+    # Arrange
+    spec, worktree = worktree_agent
+    worktree.rmdir()
+    facts = _source_facts(spec, spec["spec"], "a")
+    # Act
+    check = check_session_resolvable(facts, "a")
+    # Assert
+    assert str(worktree) in check.detail and "does not exist" in check.detail

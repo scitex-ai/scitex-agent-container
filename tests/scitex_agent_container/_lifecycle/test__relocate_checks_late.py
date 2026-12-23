@@ -365,3 +365,15 @@ def test_a_drift_answer_with_no_state_is_refused_at_construction() -> None:
     # Assert
     with pytest.raises(ValueError, match="state must be non-empty"):
         SpecSourceDrift(state="")
+
+
+def test_a_refused_folder_on_the_target_fails_the_start_check() -> None:
+    # Arrange
+    facts = TargetFacts(
+        spec_source_drift=SpecSourceDrift(state="current"),
+        start_folder_problem="the checkout is not clean",
+    )
+    # Act
+    check = check_target_start(facts, B, AGENT)
+    # Assert
+    assert (check.ok, check.detail) == (False, "the checkout is not clean")

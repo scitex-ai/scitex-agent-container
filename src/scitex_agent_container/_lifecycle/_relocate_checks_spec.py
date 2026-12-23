@@ -126,8 +126,8 @@ def check_card_store_dsn(facts: TargetFacts) -> Check:
             ok=None,
             detail="the card-store DSN this agent would use was not established",
             hint=(
-                "declare SCITEX_CARDS_DB for this agent (spec.apptainer.env, or an "
-                "--env pair in spec.apptainer.raw_args) — an agent with no board "
+                "declare SCITEX_STORE_DSN for this agent (spec.apptainer.env, spec.env, "
+                "or an --env pair in spec.apptainer.raw_args) — an agent with no board "
                 f"records nothing. The fleet's endpoint is port {FLEET_CARD_STORE_PORT}"
             ),
         )

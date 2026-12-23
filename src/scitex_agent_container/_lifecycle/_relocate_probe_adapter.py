@@ -347,15 +347,15 @@ class TargetBatch(SacFacts):
         url = card_store_url_from_spec(self.spec)
         if not url:
             raise FactUnavailable(
-                "no SCITEX_CARDS_DB is declared for this agent (checked "
-                "spec.apptainer.env and the --env pairs in spec.apptainer.raw_args)"
+                "no SCITEX_STORE_DSN (or older SCITEX_CARDS_DB) is declared for this "
+                "agent (checked spec.apptainer.env, spec.env and the --env pairs in spec.apptainer.raw_args)"
             )
         return url
 
     def card_store_reachable(self) -> bool:
         if not self.questions.card_store_host:
             raise FactUnavailable(
-                "the declared SCITEX_CARDS_DB has no host:port to dial, so "
+                "the declared card store has no host:port to dial, so "
                 "reachability from the target could not be measured"
             )
         return self._yes_no("cardstore", "card-store")

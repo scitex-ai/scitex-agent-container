@@ -61,6 +61,25 @@ versioning follows [SemVer](https://semver.org/).
   Before, it judged another login file there, or reported one without a date as
   expired since 1970. It also works when run directly on a host, and no longer
   reports an image given by name (`image: sac-base`) as absent.
+- `sac agents relocate` finds the conversation of an agent that runs in its own
+  git worktree, and puts it where the target host will open it. The agent's
+  `memory/` travels too. If the worktree is gone, relocate says so.
+- `sac agents start --resume ID` finds a conversation in the agent's own worktree
+  or in its overlay. It looked under `spec.workdir` only and refused the start.
+- `sac agents relocate` judges unsaved work by the agent's own worktree as well.
+  sac's `.worktrees/` folder no longer counts as unsaved work, and unpushed now
+  means "on no remote branch". A count that failed is never taken as clean.
+- A change to another package's file in `~/.scitex` that stays after the commit of
+  a start no longer refuses every start on that host. This happened where a git
+  hook marks `*.src` files executable. A start checks sac's own folder there.
+- `sac agents relocate` reports the exit status and the last lines of the start
+  on the target. It showed `exit 0` and a version warning for a refused start.
+- The dry run of `sac agents relocate` asks the target whether its start would accept
+  the agent folder. Before, a refusal came only after the agent was stopped.
+- `sac agents relocate` moves an agent more than once. It took a finished move for
+  one still in flight, so an agent could not move on or back.
+- `sac agents relocate` reads the card store from `SCITEX_STORE_DSN`, also in
+  `spec.env`. It knew only the older `SCITEX_CARDS_DB`.
 - An agent with `claude.account` reads its own role, skills and settings, and
   keeps its own conversations, once `sac accounts add-token NAME` has stored a
   one-year token for that account. Without one, or with no login setting, Claude

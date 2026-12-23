@@ -173,6 +173,16 @@ def check_target_start(facts: TargetFacts, to_host: str, agent: str) -> Check:
                 "relocation is a sac call on that host anyway"
             ),
         )
+    if facts.start_folder_problem:
+        return Check(
+            name=CHECK_TARGET_START,
+            ok=False,
+            detail=facts.start_folder_problem,
+            hint=(
+                "settle that before relocating: the move stops there too, but only "
+                f"after {agent} has been stopped"
+            ),
+        )
     repo = drift.repo or "<the target's spec-source repo>"
     dirty = "" if drift.dirty is None else f", {drift.dirty} modified file(s)"
     if drift.state not in STALE_STATES:
