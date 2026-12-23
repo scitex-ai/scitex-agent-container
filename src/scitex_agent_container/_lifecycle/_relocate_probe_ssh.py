@@ -245,9 +245,9 @@ def run_probe_script(
     never asked" is the failure this whole feature exists to prevent.
     """
     if exec_fn is None:
-        from ._host_exec_client import request_host_exec
+        from ._host_exec_here import host_exec
 
-        exec_fn = request_host_exec
+        exec_fn = host_exec
 
     argv = build_probe_argv(host, script, peers)
     try:

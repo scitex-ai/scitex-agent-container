@@ -53,9 +53,14 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
-- The agents page follows its operator lists everywhere. Behind a host's login
-  it is only for the names in `SCITEX_AGENT_CONTAINER_LIFECYCLE_OPERATORS` or
-  `SCITEX_AGENT_CONTAINER_CROSSHOST_OPERATORS`; an empty list admits nobody.
+- `sac agents relocate` recognises a one-year Claude login on the target host.
+  Before, it judged another login file there, or reported one without a date as
+  expired since 1970. It also works when run directly on a host, and no longer
+  reports an image given by name (`image: sac-base`) as absent.
+- An agent with `claude.account` reads its own role, skills and settings, and
+  keeps its own conversations, once `sac accounts add-token NAME` has stored a
+  one-year token for that account. Without one, or with no login setting, Claude
+  uses the login folder instead; sac now says so at start.
 - `sac agents restart` returns once the agent can take a message, like `start`.
   A message sent right after a restart could be refused. The JSON output has a
   new field `accepts_messages`.

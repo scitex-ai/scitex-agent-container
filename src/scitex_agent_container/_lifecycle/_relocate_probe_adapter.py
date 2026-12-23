@@ -50,6 +50,7 @@ import os
 from typing import Callable
 from urllib.parse import urlparse
 
+from ..runtimes._apptainer_image_ref import image_on_target
 from ._relocate_probe import FactUnavailable, TargetProbes
 from ._relocate_probe_sac import SacFacts
 from ._relocate_probe_script import (
@@ -75,6 +76,7 @@ from ._relocate_spec_reads import (
     group_labels_from_spec,
     workdirs_from_spec,
 )
+from ._relocate_token import token_patterns_from_spec
 
 __all__ = [
     "FactUnavailable",
@@ -177,13 +179,14 @@ def questions_from_spec(
         else ""
     )
     return RemoteQuestions(
-        image=image if isinstance(image, str) else "",
+        image=image_on_target(image) if isinstance(image, str) else "",
         bind_sources=_bind_sources(spec),
         workdirs=workdirs_from_spec(spec),
         group_labels_json=labels_json,
         card_store_host=store_host,
         card_store_port=store_port,
         credential_paths=_credential_paths(spec),
+        token_patterns=token_patterns_from_spec(spec),
         required_ports=tuple(required_ports),
         hub_host=hub_host,
         hub_port=hub_port,
@@ -410,6 +413,10 @@ class TargetBatch(SacFacts):
             )
         return chosen.refresh_present
 
+    def long_lived_token(self) -> str:
+        found = self._field("token", "one-year token")
+        return "" if found == "none" else found
+
     def supported_runtimes(self) -> tuple[str, ...]:
         value = self.readout().fields.get("runtimes")
         if not value:
@@ -487,6 +494,7 @@ def build_target_probes(
         card_store_reachable=batch.card_store_reachable,
         credential_expires_in_s=batch.credential_expires_in_s,
         credential_refresh_token_present=batch.credential_refresh_token_present,
+        long_lived_token=batch.long_lived_token if questions.token_patterns else None,
         supported_runtimes=batch.supported_runtimes,
         rejected_spec_keys=batch.rejected_spec_keys,
         ports_in_use=batch.ports_in_use,
