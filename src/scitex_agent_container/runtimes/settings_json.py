@@ -87,6 +87,9 @@ _MANAGED_KEYS = frozenset(
 # <agent>.jsonl). Consumed by event_log.summarize() which feeds the
 # fleet dashboard's Last tool / Last MCP / Last action rows. Without
 # this wiring those rows render as dashes (fleet todo#59).
+#: Where the check for host commands lies, relative to ``.claude``.
+_HOST_CHECK = "sac/check_host_command.py"
+
 _HOOKS_CONFIG = {
     "PreToolUse": [
         {
@@ -144,6 +147,25 @@ _HOOKS_CONFIG = {
         }
     ],
 }
+
+
+#: The user's settings also send host commands through the Bash hooks.
+_HOST_CHECK_GROUP = {
+    "matcher": "mcp__.*__host_exec_local",
+    "hooks": [
+        {"type": "command", "command": f'python3 -I "$HOME/.claude/{_HOST_CHECK}"'}
+    ],
+}
+
+
+def _with_host_check(hooks: dict, claude_dir: Path) -> dict:
+    """``hooks`` plus the check around host commands, whose script is written."""
+    script = claude_dir / _HOST_CHECK
+    script.parent.mkdir(parents=True, exist_ok=True)
+    source = Path(__file__).with_name("_host_command_check.py")
+    script.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    around = ("PreToolUse", "PostToolUse")
+    return {**hooks, **{ev: [*hooks[ev], _HOST_CHECK_GROUP] for ev in around}}
 
 
 def _load_settings_dict(path: Path) -> dict:
@@ -325,6 +347,8 @@ def setup_settings_json(
 
     claude_dir = Path(workdir) / ".claude"
     settings_path = claude_dir / filename
+    if filename == "settings.json" and not sealed:
+        settings["hooks"] = _with_host_check(_HOOKS_CONFIG, claude_dir)
 
     # Merge with existing file
     existing = _load_settings_dict(settings_path)
