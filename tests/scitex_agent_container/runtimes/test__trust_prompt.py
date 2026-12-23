@@ -18,8 +18,24 @@ ON_NO = (
     "   Yes, I trust this folder\n\n"
     " Enter to confirm · Esc to cancel\n"
 )
-ON_YES = ON_NO.replace(" ❯ No, exit", "   No, exit").replace(
-    "   Yes, I trust", " ❯ Yes, I trust"
+#: In a git repository (seen 2026-12-23).
+REPOSITORY_ON_NO = (
+    " Trust this repository?\n\n /work\n\n"
+    " Files here can run code without asking.\n\n"
+    " ❯ No, exit\n"
+    "   Yes, I trust this repository\n\n"
+    " enter to confirm · esc to cancel\n"
+)
+
+
+def _on_yes(pane: str) -> str:
+    return pane.replace(" ❯ No, exit", "   No, exit").replace(
+        "   Yes, I trust", " ❯ Yes, I trust"
+    )
+
+
+PANES = pytest.mark.parametrize(
+    "on_no", [ON_NO, REPOSITORY_ON_NO], ids=["folder", "repository"]
 )
 MODULES = pytest.mark.parametrize(
     "module", [runtime_prompts, tmux_prompts], ids=["runtimes", "tmux"]
@@ -33,9 +49,10 @@ def _keys_sent(module, pane: str) -> list[str]:
 
 
 @MODULES
-def test_cursor_on_no_moves_down_without_confirming(module) -> None:
+@PANES
+def test_cursor_on_no_moves_down_without_confirming(module, on_no: str) -> None:
     # Arrange
-    pane = ON_NO
+    pane = on_no
     # Act
     sent = _keys_sent(module, pane)
     # Assert
@@ -43,9 +60,10 @@ def test_cursor_on_no_moves_down_without_confirming(module) -> None:
 
 
 @MODULES
-def test_cursor_on_yes_confirms(module) -> None:
+@PANES
+def test_cursor_on_yes_confirms(module, on_no: str) -> None:
     # Arrange
-    pane = ON_YES
+    pane = _on_yes(on_no)
     # Act
     sent = _keys_sent(module, pane)
     # Assert
@@ -53,9 +71,10 @@ def test_cursor_on_yes_confirms(module) -> None:
 
 
 @MODULES
-def test_open_picker_is_not_ready(module) -> None:
+@PANES
+def test_open_picker_is_not_ready(module, on_no: str) -> None:
     # Arrange
-    pane = ON_NO
+    pane = on_no
     # Act
     ready = module.is_ready(pane)
     # Assert

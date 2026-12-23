@@ -24,6 +24,9 @@ versioning follows [SemVer](https://semver.org/).
   response must send `"wait": true`. Agents pick this up with a new image.
 
 ### Fixed
+- Claude TUI agents also pass the trust question in a git repository, where
+  Claude Code now writes "Yes, I trust this repository". A first start in such a
+  folder waited at that question until it timed out.
 - `sac agents send` reports a turn that a busy terminal agent refused. It used to
   say "accepted, do not resend" although nothing was queued.
 - `spec.container.network: none` and `bridge` are refused. They were accepted
