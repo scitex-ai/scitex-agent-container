@@ -9,7 +9,11 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from scitex_agent_container.cli_pkg._account_add_codex import add_codex_cmd
+from scitex_agent_container._account.codex_account import CodexAccountSyncError
+from scitex_agent_container.cli_pkg._account_add_codex import (
+    _refuse_known_account,
+    add_codex_cmd,
+)
 
 STORE = ".scitex/agent-container/accounts/openai"
 
@@ -58,22 +62,39 @@ def test_no_login_folder_is_left_behind(tmp_path: Path, codex: str):
     assert [p.name for p in (tmp_path / STORE).iterdir()] == ["work"]
 
 
-def test_the_same_account_under_a_second_name_is_refused(tmp_path: Path, codex: str):
+def test_the_same_working_account_under_a_second_name_is_refused(
+    tmp_path: Path, codex: str
+):
     # Arrange
     _run(tmp_path, "work", "--codex-bin", codex)
+    root = tmp_path / STORE
+    login = root / "work" / "auth.json"
     # Act
-    result = _run(tmp_path, "private", "--codex-bin", codex)
     # Assert
-    assert "same account as work" in result.output
+    with pytest.raises(CodexAccountSyncError, match="same account as work"):
+        _refuse_known_account(login, "private", root, lambda _: (12.0, ""))
 
 
-def test_a_stored_login_is_not_renewed_without_yes(tmp_path: Path, codex: str):
+def test_an_expired_login_of_the_same_account_is_no_obstacle(
+    tmp_path: Path, codex: str
+):
+    # Arrange
+    _run(tmp_path, "old", "--codex-bin", codex)
+    root = tmp_path / STORE
+    login = root / "old" / "auth.json"
+    # Act
+    refused = _refuse_known_account(login, "new", root, lambda _: (None, "expired"))
+    # Assert
+    assert refused is None
+
+
+def test_a_stored_login_is_skipped_without_yes(tmp_path: Path, codex: str):
     # Arrange
     _run(tmp_path, "work", "--codex-bin", codex)
     # Act
     result = _run(tmp_path, "work", "--codex-bin", codex)
     # Assert
-    assert "already stored: work" in result.output
+    assert (result.exit_code, "already stored" in result.output) == (0, True)
 
 
 def test_a_bad_name_is_refused(tmp_path: Path, codex: str):

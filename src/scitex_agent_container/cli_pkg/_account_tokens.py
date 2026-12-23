@@ -20,7 +20,7 @@ import click
     help="Do not run `claude setup-token`; only ask for the token.",
 )
 @click.option("--dry-run", is_flag=True, help="Show what would be stored where.")
-@click.option("--yes", "-y", is_flag=True, help="Replace a stored token.")
+@click.option("--yes", "-y", is_flag=True, help="Renew stored tokens too.")
 def add_token_cmd(
     names: tuple[str, ...],
     claude_bin: str,
@@ -33,39 +33,22 @@ def add_token_cmd(
     For every NAME this runs `claude setup-token`. Approve it in the browser,
     signed in as that account, then paste the token it prints. The token is not
     shown and goes to ~/.scitex/agent-container/claude-login/NAME/token.
+    Accounts that are stored already are skipped.
 
     \b
     Example:
       $ sac accounts add-token work private
     """
-    from .._account.claude_tokens import (
-        ask_state,
-        describe,
-        save_token,
-        store_root,
-        token_path,
-    )
-    from .._state._claude_token_file import read_token_file
+    from .._account.claude_tokens import token_path
+    from ._account_each import each_account
 
     try:
-        paths = {name: token_path(name) for name in names}
+        targets = {name: token_path(name) for name in names}
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
-    stored = [name for name, path in paths.items() if path.exists()]
-    if dry_run:
-        for name, path in paths.items():
-            click.echo(f"{'replace' if name in stored else 'add'}: {path}")
-        return
-    if stored and not yes:
-        raise click.UsageError(
-            f"already stored: {', '.join(stored)}. Leave them out, or pass "
-            "--yes/-y to replace them"
-        )
 
-    for number, name in enumerate(names, 1):
-        click.echo(f"\n[{number}/{len(names)}] account: {name}")
+    def login(name: str) -> str:
         if not paste_only:
-            click.echo(f"In the browser, sign in as {name} before you approve.")
             try:
                 subprocess.run([claude_bin, "setup-token"], check=True)
             except (OSError, subprocess.CalledProcessError) as exc:
@@ -73,26 +56,34 @@ def add_token_cmd(
         # A person must approve this login in a browser and hand over the token.
         # Without a terminal it is read from stdin.
         # audit-cli: interactive-ok
-        token = click.prompt("Paste the token (not shown)", hide_input=True)
-        state = ask_state(token.strip())
-        if state.usable is False and state.used is None:
+        return _store(
+            name, click.prompt("Paste the token (not shown)", hide_input=True)
+        )
+
+    each_account(targets, login, dry_run=dry_run, yes=yes)
+
+
+def _store(name: str, token: str) -> str:
+    """Check ``token`` with Anthropic and store it; return a line to show."""
+    from .._account.claude_tokens import ask_state, describe, save_token, store_root
+    from .._state._claude_token_file import read_token_file
+
+    state = ask_state(token.strip())
+    if state.usable is False and state.used is None:
+        raise click.ClickException(f"Anthropic refused this token ({state.detail})")
+    for other in sorted(store_root().glob("*/token")):
+        if other.parent.name == name or not state.organization:
+            continue
+        if ask_state(read_token_file(other)).organization == state.organization:
             raise click.ClickException(
-                f"{name}: Anthropic refused this token ({state.detail}); not stored"
+                f"this token belongs to the same account as {other.parent.name}; "
+                f"sign out in the browser and sign in as {name}"
             )
-        for other in sorted(store_root().glob("*/token")):
-            if other.parent.name == name or not state.organization:
-                continue
-            if ask_state(read_token_file(other)).organization == state.organization:
-                raise click.ClickException(
-                    f"this token belongs to the same account as "
-                    f"{other.parent.name}; not stored. Sign out in the browser, "
-                    f"sign in as {name}, and run this again."
-                )
-        try:
-            path = save_token(name, token)
-        except ValueError as exc:
-            raise click.ClickException(str(exc)) from exc
-        click.echo(f"stored: {path} ({describe(state)})")
+    try:
+        path = save_token(name, token)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    return f"stored: {path} ({describe(state)})"
 
 
 @click.command("check-tokens")

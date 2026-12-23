@@ -32,14 +32,14 @@ def test_a_login_that_cannot_start_stores_nothing(tmp_path: Path):
     assert (result.exit_code, list(tmp_path.iterdir())) == (1, [])
 
 
-def test_a_stored_login_is_not_replaced_without_yes(tmp_path: Path):
+def test_a_stored_login_is_skipped_without_yes(tmp_path: Path):
     # Arrange
     save_token("work", "sk-ant-oat01-old", store_root(tmp_path))
     runner = CliRunner(env={"HOME": str(tmp_path)})
     # Act
     result = runner.invoke(add_token_cmd, ["work"])
     # Assert
-    assert "already stored: work" in result.output
+    assert (result.exit_code, "already stored" in result.output) == (0, True)
 
 
 def test_dry_run_names_the_file(tmp_path: Path):

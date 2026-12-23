@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 import click
@@ -17,7 +18,7 @@ import click
     "--codex-bin", default="codex", show_default=True, help="The codex program."
 )
 @click.option("--dry-run", is_flag=True, help="Show what would be stored where.")
-@click.option("--yes", "-y", is_flag=True, help="Renew a stored login.")
+@click.option("--yes", "-y", is_flag=True, help="Renew stored logins too.")
 def add_codex_cmd(
     names: tuple[str, ...], codex_bin: str, dry_run: bool, yes: bool
 ) -> None:
@@ -26,6 +27,7 @@ def add_codex_cmd(
     For every NAME this runs `codex login --device-auth`: open the address it
     prints, signed in as that account, and enter the code. The login goes to
     ~/.scitex/agent-container/accounts/openai/NAME/. Codex renews it by itself.
+    Accounts that are stored already are skipped.
 
     \b
     Example:
@@ -37,6 +39,7 @@ def add_codex_cmd(
         _openai_store_root,
         sync_codex_account,
     )
+    from ._account_each import each_account
 
     root = _openai_store_root()
     try:
@@ -45,20 +48,9 @@ def add_codex_cmd(
                 raise CodexAccountSyncError(f"use lowercase letters: {name}")
     except CodexAccountSyncError as exc:
         raise click.ClickException(str(exc)) from exc
-    stored = [name for name in names if (root / name / "auth.json").exists()]
-    if dry_run:
-        for name in names:
-            click.echo(f"{'renew' if name in stored else 'add'}: {root / name}")
-        return
-    if stored and not yes:
-        raise click.UsageError(
-            f"already stored: {', '.join(stored)}. Leave them out, or pass "
-            "--yes/-y to renew them"
-        )
-    root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for number, name in enumerate(names, 1):
-        click.echo(f"\n[{number}/{len(names)}] account: {name}")
-        click.echo(f"In the browser, sign in as {name} before you enter the code.")
+
+    def login(name: str) -> str:
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
         with tempfile.TemporaryDirectory(prefix=".login-", dir=root) as folder:
             try:
                 subprocess.run(
@@ -66,28 +58,44 @@ def add_codex_cmd(
                     check=True,
                     env={**os.environ, "CODEX_HOME": folder},
                 )
-                login = Path(folder) / "auth.json"
-                _refuse_known_account(login, name, root)
-                path = sync_codex_account(name=name, source=login)
+                fresh = Path(folder) / "auth.json"
+                _refuse_known_account(fresh, name, root)
+                path = sync_codex_account(name=name, source=fresh)
             except (OSError, subprocess.CalledProcessError) as exc:
                 raise click.ClickException(f"codex login failed: {exc}") from exc
             except CodexAccountSyncError as exc:
                 raise click.ClickException(str(exc)) from exc
-        click.echo(f"stored: {path.parent}")
+        return f"stored: {path.parent}"
+
+    targets = {name: root / name / "auth.json" for name in names}
+    each_account(targets, login, dry_run=dry_run, yes=yes)
 
 
-def _refuse_known_account(login: Path, name: str, root: Path) -> None:
-    """The browser may still be signed in as the previous account."""
+def _refuse_known_account(
+    login: Path,
+    name: str,
+    root: Path,
+    ask: Callable[[Path], tuple[float | None, str]] | None = None,
+) -> None:
+    """The browser may still be signed in as the previous account.
+
+    A stored login that no longer answers does not count: the new one is then
+    the way to get that account back.
+    """
     from .._account.codex_account import CodexAccountSyncError, _read_metadata_at
+    from .._account.codex_pick import used_percent
 
+    ask = ask or used_percent
     new_id = _read_metadata_at(login).get("account_id")
     for other in sorted(root.glob("*/account.json")):
         if other.parent.name == name or not new_id:
             continue
-        if json.loads(other.read_text()).get("account_id") == new_id:
+        if json.loads(other.read_text()).get("account_id") != new_id:
+            continue
+        if ask(other.parent / "auth.json")[0] is not None:
             raise CodexAccountSyncError(
-                f"this is the same account as {other.parent.name}; not stored. "
-                f"Sign in as {name} in the browser and run this again."
+                f"this is the same account as {other.parent.name}; "
+                f"sign out in the browser and sign in as {name}"
             )
 
 
