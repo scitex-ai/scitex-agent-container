@@ -96,6 +96,7 @@ class TmuxManager:
         venv: str = "",
         session_env: dict[str, str] | None = None,
         runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+        launch_prefix: str = "",
     ) -> bool:
         """Launch a command inside a new detached tmux session.
 
@@ -121,6 +122,8 @@ class TmuxManager:
                 real ``~/.claude/`` instead of the staged one).
                 The two SAC-owned diagnostic keys are consumed by this
                 launcher and are not forwarded to the pane.
+            launch_prefix: Shell words that run ``command``, such as
+                ``systemd-run --scope … --`` for a memory limit.
 
         Returns:
             True if the tmux session was created successfully.
@@ -161,7 +164,7 @@ class TmuxManager:
             f"{env_exports}\n"
             f"export CLAUDE_DISABLE_AUTO_UPDATE=1\n"
             f"{env_snapshot_shell_line(session_name)}"
-            f"exec {command}\n"
+            f"exec {f'{launch_prefix} ' if launch_prefix else ''}{command}\n"
         )
 
         # Apptainer launches (the TUI runtime wraps ``apptainer exec``
