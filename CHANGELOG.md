@@ -44,6 +44,8 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- An agent no longer stays at Claude Code's notice about the new autocompact
+  default. sac closes it without changing the setting.
 - A sealed run (`spec.sandbox`) no longer gets sac's own hooks and status line.
   sac is hidden there, so each of them failed on every tool call.
 - An agent in a git worktree no longer waits at its first start for an answer
