@@ -798,9 +798,18 @@ def test_print_agent_list_renders_status_word_for_running_agent(capsys, tmp_path
     registry = _FakeRegistry(
         [{"name": "x", "config": str(spec), "screen": "s", "started_at": "ts"}]
     )
+    # A narrow terminal breaks the word over two lines.
+    saved = os.environ.get("COLUMNS")
+    os.environ["COLUMNS"] = "200"
     # Act
-    with _swap_discover(_no_discover), _swap_probe(_running(True)):
-        print_agent_list(registry)
+    try:
+        with _swap_discover(_no_discover), _swap_probe(_running(True)):
+            print_agent_list(registry)
+    finally:
+        if saved is None:
+            del os.environ["COLUMNS"]
+        else:
+            os.environ["COLUMNS"] = saved
     # Assert — rich may color, the text always contains the word.
     assert "running" in capsys.readouterr().out
 

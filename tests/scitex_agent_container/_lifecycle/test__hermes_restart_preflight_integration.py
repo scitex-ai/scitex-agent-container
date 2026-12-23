@@ -258,7 +258,13 @@ def test_real_restart_resumes_existing_image_and_carries_exact_sibling_proof(pg_
             (
                 "continue",
                 "/existing/base.sif",
-                {"provider": "main", "model": MODEL},
+                {
+                    "provider": "custom:sac-muse",
+                    "model": MODEL,
+                    "reasoning_effort": "xhigh",
+                    "timeout": 60,
+                    "max_tokens": 4096,
+                },
                 99999,
                 "",
             )
