@@ -64,7 +64,7 @@ has no lifecycle launch adapter; Command Code is unregistered. See
 - [33](33_twin-spawning.md) — context-inheriting twin
 - [34](34_spec-is-a-contract-not-state.md)
 - [35](35_spec-authority.md)
-- [36](36_agent-names.md) — names; scheduled agents start with their rhythm
+- [36](36_agent-names.md) — names
 
 ### Workflows
 - [10_cli.md](10_cli.md) — CLI commands and Python API

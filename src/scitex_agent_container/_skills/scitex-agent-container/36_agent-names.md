@@ -2,7 +2,7 @@
 description: |
   [TOPIC] How to name an agent, above all one that works on a schedule
   [DETAILS] The rhythm comes first: hourly-, daily-, weekly-, monthly-; then the subject, then the role.
-tags: [scitex-agent-container, naming, schedule]
+tags: [scitex-agent-container-agent-names, naming, schedule]
 ---
 
 # Names of agents

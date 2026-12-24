@@ -79,6 +79,9 @@ versioning follows [SemVer](https://semver.org/).
   `/opt/python-packages.txt`.
 
 ### Changed
+- The tests, the import check, the quality audit and the docs build of a pull request run
+  on GitHub's machines when the organization variable `CI_CHECKS_RUNS_ON` says so.
+  Releases stay on our own.
 - The agent image contains scitex-cards 0.56.26 (it was 0.53.4).
 - Pin the shared `scitex-ai/.github` workflows to `68e52b9`. The throwaway
   PostgreSQL of the test jobs keeps its data in memory, so its start does
