@@ -18,13 +18,17 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-@pytest.fixture
-def archive(tmp_path: Path) -> Path:
-    path = tmp_path / "release.tar.gz"
+def _write_release(path: Path) -> None:
     with tarfile.open(path, "w:gz") as files:
         member = tarfile.TarInfo("txcript-x86_64/txcript")
         member.size = len(PROGRAM)
         files.addfile(member, io.BytesIO(PROGRAM))
+
+
+@pytest.fixture
+def archive(tmp_path: Path) -> Path:
+    path = tmp_path / "release.tar.gz"
+    _write_release(path)
     return path
 
 
