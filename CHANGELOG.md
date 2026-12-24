@@ -69,6 +69,7 @@ versioning follows [SemVer](https://semver.org/).
   `/opt/python-packages.txt`.
 
 ### Changed
+- The agent image contains scitex-cards 0.56.26 (it was 0.53.4).
 - Pin the shared `scitex-ai/.github` workflows to `68e52b9`. The throwaway
   PostgreSQL of the test jobs keeps its data in memory, so its start does
   not wait for a busy runner disk.
