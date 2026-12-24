@@ -7,6 +7,16 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `sac accounts render-usage-page --out FILE [--lang en|ja] [--ledger CSV]` writes one
+  HTML page on all AI accounts: weekly use and what is left, reset time, forecast at
+  the present speed, extra credit, gift credit, paid API keys, models used in 7 days,
+  models you can use, and payments from a CSV file. `--json` prints the same data. A
+  vendor that does not answer is shown with its last value and the time of that value;
+  what is not known is shown as unknown. Nothing is written if the page would hold an
+  e-mail address or a login. Logins are read, never renewed.
+- The stored Claude usage also has `used_pct_7d_precise`, `extra_usage`,
+  `promo_credits` and `model_limits` (weekly limits of one model); the Codex rows of
+  `sac accounts list --json` also have `plan`, `has_credits` and `has_promo`.
 - `sac image list-outdated [IMAGE ...] [--json]` shows which images hold old
   SciTeX packages and which agents use them. It reads the versions inside each
   image and compares them with PyPI. A running agent that was started with

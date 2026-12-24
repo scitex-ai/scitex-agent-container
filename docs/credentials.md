@@ -5,6 +5,29 @@ example, `claude-code:person-example-com` and
 `openai:person-example-com` are distinct accounts even when their email-derived
 slugs match.
 
+## One page on all accounts
+
+`sac accounts render-usage-page --out usage.html` writes what is left on every
+stored Claude and Codex account, when it resets, where the present speed leads,
+which paid API keys work and which models answered in the last 7 days. `--json`
+prints the same data. Logins are read, never renewed.
+
+```bash
+sac accounts render-usage-page --out usage.html --lang ja --timezone Asia/Tokyo \
+  --label person-example-com=person \
+  --ledger payments.csv --ledger-category AI --ledger-column amount=amount_eur
+```
+
+- `--label NAME=TEXT` shortens the name of an account, host or payee.
+- Conversations are read from your home and from the agents under
+  `scratch_root` of sac's `config.yaml`; `--home GLOB` names other homes.
+- The ledger needs the columns `date` (starts with YYYY-MM), `amount` and
+  `payee`, or `--ledger-column` for other names. The last three months with a
+  payment are shown.
+- A vendor that does not answer keeps its last value, shown with its time.
+- The cache is `usage-page/` in sac's runtime folder. Delete it at any time; the
+  next run then reads a week of conversations again, which can take minutes.
+
 ## OpenAI Codex
 
 Preview with `sac accounts sync-openai --dry-run`. The preview reports arguments

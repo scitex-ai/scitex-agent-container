@@ -68,10 +68,11 @@ sac image rollback --layer base --yes
 | `sac accounts list` | Stored Claude Code accounts + active block; per-store freshness column (`VALID (+Xh)` / `EXPIRED (-Xh)` / `ABSENT`). |
 | `sac accounts save <name>` | Snapshot current credentials under `<name>` for later rotation. |
 | `sac accounts sync-live --yes` | Snapshot a valid live login; `--dry-run` previews arguments. `--poll` treats invalid/absent input as a no-op after approval. |
-| `sac accounts watch-live` | Daemon: watch `~/.claude/.credentials.json` (inotify or poll) and run the sync engine on every change — "the moment I log in → auto-saved". |
+| `sac accounts watch-live` | Daemon: save each new login found in `~/.claude/.credentials.json`. |
 | `sac accounts switch <name>` | Switch active credentials to a stored account. |
 | `sac accounts delete <name>` | Remove a stored account. |
 | `sac accounts status` | One-shot quota snapshot (5h%, 7d%, account email + tier). |
+| `sac accounts render-usage-page --out FILE` | Page: use, reset, model. |
 | `sac accounts watch-quota` | Monitor quota and auto-rotate when threshold exceeded. |
 
 ## Network / peer / A2A
