@@ -153,7 +153,7 @@ is applied first; the per-agent `to_home/` overlays on top.
 |---|---|---|---|
 | `to_home/CLAUDE.md` | `$HOME/CLAUDE.md` | 0644 | Marker-protected; preserves user tail past the End marker |
 | `to_home/AGENTS.md` | `$HOME/AGENTS.md` | 0644 | Neutral instruction projection; Hermes consumes its verified bytes through `agent.system_prompt` |
-| `to_home/.mcp.json` | `$HOME/.mcp.json` | 0644 | Merged with the shared layer; the per-agent value wins, `null` removes a server or key |
+| `to_home/.mcp.json` | `$HOME/.mcp.json` | 0644 | Merged with the shared layer; the agent's value wins, `null` removes it |
 | `to_home/.env` | `$HOME/.env` | **0600** | Full overwrite; sourceable by spawned shells |
 | `to_home/state.md` | `$HOME/state.md` | 0644 | Marker-protected (handover snapshot) |
 | `to_home/.claude/<x>/` | `$HOME/.claude/<x>/` | copy | `hooks/`, `skills/`, `commands/`, `agents/`, … |

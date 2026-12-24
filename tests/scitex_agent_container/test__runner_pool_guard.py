@@ -74,11 +74,6 @@ LIGHT_LANE = [
     ("ci.yml", "rtd-sphinx-build"),
 ]
 
-# The two pins this repo keeps on purpose, with their arguments on file.
-ALLOWED_PINS = [
-    ("spartan-capacity-canary-on-self-hosted.yml", "canary"),
-]
-
 GOOD_REASON = (
     "This job must reach one named machine because it writes to that host's "
     "database over loopback; a pool would deliver the write to nobody."
@@ -503,36 +498,10 @@ def test_the_repo_pin_allowlist_is_fully_argued() -> None:
     assert allow_violations == []
 
 
-@pytest.mark.parametrize("filename,job_id", ALLOWED_PINS)
-def test_each_repo_pin_exception_is_on_file(filename: str, job_id: str) -> None:
+def test_this_repo_needs_no_pin_exception() -> None:
     # Arrange
     repo = REPO_ROOT
     # Act
     allow, _ = load_allowlist(repo)
     # Assert
-    assert filename in allow, f"the argued exception for {job_id} vanished"
-
-
-@pytest.mark.parametrize("filename,job_id", ALLOWED_PINS)
-def test_each_allowlisted_pin_really_still_pins_a_pool(
-    filename: str, job_id: str
-) -> None:
-    # Arrange: an exception must be LOAD-BEARING, not decorative — a stale
-    # entry is SAC-CI007, and this names which one died.
-    job = _job(filename, job_id)
-    # Act
-    pools = pool_labels(job)
-    # Assert
-    assert pools, f"{filename} -> {job_id} no longer pins a pool"
-
-
-@pytest.mark.parametrize("filename,job_id", ALLOWED_PINS)
-def test_each_allowlisted_pin_still_bypasses_the_variable(
-    filename: str, job_id: str
-) -> None:
-    # Arrange
-    job = _job(filename, job_id)
-    # Act
-    seam = reads_a_variable(job)
-    # Assert
-    assert not seam, f"{filename} -> {job_id} now reads a variable — drop its entry"
+    assert not allow

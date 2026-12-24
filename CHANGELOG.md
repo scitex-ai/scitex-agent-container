@@ -79,6 +79,8 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- Removed the CI workflow `spartan-capacity-canary`. It asked for a runner on
+  Spartan, and there is none any more.
 - Agents never get the Cloudflare Global key, which may do anything on the account.
   They get the scoped token instead. This holds for full scope too, where every
   name in the secret files is passed on.

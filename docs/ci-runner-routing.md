@@ -108,24 +108,16 @@ When a job's purpose is **to reach one named place**, rather than to run
 somewhere appropriate. A variable expresses "wherever this class of work
 belongs"; it cannot express "that specific machine, and no substitute".
 
-Two such jobs exist here, both in `.github/runner-pin-allowlist.yaml` with a
-machine-enforced `reason:`:
+Such a job needs an entry in `.github/runner-pin-allowlist.yaml` with a
+machine-enforced `reason:`. The list is empty today. An example would be a job
+that writes over loopback to the one host running `sac listen`: on any other
+machine it would write to a place nobody reads, and nothing would raise an error.
 
-- **`spartan-capacity-canary` → `spartan-cpu`.** Naming the pool *is* the
-  measurement. Reading the variable would make it interrogate whichever pool
-  is already configured — the question we already know the answer to.
-- **`pytest-matrix … / verdict` → `sac-control-plane`.** It writes the CI
-  verdict over loopback to the one host running `sac listen` and the card
-  store. Three of the four `scitex-org-cpu` machines would write it somewhere
-  nobody reads, with nothing raising an error.
+The test is whether the job would be **wrong if it silently ran somewhere
+else**. That a pool is faster for this job is no reason: it is a routing
+preference, and routing preferences go in variables.
 
-Note what they share: each would be **wrong if it silently ran somewhere
-else**. That is the test. "This pool is faster for this job" is not — that is
-a routing preference, and routing preferences go in variables.
-
-Both are also jobs that gate nothing: the canary is `workflow_dispatch`-only,
-and `verdict` is not a required check. A pin that gates a merge is a pin that
-can hold the repo hostage.
+A pin that gates a merge is a pin that can hold the repo hostage.
 
 ## Runbook: a pool has gone offline
 
