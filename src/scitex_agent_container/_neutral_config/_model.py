@@ -19,6 +19,7 @@ layer wins (:func:`merge_layers`).
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -79,16 +80,56 @@ class Layer:
     hooks: list[Hook] = field(default_factory=list)
     disabled_hooks: list[str] = field(default_factory=list)
     mcp_servers: dict[str, dict[str, Any]] = field(default_factory=dict)
+    removed_mcp_servers: list[str] = field(default_factory=list)
     settings: dict[str, Any] = field(default_factory=dict)
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:
     if not path.is_file():
+        if path.exists() or path.is_symlink():
+            raise NeutralConfigError(f"{path}: not a file, or a broken link")
         return {}
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (yaml.YAMLError, ValueError) as exc:
+        # The parser's own message quotes the line, which can hold a token.
+        mark = getattr(exc, "problem_mark", None)
+        where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark else ""
+        raise NeutralConfigError(f"{path}: not valid YAML{where}") from None
     if not isinstance(data, dict):
         raise NeutralConfigError(f"{path}: top level must be a mapping")
     return data
+
+
+def _typed(data: dict[str, Any], key: str, kind: type, where: str) -> Any:
+    """``data[key]``, an empty ``kind`` when unset; the error never shows a value."""
+    value = data.get(key)
+    if value is None:
+        return kind()
+    if not isinstance(value, kind):
+        wanted = "mapping" if kind is dict else "list"
+        raise NeutralConfigError(f"{where}'{key}' must be a {wanted}")
+    return value
+
+
+def _parse_mcp(path: Path) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """The servers, and the names set to ``null`` (removed from the layer below)."""
+    servers: dict[str, dict[str, Any]] = {}
+    removed: list[str] = []
+    for key, spec in _typed(_read_yaml(path), "servers", dict, f"{path}: ").items():
+        name = str(key)
+        if spec is None:
+            removed.append(name)
+            continue
+        if not isinstance(spec, dict):
+            raise NeutralConfigError(f"{path}: server '{name}' must be a mapping")
+        for field_name, kind in (("args", list), ("env", dict), ("headers", dict)):
+            _typed(spec, field_name, kind, f"{path}: server '{name}': ")
+        needed = "command" if spec.get("transport", "stdio") == "stdio" else "url"
+        if not spec.get(needed):
+            raise NeutralConfigError(f"{path}: server '{name}' needs '{needed}'")
+        servers[name] = dict(spec)
+    return servers, removed
 
 
 def _named_entries(directory: Path, *, suffix: str | None) -> dict[str, Path]:
@@ -110,7 +151,7 @@ def _parse_hooks(path: Path) -> tuple[list[Hook], list[str]]:
     data = _read_yaml(path)
     hooks: list[Hook] = []
     seen: set[str] = set()
-    for i, raw in enumerate(data.get("hooks") or []):
+    for i, raw in enumerate(_typed(data, "hooks", list, f"{path}: ")):
         if not isinstance(raw, dict):
             raise NeutralConfigError(f"{path}: hooks[{i}] must be a mapping")
         for key in ("name", "event", "command"):
@@ -127,25 +168,46 @@ def _parse_hooks(path: Path) -> tuple[list[Hook], list[str]]:
             raise NeutralConfigError(f"{path}: duplicate hook name '{name}'")
         seen.add(name)
         timeout = raw.get("timeout")
+        try:
+            timeout = int(timeout) if timeout is not None else None
+        except (TypeError, ValueError):
+            raise NeutralConfigError(
+                f"{path}: hooks[{i}] 'timeout' must be a number of seconds"
+            ) from None
         hooks.append(
             Hook(
                 name=name,
                 event=event,
                 command=str(raw["command"]),
                 matcher=str(raw.get("matcher") or ""),
-                timeout=int(timeout) if timeout is not None else None,
+                timeout=timeout,
             )
         )
-    disabled = [str(n) for n in data.get("disable") or []]
+    disabled = [str(n) for n in _typed(data, "disable", list, f"{path}: ")]
     return hooks, disabled
 
 
 def load_layer(root: Path) -> Layer:
-    """Read one ``.agents`` layer. A missing directory is an empty layer."""
-    root = Path(root)
+    """Read one ``.agents`` layer. A missing directory is an empty layer.
+
+    Anything malformed or unreadable raises :class:`NeutralConfigError`.
+    """
+    try:
+        return _read_layer(Path(root))
+    except OSError as exc:
+        raise NeutralConfigError(
+            f"{exc.filename or root}: cannot be read ({exc.strerror})"
+        ) from exc
+
+
+def _read_layer(root: Path) -> Layer:
     layer = Layer(root=root)
     if not root.is_dir():
+        if root.exists() or root.is_symlink():
+            raise NeutralConfigError(f"{root}: not a directory, or a broken link")
         return layer
+    if not os.access(root, os.R_OK | os.X_OK):
+        raise NeutralConfigError(f"{root}: cannot be read (Permission denied)")
     agents_md = root / "AGENTS.md"
     layer.agents_md = agents_md if agents_md.is_file() else None
     layer.docs = {
@@ -159,11 +221,10 @@ def load_layer(root: Path) -> Layer:
     hooks_dir = root / "hooks"
     layer.hooks_dir = hooks_dir if hooks_dir.is_dir() else None
     layer.hooks, layer.disabled_hooks = _parse_hooks(root / "hooks.yaml")
-    servers = _read_yaml(root / "mcp.yaml").get("servers") or {}
-    if not isinstance(servers, dict):
-        raise NeutralConfigError(f"{root / 'mcp.yaml'}: 'servers' must be a mapping")
-    layer.mcp_servers = {str(k): dict(v or {}) for k, v in servers.items()}
+    layer.mcp_servers, layer.removed_mcp_servers = _parse_mcp(root / "mcp.yaml")
     layer.settings = _read_yaml(root / "settings.yaml")
+    for key, kind in (("permissions", dict), ("external_skills", list)):
+        _typed(layer.settings, key, kind, f"{root / 'settings.yaml'}: ")
     return layer
 
 
@@ -181,7 +242,7 @@ def merge_layers(user: Layer, project: Layer) -> Layer:
     """Combine user and project layers; the project wins (ADR-0033 §Precedence).
 
     Named entries (skills, subagents, commands, docs, MCP servers): same name,
-    project wins. Hooks: union, user first; the project removes a user hook
+    project wins; an MCP server the project sets to ``null`` is removed. Hooks: union, user first; the project removes a user hook
     only by naming it in ``hooks.yaml: disable``. Settings: deep merge, project
     wins, except permission lists, which are unioned so a user-level deny can
     never be dropped by a project.
@@ -190,6 +251,8 @@ def merge_layers(user: Layer, project: Layer) -> Layer:
     merged.agents_md = project.agents_md or user.agents_md
     for attr in ("docs", "skills", "subagents", "commands", "mcp_servers"):
         setattr(merged, attr, {**getattr(user, attr), **getattr(project, attr)})
+    for name in project.removed_mcp_servers:
+        merged.mcp_servers.pop(name, None)
     merged.hooks_dir = project.hooks_dir or user.hooks_dir
     disabled = set(project.disabled_hooks)
     merged.hooks = [h for h in user.hooks if h.name not in disabled] + list(

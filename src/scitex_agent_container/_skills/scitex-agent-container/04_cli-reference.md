@@ -45,10 +45,11 @@ Delegates the heavy lifting to [`scitex-container`](https://github.com/ywatanabe
 | `sac image create-sandbox SOURCE --yes` | Create sandbox; `--dry-run` previews arguments. |
 | `sac image update SANDBOX [-p PKG] --yes` | Upgrade sandbox packages (default `scitex[all]`); `--dry-run` previews arguments offline. |
 | `sac image freeze SANDBOX OUT.sif` | Bake a sandbox back into an immutable SIF. |
-| `sac image list` | Installed SIF versions on disk. |
+| `sac image list` | Installed SIF versions. |
+| `sac image list-outdated [IMAGE ...]` | Images with old packages. |
 | `sac image switch <version> [--layer base] --yes` | Switch SAC live links; `--dry-run` previews arguments only. |
-| `sac image rollback [--layer base] --yes` | Restore the immediately older SAC image. |
-| `sac image status` | Unified container dashboard (active version, sandboxes, sizes). |
+| `sac image rollback [--layer base] --yes` | Restore the previous SAC image. |
+| `sac image status` | Active image of each SAC layer. |
 | `sac image show-snapshot [-o env.json]` | Backend metadata + lock hashes; use `image status` for named SAC layers. |
 
 Typical "scitex updates often" cycle:

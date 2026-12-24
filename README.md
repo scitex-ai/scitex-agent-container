@@ -211,7 +211,9 @@ not copy policy rules into hooks, skills, prompts, or docs. See
 In the fleet dashboard, Enter or Ctrl/Command+Enter sends in place from either
 composer; Shift+Enter inserts a newline. Messages travel through the authenticated
 host listener, so a Docker dashboard can reach host-loopback bridges. An accepted
-receipt means completion is pending. Refusals retain the draft; an uncertain
+receipt means completion is pending; the page then asks for up to 15 minutes, while
+that agent is shown, and says whether the agent finished, failed or gave no result
+yet. A terminal agent reports only that it received the message. Refusals retain the draft; an uncertain
 outcome blocks another submission of that same draft until the operator checks
 the agent. Dispatch IDs correlate requests; they are not durable cross-worker
 delivery deduplication.
@@ -328,6 +330,7 @@ sac image create-sandbox SOURCE --yes                  # SIF → writable sandbo
 sac image update  SANDBOX [-p PKG] --yes        # pip install --upgrade
 sac image freeze  SANDBOX OUT.sif         # sandbox → SIF
 sac image list                            # installed versions
+sac image list-outdated [IMAGE ...]       # old packages, and which agents use them
 sac image switch VERSION [--layer base] --yes   # atomic dual-link flip
 sac image rollback [--layer base] --yes         # restore previous layer image
 sac image status                          # unified dashboard

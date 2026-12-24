@@ -102,6 +102,12 @@ for _name in (
 # secret files"; a test that needs some names its own.
 os.environ["SAC_SECRETS_ENVRC"] = "/nonexistent/tests-read-no-secrets"
 
+# --- NEVER let a test read the operator's shared agent folder ---------------
+# A Hermes profile takes skills and MCP servers from
+# ``~/.scitex/agent-container/.agents``; on a self-hosted runner that is real.
+# A path that does not exist means "no shared folder".
+os.environ["SAC_AGENTS_DIR"] = "/nonexistent/tests-have-no-shared-agent-folder"
+
 # --- NEVER let a test drive the LIVE listen watchdog ----------------------
 # `scripts/systemd/sac-listen-health-probe.sh` persists a FAILURE LEDGER at
 #   $HOME/.scitex/agent-container/runtime/listen-health.state

@@ -118,6 +118,14 @@ each generated profile's `scitex-skills/`, and audits the projection manifest.
 `skills.external_dirs`. This makes installed skills available inside Apptainer
 without requiring the host package source path to be mounted into the image.
 
+`runtimes/_hermes_neutral.py` then adds the shared agent folder (ADR-0033),
+`~/.scitex/agent-container/.agents` with the workdir project's
+`.scitex/agent-container/.agents` on top: skills are copied into
+`neutral-skills/`, and `mcp.yaml` servers go under the agent's own `.mcp.json`
+(the agent wins, `null` removes). `exclude_skills` applies, an installed
+package's skill of the same name wins, private skills (`private`, `…-private`)
+are never handed over, and a sealed agent gets none of it.
+
 Load the owning package's leaf on demand:
 
 ```bash

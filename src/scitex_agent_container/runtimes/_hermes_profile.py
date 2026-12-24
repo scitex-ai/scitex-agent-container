@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import secrets
 import shlex
@@ -29,7 +28,14 @@ from ._hermes_mcp_env import (  # noqa: F401 (moved; names kept importable here)
     _MCP_SAC_ENV_REFS,
     _bind_mcp_runtime_env,
     _host_pgpass_source,
+    _mcp_servers,
+    _selected_server_names,
     _validate_mcp_pg_credentials,
+)
+from ._hermes_neutral import (
+    materialize_neutral_skills,
+    neutral_layer_for,
+    neutral_mcp_baseline,
 )
 from ._hermes_profile_logs import ensure_hermes_log_files
 from ._hermes_skills import materialize_installed_skills
@@ -157,64 +163,6 @@ def _launch_plan(config: AgentConfig, *, launch_mode: str = "headless") -> Launc
         agent_name=config.name,
         session_id=session_id,
     )
-
-
-def _selected_server_names(channels: Sequence[str] | None) -> set[str]:
-    """Return the MCP names explicitly selected by ``server:<name>`` rails."""
-    selected: set[str] = set()
-    for raw in channels or ():
-        channel = str(raw).strip()
-        if channel.startswith("server:") and channel.removeprefix("server:"):
-            selected.add(channel.removeprefix("server:"))
-    return selected
-
-
-def _mcp_servers(
-    home: Path, *, channels: Sequence[str] | None = None
-) -> tuple[dict[str, dict[str, Any]], list[str]]:
-    source = home / ".mcp.json"
-    if not source.is_file():
-        return {}, []
-    try:
-        raw = json.loads(source.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise RuntimeError(
-            f"cannot translate Hermes MCP config {source}: {exc}"
-        ) from exc
-    servers = raw.get("mcpServers") if isinstance(raw, dict) else None
-    if not isinstance(servers, dict):
-        return {}, []
-    translated: dict[str, dict[str, Any]] = {}
-    eager_toolsets: list[str] = []
-    selected = _selected_server_names(channels)
-    for name, entry in servers.items():
-        if not isinstance(name, str) or not isinstance(entry, dict):
-            continue
-        if entry.get("alwaysLoad") is not True and name not in selected:
-            continue
-        eager_toolsets.append(f"mcp-{name}")
-        rendered = {
-            key: value
-            for key, value in entry.items()
-            if key not in {"type", "alwaysLoad"}
-        }
-        command = Path(str(rendered.get("command", ""))).name
-        is_cards = name in {"cards", "scitex-cards"} or command == "scitex-cards"
-        args = rendered.get("args")
-        if (
-            is_cards
-            and isinstance(args, list)
-            and args[:2] == ["mcp", "start"]
-            and "--tools-only" not in args
-        ):
-            # Hermes receives Cards notifications through SAC's durable,
-            # terminal-visible ingress worker. Running Cards' Claude-specific
-            # poller here would consume the same inbox a second time and emit
-            # custom notifications Hermes ignores. Keep the stdio tools and
-            # their SCITEX_CARDS_AGENT_ID, disable only that duplicate poller.
-            rendered["args"] = [*args, "--tools-only"]
-        translated[name] = rendered
-    return translated, eager_toolsets
 
 
 def _sac_profile_env(
@@ -426,9 +374,12 @@ def materialize_hermes_profile(
         setup_mcp_config(config, str(resolved_upper))
         targets.append(resolved_upper)
     system_prompt = _verified_instruction_text(config, targets)
-    skill_dirs = materialize_installed_skills(
-        config, [target / ".hermes" for target in targets]
-    )
+    profiles = [target / ".hermes" for target in targets]
+    neutral = neutral_layer_for(config)
+    skill_dirs = [
+        *materialize_installed_skills(config, profiles),
+        *materialize_neutral_skills(config, neutral, profiles),
+    ]
     api_key = ensure_api_key(state_dir)
     provider_key = _profile_primary_key(config)
     rendered = compile_hermes_config(
@@ -454,7 +405,9 @@ def materialize_hermes_profile(
         }
     }
     servers, eager_toolsets = _mcp_servers(
-        home, channels=getattr(config.claude, "channels", None)
+        home,
+        channels=getattr(config.claude, "channels", None),
+        shared=neutral_mcp_baseline(config, neutral),
     )
     if servers:
         _bind_mcp_runtime_env(config, servers)
@@ -527,9 +480,12 @@ def materialize_hermes_tui_profile(
         targets.append(resolved_upper)
     system_prompt = _verified_instruction_text(config, targets)
     provider_key = _profile_primary_key(config)
-    skill_dirs = materialize_installed_skills(
-        config, [target / ".hermes" for target in targets]
-    )
+    profiles = [target / ".hermes" for target in targets]
+    neutral = neutral_layer_for(config)
+    skill_dirs = [
+        *materialize_installed_skills(config, profiles),
+        *materialize_neutral_skills(config, neutral, profiles),
+    ]
     rendered = compile_hermes_config(
         plan,
         workdir=str(config.workdir),
@@ -543,7 +499,9 @@ def materialize_hermes_tui_profile(
     )
     _apply_verified_route(rendered, selection)
     servers, eager_toolsets = _mcp_servers(
-        home, channels=getattr(config.claude, "channels", None)
+        home,
+        channels=getattr(config.claude, "channels", None),
+        shared=neutral_mcp_baseline(config, neutral),
     )
     rendered.setdefault("skills", {})["external_dirs"] = skill_dirs
     if servers:

@@ -288,3 +288,161 @@ def test_the_recipient_changes_before_the_details_have_loaded(browser_page):
         page.evaluate("() => { loadIntoPanel('/gamma/?partial=1'); }")
     # Assert
     assert composer_state(page)[0] == "/gamma/message"
+
+
+EXCHANGE = "xch_20261224T000000Z_gui_fixture_abcdef"
+RUNNING = {"state": "running", "final": False, "message": "Working on it."}
+FINISHED = {"state": "finished", "final": True, "message": "It has finished."}
+FAILED = {"state": "failed", "final": True, "message": "It has failed."}
+
+
+def accept_messages(page, *answers):
+    """Every message is accepted; the exchange then gives ``answers`` in turn,
+    the last one again and again. Returns the addresses asked."""
+    asked = []
+
+    def accept(route):
+        route.fulfill(
+            json={
+                "ok": True,
+                "state": "accepted",
+                "message": "Accepted; completion is pending.",
+                "exchange_id": EXCHANGE,
+            }
+        )
+
+    def report(route):
+        answer = answers[min(len(asked), len(answers) - 1)]
+        asked.append(route.request.url)
+        if answer is None:
+            route.fulfill(status=502, content_type="text/html", body="Bad gateway")
+        else:
+            route.fulfill(json=answer)
+
+    page.route("https://dashboard.example/*/message", accept)
+    page.route("https://dashboard.example/*/exchanges/*", report)
+    return asked
+
+
+def send_to(page, name):
+    choose(page, name)
+    shown_thread(page, name)
+    page.locator("textarea").first.fill("Disposable browser fixture")
+    page.locator("textarea").first.press("Enter")
+    notice(page, "Accepted; completion is pending.").wait_for()
+
+
+def notice(page, text):
+    return page.locator(f"[data-composer-error]:visible:text-is('{text}')")
+
+
+def let_time_pass(page, minutes):
+    """Move the clock of the page; the short real wait lets answers arrive.
+    A step is shorter than the time limit of one request (20 s), which runs on
+    the same clock."""
+    for _ in range(4 * minutes):
+        page.clock.run_for(15_000)
+        page.wait_for_timeout(30)
+
+
+def test_an_accepted_message_is_followed_until_it_has_finished(browser_page):
+    # Arrange
+    page = browser_page
+    mount_two_agents(page)
+    asked = accept_messages(page, RUNNING, FINISHED)
+    # Act
+    send_to(page, "alpha")
+    notice(page, "It has finished.").wait_for()
+    # Assert
+    assert asked == [f"https://dashboard.example/alpha/exchanges/{EXCHANGE}"] * 2
+
+
+def test_a_failed_message_is_shown_as_an_error(browser_page):
+    # Arrange
+    page = browser_page
+    mount_two_agents(page)
+    accept_messages(page, FAILED)
+    # Act
+    send_to(page, "alpha")
+    notice(page, "It has failed.").wait_for()
+    # Assert
+    assert notice(page, "It has failed.").get_attribute("class") == "agents-bannor err"
+
+
+def test_an_answer_that_cannot_be_read_does_not_end_the_following(browser_page):
+    # Arrange
+    page = browser_page
+    mount_two_agents(page)
+    asked = accept_messages(page, None, FINISHED)
+    # Act
+    send_to(page, "alpha")
+    notice(page, "It has finished.").wait_for()
+    # Assert
+    assert len(asked) == 2
+
+
+def test_a_result_is_not_shown_under_another_agent(browser_page):
+    # Arrange — the answer about alpha is held back until gamma is shown.
+    page = browser_page
+    mount_two_agents(page)
+    accept_messages(page, FINISHED)
+    held = []
+    page.route("https://dashboard.example/alpha/exchanges/*", held.append)
+    with page.expect_request("**/alpha/exchanges/*"):
+        send_to(page, "alpha")
+    choose(page, "gamma")
+    shown_thread(page, "gamma")
+    # Act
+    with page.expect_response("**/alpha/exchanges/*") as answer:
+        held[0].fulfill(json=FINISHED)
+    answer.value.finished()
+    page.evaluate("() => new Promise((done) => setTimeout(done, 50))")
+    # Assert
+    assert page.locator("[data-composer-error]:visible").count() == 0
+
+
+def test_nothing_is_asked_about_an_agent_that_is_no_longer_shown(browser_page):
+    # Arrange
+    page = browser_page
+    page.clock.install()
+    mount_two_agents(page)
+    asked = accept_messages(page, RUNNING)
+    send_to(page, "alpha")
+    choose(page, "gamma")
+    shown_thread(page, "gamma")
+    asked.clear()
+    # Act
+    let_time_pass(page, 5)
+    # Assert
+    assert asked == []
+
+
+def test_the_page_stops_asking_after_a_while(browser_page):
+    # Arrange
+    page = browser_page
+    page.clock.install()
+    mount_two_agents(page)
+    asked = accept_messages(page, RUNNING)
+    send_to(page, "alpha")
+    # Act
+    let_time_pass(page, 20)
+    # Assert
+    assert (
+        len(asked),
+        "No result yet" in page.locator("[data-composer-error]").inner_text(),
+    ) == (20, True)
+
+
+def test_the_page_stops_asking_when_it_is_left(browser_page):
+    # Arrange
+    page = browser_page
+    page.clock.install()
+    mount_two_agents(page)
+    asked = accept_messages(page, RUNNING)
+    send_to(page, "alpha")
+    page.evaluate("() => window.dispatchEvent(new PageTransitionEvent('pagehide'))")
+    asked.clear()
+    # Act
+    let_time_pass(page, 5)
+    # Assert
+    assert asked == []

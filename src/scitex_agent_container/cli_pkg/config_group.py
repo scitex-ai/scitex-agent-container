@@ -26,6 +26,7 @@ def _claude_user_dir() -> Path:
 
 def _resolve(scope: str, source: str | None, target: str | None):
     from .._neutral_config import (
+        NeutralConfigError,
         find_project_root,
         load_layer,
         project_layer_root,
@@ -45,7 +46,10 @@ def _resolve(scope: str, source: str | None, target: str | None):
         dest = Path(target) if target else root / ".claude"
     if not src.is_dir():
         raise click.UsageError(f"no neutral layer at {src}")
-    return load_layer(src), dest
+    try:
+        return load_layer(src), dest
+    except NeutralConfigError as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 def _plan(harness: str, scope: str, source: str | None, target: str | None):
@@ -64,7 +68,7 @@ _harness_opt = click.option(
     type=click.Choice(HARNESSES),
     default="claude",
     show_default=True,
-    help="Native format to render (codex, gemini, hermes, opencode: planned, ADR-0033).",
+    help="Native format to render (Hermes agents get the layer when they start; codex, gemini, opencode: planned, ADR-0033).",
 )
 _scope_opt = click.option(
     "--scope",
