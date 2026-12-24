@@ -14,6 +14,7 @@ Verbs:
   switch       Atomically switch to a different version
   rollback     Restore the previous version
   status       Unified container dashboard
+  verify-no-secrets  Look for keys, private packages and own addresses in an image
   show-snapshot  Collect backend container/host metadata and lockfile hashes
 """
 
@@ -38,6 +39,8 @@ from . import (
     _image_sandbox_cmd,
     _image_source_build,
     _image_update_cmd,
+    _image_verify_secrets_cmd,
+    _image_workspace,
 )
 from ._helpers import HelpRecursiveGroup
 from ._helpers._console import logger
@@ -96,6 +99,9 @@ _LAYERS = {
     "proxy": "apptainer-proxy.def",
 }
 _DEFAULT_LAYER = "base"
+# What `sac image build` can build: the agent layers above, and the image for
+# customers of SciTeX Hub, which contains no sac and builds on none of them.
+_RECIPES = {**_LAYERS, _image_workspace.LAYER: _image_workspace.RECIPE}
 
 
 # ---------------------------------------------------------------------------
@@ -177,6 +183,7 @@ image_group.add_command(_image_disk_cmd.image_disk)
 image_group.add_command(_image_disk_cmd._legacy_disk)
 image_group.add_command(_image_activation_cmds.image_switch)
 image_group.add_command(_image_activation_cmds.image_rollback)
+image_group.add_command(_image_verify_secrets_cmd.image_verify_no_secrets)
 
 # Periodic remote bake (Spartan lease) + pull/verify/atomic-swap —
 # extracted to _image_remote_bake / _remote_bake_core (512-line budget).
@@ -188,7 +195,7 @@ image_group.add_command(_image_distribute_cmd.image_distribute)
 # build
 # ---------------------------------------------------------------------------
 @image_group.command("build")
-@click.argument("layer", type=click.Choice(list(_LAYERS)), default=_DEFAULT_LAYER)
+@click.argument("layer", type=click.Choice(list(_RECIPES)), default=_DEFAULT_LAYER)
 @click.option(
     "--sandbox",
     is_flag=True,
@@ -227,6 +234,15 @@ image_group.add_command(_image_distribute_cmd.image_distribute)
     "verify rebuild. Leaves the build UNMARKED (the use-time gate reads "
     "that as unverified).",
 )
+@click.option(
+    "--trial-source",
+    "trial_sources",
+    multiple=True,
+    metavar="REQUIREMENT",
+    help="Only for workspace: take a package from here because it is not on "
+    "PyPI yet, e.g. 'scitex-stats @ git+https://...@v1.4.2'. The result is "
+    "named scitex-workspace-trial and is not for customers.",
+)
 def image_build(
     layer: str,
     sandbox: bool,
@@ -235,6 +251,7 @@ def image_build(
     no_nice: bool,
     reproducible: bool,
     skip_verify: bool,
+    trial_sources: tuple[str, ...],
 ) -> None:
     """Build the :LAYER Apptainer SIF (default: base).
 
@@ -254,6 +271,7 @@ def image_build(
     Examples:
       $ sac image build                # apptainer :base SIF (default; OS + dev tools, ~15-25 min)
       $ sac image build scitex         # apptainer :scitex SIF (FROM :base + scitex[all], ~10-20 min)
+      $ sac image build workspace      # apptainer image for SciTeX Hub Workspaces (no agents)
       $ sac image build --sandbox      # writable sandbox dir
       $ sac image build --reproducible # round trip + .verified marker (~2x build time)
     """
@@ -263,8 +281,13 @@ def image_build(
     if flag_error:
         click.echo(f"error: {flag_error}", err=True)
         sys.exit(2)
+    workspace = layer == _image_workspace.LAYER
+    if workspace and reproducible:
+        raise click.UsageError("--reproducible is not available for workspace.")
+    if trial_sources and not workspace:
+        raise click.UsageError("--trial-source is only for workspace.")
 
-    def_path = _RECIPES_DIR / _LAYERS[layer]
+    def_path = _RECIPES_DIR / _RECIPES[layer]
     if not def_path.is_file():
         click.echo(f"error: recipe not found in wheel: {def_path}", err=True)
         sys.exit(1)
@@ -274,7 +297,8 @@ def image_build(
     # ``_ensure_containers_dir`` creates the artifact root.
     pkg_root = _RECIPES_DIR.parent
     try:
-        _image_source_build.assert_source_provenance(pkg_root)
+        if not workspace:  # it holds no code of sac
+            _image_source_build.assert_source_provenance(pkg_root)
     except _image_source_build.SourceProvenanceMismatch as exc:
         click.echo(f"error: {exc}", err=True)
         sys.exit(1)
@@ -287,10 +311,10 @@ def image_build(
     # left intact (no in-place clobber). A sandbox rebuild is still in
     # place. ``existing`` is the stable inner boot symlink for SIFs;
     # ``.stat()`` follows it to the live timestamped target.
-    artifact_dir = out_dir / f"sac-{layer}"
-    existing = artifact_dir / (
-        f"sac-{layer}.sandbox" if sandbox else f"sac-{layer}.sif"
+    image_name = (
+        _image_workspace.image_name(trial_sources) if workspace else f"sac-{layer}"
     )
+    existing = out_dir / image_name / f"{image_name}.{'sandbox' if sandbox else 'sif'}"
     if existing.exists():
         import datetime as _dt
 
@@ -374,15 +398,23 @@ def image_build(
         return
 
     try:
-        output = _build_layer_from_source(
-            layer=layer,
-            def_path=def_path,
-            pkg_root=pkg_root,
-            output_dir=out_dir,
-            sandbox=sandbox,
-            force=True,  # -y already gated above
-            bootstrap_sif=bootstrap_sif,
-        )
+        if workspace:
+            output = _image_workspace.build(
+                recipes_dir=_RECIPES_DIR,
+                output_dir=out_dir,
+                trial_sources=trial_sources,
+                sandbox=sandbox,
+            )
+        else:
+            output = _build_layer_from_source(
+                layer=layer,
+                def_path=def_path,
+                pkg_root=pkg_root,
+                output_dir=out_dir,
+                sandbox=sandbox,
+                force=True,  # -y already gated above
+                bootstrap_sif=bootstrap_sif,
+            )
     except (FileNotFoundError, RuntimeError) as exc:
         click.echo(f"error: apptainer build failed: {exc}", err=True)
         sys.exit(1)

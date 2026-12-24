@@ -428,31 +428,11 @@ EOF
     # carried; cv's old X-libs (libxcb1/libgl1/libglib2.0-0) are intentionally
     # ABSENT — scitex-cv went opencv-python-headless (cv2 libs bundled, zero
     # apt deps), so the federated set no longer carries them and the guard
-    # must not demand them. Written to a temp file via heredoc (self-contained
-    # — no committed baseline file to drift).
-    cat > /tmp/sac-baseline-apt.txt <<'EOF'
-ffmpeg
-portaudio19-dev
-texlive-latex-base
-texlive-latex-recommended
-texlive-latex-extra
-texlive-pictures
-texlive-plain-generic
-texlive-lang-english
-texlive-bibtex-extra
-biber
-texlive-fonts-recommended
-texlive-fonts-extra
-texlive-science
-texlive-publishers
-texlive-luatex
-texlive-xetex
-texlive-lang-cjk
-texlive-lang-chinese
-fonts-noto-cjk
-poppler-utils
-latexmk
-EOF
+    # must not demand them. The TeX part of the list is shared with the
+    # Workspace image (containers/parts).
+    PARTS=/opt/scitex-agent-container-src/src/scitex_agent_container/containers/parts
+    { printf "ffmpeg\nportaudio19-dev\n"; cat "$PARTS/tex-packages.txt"; } \
+        > /tmp/sac-baseline-apt.txt
     # Superset guard via the keystone's OWN verb (scitex-dev #256, shipped in
     # 0.20.1): ``check-superset`` reads the baseline file, compares it to the
     # aggregated federated set, and exits 0 GREEN / 1 RED (printing the
@@ -476,49 +456,9 @@ EOF
     # the real proof the headless wheel works with zero apt X-libs.
     pdflatex --version
     latexmk --version
-    # One English and one Japanese paper to PDF, and the text read back. A
-    # program that prints its version can still lack a style file or a font:
-    # until 2026-12-25 xelatex was here, xeCJK.sty was not, and no Japanese
-    # paper could be compiled.
-    #
-    # xeCJK takes Chinese fonts (Fandol) unless a paper names others. They lack
-    # Japanese forms such as U+8133, and the character is dropped from the PDF
-    # with a line in the log only. So Japanese fonts are the default here; a
-    # paper that names its own font still gets it. The test names no font and
-    # has such a character in it.
-    TEXCFG=/usr/local/share/texmf/tex/xelatex/xecjk
-    mkdir -p "$TEXCFG"
-    cat > "$TEXCFG/xeCJK.cfg" <<'EOF'
-\ProvidesFile{xeCJK.cfg}[2026/12/25 Japanese fonts by default]
-\setCJKmainfont{Noto Serif CJK JP}
-\setCJKsansfont{Noto Sans CJK JP}
-\setCJKmonofont{Noto Sans Mono CJK JP}
-EOF
-    mktexlsr /usr/local/share/texmf
-    PAPERS=$(mktemp -d)
-    cat > "$PAPERS/english.tex" <<'EOF'
-\documentclass{article}
-\usepackage{natbib,siunitx,tikz}
-\begin{document}
-The quick brown fox
-\end{document}
-EOF
-    cat > "$PAPERS/japanese.tex" <<'EOF'
-\documentclass{article}
-\usepackage{xeCJK}
-\begin{document}
-日本語の論文、脳波
-\end{document}
-EOF
-    (
-        cd "$PAPERS"
-        latexmk -pdf -interaction=nonstopmode -halt-on-error english.tex
-        latexmk -xelatex -interaction=nonstopmode -halt-on-error japanese.tex
-        pdftotext english.pdf - | grep -q "quick brown fox"
-        pdftotext japanese.pdf - | grep -q "日本語の論文、脳波"
-    ) > "$PAPERS/log" 2>&1 \
-        || { tail -40 "$PAPERS/log"; echo "FATAL: this image cannot turn a paper into a PDF (see above)" >&2; exit 1; }
-    rm -rf "$PAPERS"
+    # Japanese fonts as the default of XeLaTeX, then an English and a Japanese
+    # paper to PDF.
+    sh "$PARTS/japanese-papers.sh"
     ffmpeg -version
     /opt/venv-sac/bin/python -c 'import cv2; print(cv2.__version__)'
 
@@ -555,12 +495,7 @@ EOF
     /opt/venv-sac/bin/python -c 'from scitex._mcp import get_server; assert callable(get_server)'
 
     # ---- 6b. Japanese in plain matplotlib -------------------------------
-    # Matplotlib's default font has no Japanese and does not look for another
-    # one, so labels became boxes even with the font installed. Naming both
-    # families keeps DejaVu Sans for Latin text and uses Noto for the rest.
-    MPLRC=$(/opt/venv-sac/bin/python -c 'import matplotlib; print(matplotlib.get_data_path())')/matplotlibrc
-    sed -i 's/^#font\.family:.*/font.family: DejaVu Sans, Noto Sans CJK JP/' "$MPLRC"
-    /opt/venv-sac/bin/python -c 'import matplotlib as m; f=m.rcParamsDefault["font.family"]; assert f == ["DejaVu Sans", "Noto Sans CJK JP"], f'
+    sh "$PARTS/japanese-figures.sh" /opt/venv-sac/bin/python
 
     # ---- 7. Precompile the venv ----------------------------------------
     # uv installs without .pyc files and the image is read-only at run time,

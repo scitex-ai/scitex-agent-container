@@ -59,20 +59,9 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
     mkdir -p "$TMPDIR"
     chmod 1777 "$TMPDIR"
     trap 'rm -rf /opt/.sac-build-tmp' EXIT
-    # One dropped connection must not throw away the whole build: downloads are
-    # tried again. cargo does not retry a TLS error of git, hence the function.
-    printf 'retry = 5\nretry-connrefused\n' > "$TMPDIR/.curlrc"
-    export CURL_HOME="$TMPDIR"
-    echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-sac-retries
-    try_again() {
-        attempt=1
-        until "$@"; do
-            [ "$attempt" -lt 5 ] || return 1
-            echo "attempt $attempt failed, trying again: $*" >&2
-            sleep $((attempt * ${SAC_RETRY_WAIT:-15}))
-            attempt=$((attempt + 1))
-        done
-    }
+    # What the images have in common is in containers/parts. This one gives
+    # try_again() and makes curl and apt try again.
+    . /opt/scitex-agent-container-src/src/scitex_agent_container/containers/parts/downloads.sh
 
     # ---- 1. apt: system packages ---------------------------------------
     # Dev-CLIs ship from apt where Ubuntu 24.04 carries them — faster
@@ -381,21 +370,7 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
     rm -rf /opt/cargo/registry /opt/cargo/git
 
     # ---- 4a. yq — pulled as a static binary from mikefarah/yq --------
-    # ``yq`` is the YAML cousin of ``jq``; Ubuntu's ``yq`` apt package
-    # ships kislyuk/yq (a thin jq wrapper, different CLI surface), not
-    # the mikefarah Go binary that the rest of the SciTeX ecosystem
-    # uses. Pull the Go binary directly to /usr/local/bin so callers
-    # get the expected `.path | select(...)` syntax — non-interactive,
-    # single static binary, no runtime deps.
-    # PINNED for the same reason gdu is pinned in 4c: callers depend on a
-    # stable CLI surface across rebuilds, and ``releases/latest/download``
-    # silently retargets whenever upstream tags. v4.53.3 is what the live
-    # fleet image carries (verified in-image 2026-08-12).
-    YQ_VERSION=4.53.3
-    curl -fsSL \
-        "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64" \
-        -o /usr/local/bin/yq
-    chmod +x /usr/local/bin/yq
+    sh /opt/scitex-agent-container-src/src/scitex_agent_container/containers/parts/yq.sh
 
     # ---- 4c. gdu — dundee/gdu (pinned), NOT Ubuntu's gnu-disk-usage --
     # Ubuntu 24.04's apt `gdu` is the ambiguous "gnu-disk-usage" build

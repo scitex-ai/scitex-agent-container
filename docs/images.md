@@ -29,6 +29,8 @@ Built artifacts live under `~/.scitex/agent-container/containers/`, never in git
 ```
 <site-packages>/scitex_agent_container/containers/
   apptainer-{base,scitex}.def    ← canonical SSoT (`:base` includes Hermes)
+  apptainer-workspace.def        ← image for customers of SciTeX Hub
+  parts/                         ← TeX, fonts, repeated downloads: used by all
 ```
 
 ## Cross-package convention: `~/.scitex/<pkg>/{containers,bin}`
@@ -61,8 +63,12 @@ operator design 8566; ecosystem doctrine of minimal scope.
 ```bash
 sac image build           # :base SIF (default; OS + dev tools, ~15-25 min)
 sac image build scitex    # :scitex SIF (FROM :base + scitex[all], ~10-20 min)
+sac image build workspace # image for customers of SciTeX Hub: no agent, no SAC
 sac image build --sandbox # writable sandbox dir instead of frozen SIF
 ```
+
+`workspace` is not a layer of the agent images. It is described, together with
+`sac image verify-no-secrets`, in the skill page `24_image-build.md`.
 
 Builds and activation use a per-layer `.build.lock`. Keep each lock as its own
 regular file: symlinked, hard-linked, and non-regular entries are refused before

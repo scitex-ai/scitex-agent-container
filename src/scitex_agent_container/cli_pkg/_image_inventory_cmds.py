@@ -26,6 +26,7 @@ from pathlib import Path
 import click
 
 from .._logging import render_rich
+from . import _image_workspace
 from ._helpers import _json_flag
 
 
@@ -158,7 +159,7 @@ def image_list(as_json: bool) -> None:
 @click.command("status")
 @click.option("--json", "as_json", is_flag=True, help="Output as JSON.")
 def image_status(as_json: bool) -> None:
-    """Report the active immutable image for each SAC layer.
+    """Report the active immutable image for each SAC layer and the Workspace.
 
     \b
     Example:
@@ -169,8 +170,8 @@ def image_status(as_json: bool) -> None:
 
     apptainer = ig._load_apptainer()
     info = []
-    for layer in ig._LAYERS:
-        image_name = f"sac-{layer}"
+    names = [f"sac-{layer}" for layer in ig._LAYERS]
+    for image_name in (*names, _image_workspace.IMAGE_NAME):
         builds = apptainer.list_builds(ig._CONTAINERS_DIR, image_name)
         active = next((build for build in builds if build["active"]), None)
         if active is None:
