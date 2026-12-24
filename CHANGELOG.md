@@ -142,7 +142,7 @@ versioning follows [SemVer](https://semver.org/).
 ### Fixed
 - The agent image needs scitex-stats 1.4.2 or newer: older versions compute wrong
   p-values. It also needs figrecipe 0.57.2, scitex-session 0.9.3, scitex-live-paper
-  0.5.72 and scitex-writer 2.60.1. Before, a package index that was some minutes old
+  0.5.72 and scitex-writer 2.60.2. Before, a package index that was some minutes old
   could put an older version into the image without a word.
 - The lint rule STX-SAC004 no longer stops with a ValueError on Python 3.11 when a
   function holds an f-string with a full-width space or another character that needs

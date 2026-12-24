@@ -47,7 +47,7 @@ def _commands(name: str) -> str:
         ("apptainer-scitex.def", '"figrecipe>=0.57.2"'),
         ("apptainer-scitex.def", '"scitex-session>=0.9.3"'),
         ("apptainer-scitex.def", '"scitex-live-paper>=0.5.72"'),
-        ("apptainer-scitex.def", '"scitex-writer>=2.60.1"'),
+        ("apptainer-scitex.def", '"scitex-writer>=2.60.2"'),
     ],
 )
 def test_recipe_runs_the_command(recipe: str, command: str) -> None:
