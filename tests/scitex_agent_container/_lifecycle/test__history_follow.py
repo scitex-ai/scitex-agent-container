@@ -167,6 +167,19 @@ def test_the_next_start_still_finds_the_session_of_the_way_back(agent: Agent):
     assert config.claude.resume_id == back.session_id
 
 
+@pytest.mark.parametrize("pinned", [PINNED, ""])
+def test_a_repeated_start_goes_on_with_the_converted_session(agent: Agent, pinned: str):
+    # Arrange -- the first start converted, and then failed for another reason.
+    agent.say_in_claude(100)
+    first, second = agent.config("codex"), agent.config("codex")
+    first.claude.resume_id = second.claude.resume_id = pinned
+    done = agent.follow(first)
+    # Act
+    agent.follow(second)
+    # Assert
+    assert second.claude.resume_id == done.session_id
+
+
 def test_a_second_change_to_codex_takes_the_newest_claude_session(agent: Agent):
     # Arrange
     agent.say_in_claude(100)

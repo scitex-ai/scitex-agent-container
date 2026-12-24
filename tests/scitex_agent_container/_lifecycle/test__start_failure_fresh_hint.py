@@ -199,3 +199,12 @@ def test_an_unreadable_session_mode_still_offers_the_recovery():
     hint = fresh_retry_hint(config)
     # Assert
     assert "--fresh" in hint
+
+
+def test_a_question_on_the_screen_gets_no_advice_to_start_fresh():
+    # Arrange
+    config = _Cfg(name=f"freshhint-{uuid.uuid4().hex[:12]}", session="resume")
+    # Act
+    # Assert
+    with pytest.raises(RuntimeError, match="(?s)^(?!.*--fresh)"):
+        raise_start_failure(config, capture_fn=lambda _config: "\n  Hooks need review")

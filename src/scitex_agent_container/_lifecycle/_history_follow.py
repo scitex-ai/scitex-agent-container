@@ -39,9 +39,9 @@ _STORE = {
     "claude-code": "claude",
     "codex": "codex",
 }
-#: ``claude.resume_id`` names a session from before a change of harness. This
-#: file says in which session that conversation goes on.
-_NOTE = "claude_session.json"
+#: ``claude.resume_id`` names a session from before a change of harness, or none.
+#: This file says in which session of each harness that conversation goes on.
+_NOTE = "harness_sessions.json"
 
 
 @dataclass(frozen=True)
@@ -72,19 +72,25 @@ def _newest(files: list[Path]) -> Path | None:
     return max(files, key=lambda path: path.stat().st_mtime, default=None)
 
 
-def _pinned(config: Any, state_dir: Path) -> str:
-    """The Claude session this start would resume by id, or ``""``."""
-    from ..config._session_continuity import SESSION_RESUME
-
-    if _mode(config) != SESSION_RESUME:
-        return ""
+def _read_note(config: Any, state_dir: Path) -> dict[str, str]:
+    """The sessions noted for the id in the definition, by harness."""
     pinned = str(getattr(config.claude, "resume_id", "") or "").strip()
     try:
         note = json.loads((state_dir / _NOTE).read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return pinned
+        note = {}
     # A note about another id is from before the definition was changed.
-    return str(note["session"]) if note.get("pinned") == pinned else pinned
+    return note if note.get("pinned") == pinned else {"pinned": pinned}
+
+
+def _to_resume(config: Any, state_dir: Path, harness: str) -> str:
+    """The session ``harness`` would resume by id in this start, or ``""``."""
+    from ..config._session_continuity import SESSION_RESUME
+
+    if _mode(config) != SESSION_RESUME:
+        return ""
+    note = _read_note(config, state_dir)
+    return note.get(harness) or note["pinned"]
 
 
 def _claude_session(stores: _Stores, pinned: str) -> Path | None:
@@ -125,7 +131,7 @@ def _source(config: Any, state_dir: Path) -> tuple[str, Path | None, _Stores | N
     codex = _newest(list(stores.codex.rglob("rollout-*.jsonl")))
     if codex is None and target == "claude":
         return target, None, stores
-    claude = _claude_session(stores, _pinned(config, state_dir))
+    claude = _claude_session(stores, _to_resume(config, state_dir, "claude"))
     own, other = (claude, codex) if target == "claude" else (codex, claude)
     if other is None:
         return target, None, stores
@@ -163,11 +169,10 @@ def follow_history(
     from ..config._session_continuity import SESSION_RESUME
 
     target, source, stores = _source(config, state_dir)
-    pinned = str(getattr(config.claude, "resume_id", "") or "").strip()
     if source is None or stores is None:
-        if target == "claude":
-            # An earlier change of harness may have moved the pinned session on.
-            config.claude.resume_id = _pinned(config, state_dir) or pinned
+        if stores is not None and _mode(config) == SESSION_RESUME:
+            # An earlier change of harness may have moved the conversation on.
+            config.claude.resume_id = _to_resume(config, state_dir, target)
         return None
     try:
         done = convert_history(
@@ -185,9 +190,8 @@ def follow_history(
             f"converted for {target}: {exc}. Nothing was changed. Start it with "
             "the engine it had before, or with --fresh to begin empty."
         ) from exc
-    if target == "claude" and pinned:
-        note = {"pinned": pinned, "session": done.session_id}
-        (state_dir / _NOTE).write_text(json.dumps(note), encoding="utf-8")
+    note = {**_read_note(config, state_dir), target: done.session_id}
+    (state_dir / _NOTE).write_text(json.dumps(note), encoding="utf-8")
     config.claude.session = SESSION_RESUME
     config.claude.resume_id = done.session_id
     write_session_id(state_dir, done.session_id)

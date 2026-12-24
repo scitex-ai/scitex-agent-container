@@ -67,6 +67,12 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A Codex agent that waits at its question about hooks is no longer reported as
+  started. sac still leaves the answer to a person, and now says how to give it.
+- An agent starts again after a mount was added below a folder it had created
+  itself. Before: "destination ... doesn't exist in container".
+- A Codex TUI agent with `subscription.account: openai:*` can be restarted. The
+  check before the stop refused the name, although the start accepts it.
 - The test suite no longer reads the secret files of the account that runs it. On
   a self-hosted runner it loaded and decrypted them again and again; one test
   file takes 4 s instead of 62 s without that.

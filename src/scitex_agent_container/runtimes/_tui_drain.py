@@ -42,6 +42,8 @@ __all__ = [
 ]
 
 _MARKER = "? for shortcuts"
+_CODEX_BANNER = "OpenAI Codex (v"
+_CODEX_LOADING = "\n  Resuming session\u2026"
 
 
 def _resolve_settle(
@@ -101,6 +103,22 @@ def wait_for_settle(
             last = current
             stable_since = time_fn()
     return last
+
+
+def _waits_for_a_person(log, name: str, pane: str) -> bool:
+    """Whether Codex shows a question sac does not answer; say how to do it."""
+    question = _prompts.codex_blocking_modal(pane)
+    if question is None:
+        return False
+    log.error(
+        "%s is up, but Codex shows something that sac leaves to a person (%s); "
+        "no keys were sent. Look at it with `tmux attach -t %s`. Until then the "
+        "agent takes no message.",
+        name,
+        question,
+        name,
+    )
+    return True
 
 
 def drain_modals_until_ready(
@@ -168,14 +186,27 @@ def drain_modals_until_ready(
         pane = capture_fn(name)
         if pane.strip():
             last_pane = pane
-        if _prompts.codex_blocking_modal(pane):
-            log.error(
-                "Native boot for %s is blocked by a review/login/limit prompt; no keys sent",
-                name,
-            )
+        if _waits_for_a_person(log, name, pane):
             return False
         if _MARKER in pane or _prompts.is_ready(pane):
-            return True
+            if _CODEX_BANNER not in pane:
+                return True
+            if _CODEX_LOADING in pane:
+                # Codex may still put a question here, once it has loaded.
+                if poll_s > 0:
+                    sleep_fn(poll_s)
+                continue
+            # Codex draws its banner first and may put a question over it.
+            pane = wait_for_settle(
+                name,
+                capture_fn=capture_fn,
+                quiet_s=settle_quiet_s,
+                max_wait_s=settle_max_s,
+                poll_s=poll_s,
+                sleep_fn=sleep_fn,
+                time_fn=time_fn,
+            )
+            return not _waits_for_a_person(log, name, pane)
         modal = _prompts.detect(pane)
         if modal is None:
             # No known modal + not ready: claude is still rendering or running
@@ -217,10 +248,7 @@ def drain_modals_until_ready(
         )
         if settled.strip():
             last_pane = settled
-        if _prompts.codex_blocking_modal(settled):
-            log.error(
-                "Native boot for %s became blocked while settling; no keys sent", name
-            )
+        if _waits_for_a_person(log, name, settled):
             return False
         if _MARKER in settled or _prompts.is_ready(settled):
             return True
