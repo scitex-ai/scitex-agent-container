@@ -13,6 +13,8 @@ versioning follows [SemVer](https://semver.org/).
   `texlive-lang-chinese`, `fonts-noto-cjk` and `poppler-utils` are part of it, and
   scitex-writer is at least 2.59.0. The build turns one English and one Japanese paper
   into a PDF, reads the text back, and stops when that fails.
+  xeCJK uses the Noto Japanese fonts when a paper names none: its Chinese default
+  dropped characters such as U+8133 from the PDF without an error.
 - The image build tries a failed download again, up to five times. Before, one dropped
   connection threw away the whole build.
 - `sac sandbox exec-agent NAME --input DIR --prompt-file FILE --expect FILE --out DIR
