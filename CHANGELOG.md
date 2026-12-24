@@ -78,6 +78,11 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac install-shell-completion` no longer writes into `~/.bashrc` or `~/.zshrc`.
+  It writes one file each for `sac` and `scitex-agent-container` into the folder
+  that the shell already searches, also where the rc file is kept in git. For zsh
+  it prints the line your configuration needs. Old lines that end in
+  `# sac-completion: ...` stay and do no harm; you can delete them.
 - `sac dev skills install` puts the skills where scitex-dev looks for them,
   `~/.scitex/skills/agent-container/public/`. Before, they went to the deprecated
   folder `~/.scitex/dev/skills`. It now also links them into `~/.agents/skills`
