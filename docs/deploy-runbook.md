@@ -135,8 +135,8 @@ Install the new release in an environment of its own and run there, once per
 database, with a login that may act as `scitex_store_owner`:
 
 ```bash
-export OWNER_DSN="postgresql://migration_login@db.example.org/example"
-MIGRATE="python -m scitex_dev store migrate --dsn $OWNER_DSN \
+export SCITEX_AGENT_CONTAINER_OWNER_DSN="postgresql://migration_login@db.example.org/example"
+MIGRATE="python -m scitex_dev store migrate --dsn $SCITEX_AGENT_CONTAINER_OWNER_DSN \
   --owner-role scitex_store_owner \
   --schema scitex_agent_container._state._store_not_ready:all_schemas"
 $MIGRATE --dry-run    # shows what is missing, changes nothing

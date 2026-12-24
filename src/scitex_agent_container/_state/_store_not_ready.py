@@ -112,14 +112,14 @@ def not_ready_message(exc: BaseException) -> str | None:
         command = (
             f'{sys.executable} -c "import os; from {module} import {attr} as s; '
             "from scitex_dev.store import StoreTarget, provision_store_acl as p; "
-            "print(p(StoreTarget.postgres(os.environ['OWNER_DSN'], "
+            "print(p(StoreTarget.postgres(os.environ['SCITEX_AGENT_CONTAINER_OWNER_DSN'], "
             f"pkg='sac', name='{name}'), s(), owner_role='{owner}'))\""
         )
         who = f"a database login that inherits the rights of {owner}, or a superuser"
     else:
         missing = f"table {drift.table} lacks {drift.describe()}"
         command = (
-            f'{sys.executable} -m scitex_dev store migrate --dsn "$OWNER_DSN" '
+            f'{sys.executable} -m scitex_dev store migrate --dsn "$SCITEX_AGENT_CONTAINER_OWNER_DSN" '
             f"--owner-role {owner} --schema {SCHEMA_FACTORIES[name]}"
         )
         who = f"a database login that may act as {owner}, the owner of the tables"
@@ -127,7 +127,7 @@ def not_ready_message(exc: BaseException) -> str | None:
         f"the database is older than this sac: {missing}.\n"
         f"Database: {target.locator}\n"
         f"Run once: {command}\n"
-        f"Who: {who}. OWNER_DSN is the address of the same database with that "
+        f"Who: {who}. SCITEX_AGENT_CONTAINER_OWNER_DSN is the address of the same database with that "
         "login. An older sac keeps working afterwards."
     )
 

@@ -202,7 +202,7 @@ def test_printed_command_makes_the_table_writable_again(old_database: str) -> No
     command = re.search(r"^Run once: (.*)$", message, re.M).group(1)
     subprocess.run(
         ["bash", "-c", command],
-        env={**os.environ, "OWNER_DSN": old_database},
+        env={**os.environ, "SCITEX_AGENT_CONTAINER_OWNER_DSN": old_database},
         check=True,
         capture_output=True,
     )
