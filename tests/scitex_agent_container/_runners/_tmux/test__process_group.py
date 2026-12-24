@@ -4,9 +4,13 @@ import os
 import signal
 import subprocess
 import sys
+from dataclasses import replace
+from pathlib import Path
 
 from scitex_agent_container._runners._tmux._process_group import (
     ProcessIdentity,
+    _control_group_members,
+    _is_dedicated_to,
     capture_owned_process_group,
     capture_owned_process_tree,
     terminate_owned_process_group,
@@ -120,6 +124,7 @@ def test_dedicated_cgroup_kill_catches_process_absent_from_snapshot() -> None:
     stopped = terminate_owned_process_tree(
         (identity,),
         killpg_fn=record_group_signal,
+        cgroup_members_fn=lambda _group: (identity,),
         cgroup_empty_fn=lambda _group: next(empty_answers),
         cgroup_kill_fn=record_cgroup_kill,
     )
@@ -131,3 +136,135 @@ def test_dedicated_cgroup_kill_catches_process_absent_from_snapshot() -> None:
             ("cgroup.kill", "/sac-test.scope"),
         ],
     )
+
+
+# No test below touches a real cgroup or a pane: these process ids are above
+# the largest one Linux gives out, and every signal goes to a recorder.
+_PANE = ProcessIdentity(
+    pid=999_999_991,
+    parent_pid=1,
+    process_group=999_999_991,
+    session=999_999_991,
+    start_time=1,
+    uid=os.getuid(),
+    state="S",
+    control_group="/sac-test.scope",
+)
+
+
+def _other(pid: int, *, parent: int = 1, session: int | None = None, start: int = 2):
+    """A process in the same cgroup that is not in the snapshot."""
+    leader = pid if session is None else session
+    return replace(
+        _PANE,
+        pid=pid,
+        parent_pid=parent,
+        process_group=leader,
+        session=leader,
+        start_time=start,
+    )
+
+
+def _stop_with_members(members):
+    """Stop the pane's tree in a cgroup holding ``members``; return the effects."""
+    effects: list[str] = []
+    child = _other(999_999_992, parent=_PANE.pid)
+    stopped = terminate_owned_process_tree(
+        (_PANE, child),
+        term_timeout_s=0.0,
+        kill_timeout_s=0.0,
+        killpg_fn=lambda pgid, _sig: effects.append(f"signal {pgid}"),
+        cgroup_members_fn=lambda _group: members,
+        cgroup_empty_fn=lambda _group: False,
+        cgroup_kill_fn=lambda group: bool(effects.append(f"cgroup.kill {group}")),
+    )
+    return stopped, effects
+
+
+def test_a_cgroup_with_a_process_of_somebody_else_is_not_killed() -> None:
+    # Arrange: another pane of a tmux server that made no scope per pane.
+    members = (_PANE, _other(999_999_980))
+    # Act
+    outcome = _stop_with_members(members)
+    # Assert
+    assert outcome == (False, [])
+
+
+def test_a_cgroup_that_cannot_be_read_is_not_killed() -> None:
+    # Arrange
+    members = None
+    # Act
+    outcome = _stop_with_members(members)
+    # Assert
+    assert outcome == (False, [])
+
+
+def test_a_grandchild_started_after_the_snapshot_belongs_to_the_pane() -> None:
+    # Arrange: listed before its parent, to need more than one pass.
+    members = (
+        _other(999_999_970, parent=999_999_980),
+        _other(999_999_980, parent=_PANE.pid),
+        _PANE,
+    )
+    # Act
+    dedicated = _is_dedicated_to(members, (_PANE,))
+    # Assert
+    assert dedicated is True
+
+
+def test_an_orphan_in_the_session_of_the_pane_belongs_to_the_pane() -> None:
+    # Arrange: its parent is gone, but only a descendant can be in this session.
+    members = (_PANE, _other(999_999_980, parent=1, session=_PANE.pid))
+    # Act
+    dedicated = _is_dedicated_to(members, (_PANE,))
+    # Assert
+    assert dedicated is True
+
+
+def test_a_reused_process_id_does_not_belong_to_the_pane() -> None:
+    # Arrange: same number as the pane, but born later.
+    members = (replace(_PANE, start_time=99),)
+    # Act
+    dedicated = _is_dedicated_to(members, (_PANE,))
+    # Assert
+    assert dedicated is False
+
+
+def _fake_cgroup(tmp_path: Path, pids: str) -> Path:
+    nested = tmp_path / "cgroup" / "sac-test.scope" / "nested"
+    nested.mkdir(parents=True)
+    (nested.parent / "cgroup.procs").write_text("")
+    (nested / "cgroup.procs").write_text(pids)
+    return tmp_path / "cgroup"
+
+
+def test_members_of_nested_cgroups_are_read(tmp_path: Path) -> None:
+    # Arrange
+    cgroup_root = _fake_cgroup(tmp_path, f"{os.getpid()}\n")
+    # Act
+    members = _control_group_members("/sac-test.scope", cgroup_root=cgroup_root)
+    # Assert
+    assert [item.pid for item in members or ()] == [os.getpid()]
+
+
+def test_a_missing_cgroup_is_unknown_and_not_empty(tmp_path: Path) -> None:
+    # Arrange
+    cgroup_root = tmp_path / "cgroup"
+    # Act
+    members = _control_group_members("/sac-test.scope", cgroup_root=cgroup_root)
+    # Assert
+    assert members is None
+
+
+def test_a_member_whose_identity_cannot_be_read_makes_the_answer_unknown(
+    tmp_path: Path,
+) -> None:
+    # Arrange: the process exists, but its ``stat`` file is not there.
+    cgroup_root = _fake_cgroup(tmp_path, "4242\n")
+    (tmp_path / "proc" / "4242").mkdir(parents=True)
+    # Act
+    members = _control_group_members(
+        "/sac-test.scope", cgroup_root=cgroup_root, proc_root=tmp_path / "proc"
+    )
+    # Assert
+    assert members is None

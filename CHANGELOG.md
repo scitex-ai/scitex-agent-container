@@ -78,6 +78,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- Closing a tmux session of an agent no longer kills a whole control group in which
+  other programs run too. Before, every pane in a shared group could be
+  killed. sac now kills the group only when each process in it is proven to belong
+  to the agent, and otherwise says why it did not.
 - When a message to another agent got no answer and sac could not tell the operator
   about it, the report is now tried again later. Before, sac counted the failed
   try as done, and nobody was told.
