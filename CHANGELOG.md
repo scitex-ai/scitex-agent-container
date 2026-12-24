@@ -240,6 +240,10 @@ versioning follows [SemVer](https://semver.org/).
   with the HTTP 202 receipt every sender requires, serves
   `GET /v1/exchanges/<id>` with the delivery status and the reply, and accepts
   `exchange_id` on a retry without running the turn twice.
+- `sac accounts probe-api-keys --restart-capped` restarts an agent once for one
+  used-up quota. Before, one probe without an answer made sac forget that it had
+  already restarted the agent, and the agent lost its conversation again and
+  again until the quota was reset.
 
 
 ## [0.47.2] - 2026-12-24
