@@ -78,6 +78,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac agents health` and `sac agents start NAME --engine KEY` look only at the running
+  session to see which engine is in use. Before, a program left from an earlier
+  start was counted too, so they could report a wrong engine or refuse the start.
 - `sac agents status` no longer shows the Claude account and quota of the host for an
   agent that runs Codex, Hermes or OpenCode. These fields are now empty for it.
 - `sac doctor` on a busy host says "drift check timed out" when git is too slow.
