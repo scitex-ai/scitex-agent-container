@@ -281,7 +281,7 @@ class _MainGroup(LazyGroup):
         "list-auth-events": "Read the fleet auth timeline: 401s, rotations, restarts.",
         "pytest": "Run pytest on remote pools (Spartan SLURM, ...).",
         "worktree": "Git-worktree hygiene: report and reap safe, stale worktrees.",
-        "sandbox": "Sealed runs of plain commands (no agent harness, no model key).",
+        "sandbox": "Sealed runs: one command, or one task for a sealed agent.",
         "install-shell-completion": "Wire up `<TAB>` completion in the user's shell rc.",
         "print-shell-completion": "Print the shell-completion eval line (no install).",
     }
