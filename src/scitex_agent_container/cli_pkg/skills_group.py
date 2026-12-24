@@ -149,9 +149,11 @@ def skills_get(name: str, as_json: bool) -> None:
       $ sac dev skills get 01_installation
       $ sac dev skills get 02_quick-start --json
     """
+    from .._skill_pages import find_page
+
     root = _skills_root()
     target_stem = name[:-3] if name.endswith(".md") else name
-    match = next((p for p in _list_skill_files(root) if p.stem == target_stem), None)
+    match = find_page(target_stem, _list_skill_files(root))
     if match is None:
         click.echo(f"skill not found: {name}", err=True)
         available = ", ".join(p.stem for p in _list_skill_files(root)[:8])

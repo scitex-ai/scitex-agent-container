@@ -79,6 +79,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- The check of our skill pages runs. It looked for them in `tests/` and was always
+  skipped. Twelve pages shared their number with another page and have the numbers 60
+  to 71 now; `sac dev skills get` still finds them by the old name. (#1737)
 - Removed the CI workflow `spartan-capacity-canary`. It asked for a runner on
   Spartan, and there is none any more.
 - Agents never get the Cloudflare Global key, which may do anything on the account.

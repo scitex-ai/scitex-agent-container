@@ -46,14 +46,14 @@ has no lifecycle launch adapter; Command Code is unregistered. See
 - [06_http-api.md](06_http-api.md) — `POST /v1/turn` wire format (`spec.a2a.port` enables)
 
 ### Core
-- [01_config-v3.md](01_config-v3.md) — v3 format; dir-as-SSoT
-- [02_multiplexer.md](02_multiplexer.md) — vestigial; lead-only tmux wrap
-- [03_auto-accept.md](03_auto-accept.md) — modular prompt handlers
-- [04_resource-management.md](04_resource-management.md)
-- [05_resource-heartbeat.md](05_resource-heartbeat.md)
-- [06_env-injection-ports.md](06_env-injection-ports.md) — four env-injection ports
+- [60_config-v3.md](60_config-v3.md) — v3 format; dir-as-SSoT
+- [61_multiplexer.md](61_multiplexer.md) — vestigial; lead-only tmux wrap
+- [62_auto-accept.md](62_auto-accept.md) — modular prompt handlers
+- [63_resource-management.md](63_resource-management.md)
+- [64_resource-heartbeat.md](64_resource-heartbeat.md)
+- [65_env-injection-ports.md](65_env-injection-ports.md) — four env-injection ports
 - [07_a2a-protocol.md](07_a2a-protocol.md) — native A2A protocol (`sac a2a serve`)
-- [07-ext](07_a2a-protocol-extension-fields.md) — `x-scitex-agent-container.*` AgentCard fields
+- [66](66_a2a-protocol-extension-fields.md) — `x-scitex-agent-container.*` AgentCard fields
 - [08_templates.md](08_templates.md) — six pattern templates
 - [14](14_claude-session-state.md) — state-dir layout, auth precedence
 - [15_claude-session.md](15_claude-session.md) — SDK runner + `POST /v1/turn` inbound
@@ -72,8 +72,8 @@ has no lifecycle launch adapter; Command Code is unregistered. See
 - [24_image-build.md](24_image-build.md) — Apptainer image builds
 - [25_claude-setup-delivery.md](25_claude-setup-delivery.md) — home delivery
 - [26_credentials-rotation.md](26_credentials-rotation.md) — OAuth + auth mechanics
-- [26_credentials-rotation-host.md](26_credentials-rotation-host.md) — host refresh
-- [26-acct](26_credentials-account-selection.md) — boot account pin/picker + 7d policy
+- [70_credentials-rotation-host.md](70_credentials-rotation-host.md) — host refresh
+- [69](69_credentials-account-selection.md) — boot account pin/picker + 7d policy
 - [27_credentials-relogin.md](27_credentials-relogin.md) — re-login and 401 recovery
 - [28](28_credential-refresh.md) — refresh creds without restart; agents re-read next turn
 - [29_progress-reporting-to-lead.md](29_progress-reporting-to-lead.md) — milestone push via a2a_send
@@ -100,7 +100,7 @@ has no lifecycle launch adapter; Command Code is unregistered. See
 
 ### Lessons
 - [40_troubleshooting.md](40_troubleshooting.md) — troubleshooting
-- [40b](40_periodic-drive-consumer.md)
+- [71](71_periodic-drive-consumer.md)
 - [41](41_claude-worktree-relocation.md)
 
 ## Environment
@@ -109,8 +109,8 @@ has no lifecycle launch adapter; Command Code is unregistered. See
 - [21](21_cli-startup-budget.md) — keep `sac --help` < 500 ms via LazyGroup
 - [22](22_host-passthrough.md) — `spec.mounts`/`spec.user`/`spec.env`; host fs/git/gh
 - [23](23_telegram-integration.md) — Telegram wake contract, token resolution
-- [23-rail](23_telegram-rail-verdict.md) — rail up/down/unknown; `validate-telegram`
-- [23-1t1p](23_telegram-one-token-one-poller.md) — one token, one consumer
+- [68](68_telegram-rail-verdict.md) — rail up/down/unknown; `validate-telegram`
+- [67](67_telegram-one-token-one-poller.md) — one token, one consumer
 
 ## 30-second start
 
