@@ -50,6 +50,7 @@ Hard guarantees:
 from __future__ import annotations
 
 import os
+import re
 import signal
 from typing import Any, Callable, Iterable
 
@@ -96,17 +97,42 @@ def _default_iter_processes() -> Iterable[Any]:
     return psutil.process_iter(["pid", "cmdline", "environ"])
 
 
-def _cmdline_str(proc: Any) -> str:
-    """Best-effort cmdline string for ``proc``. ``""`` on any failure."""
+# Programs whose next argument names the server they run.
+_LAUNCHER = re.compile(r"(python[\d.]*|bun|bunx|node|npx|uv|uvx|deno|sh|bash)$")
+_NO_VALUE_FLAGS = frozenset({"-u", "-I", "-B", "-E", "-s", "-O", "-y", "--bun"})
+
+
+def _cmdline(proc: Any) -> list[str]:
+    """Best-effort argument list for ``proc``. ``[]`` on any failure."""
     try:
         info = getattr(proc, "info", None)
         if info is not None and "cmdline" in info:
             parts = info["cmdline"] or ()
         else:
             parts = proc.cmdline() or ()
-        return " ".join(str(p) for p in parts)
+        return [str(p) for p in parts]
     except Exception:  # stx-allow: fallback (reason: psutil raises NoSuchProcess / AccessDenied / ZombieProcess for normal race conditions — treat as "no cmdline visible" and skip the process)
-        return ""
+        return []
+
+
+def _server_label(cmdline: list[str]) -> str:
+    """The program and the module or script it runs, for the log.
+
+    Any other argument can be a token. An unknown option may take the next
+    argument as its value, so the search for the script ends there.
+    """
+    words = cmdline[0].split() if cmdline else []
+    program = os.path.basename(words[0]) if words else ""
+    if not _LAUNCHER.match(program):
+        return program
+    rest = [a for a in cmdline[1:] if a not in _NO_VALUE_FLAGS]
+    if rest[:1] == ["run"]:
+        rest = rest[1:]
+    if rest[:1] == ["-m"]:
+        return " ".join([program, *rest[:2]])
+    if rest and re.match(r"[^-=:\s][^=:\s]*$", rest[0]):
+        return f"{program} {rest[0]}"
+    return program
 
 
 def _environ(proc: Any) -> dict[str, str]:
@@ -219,8 +245,8 @@ def kill_orphan_mcp_children(
         env = _environ(proc)
         if not _belongs_to_agent(env, name):
             continue
-        cmdline = _cmdline_str(proc)
-        if not _looks_like_mcp_child(cmdline):
+        cmdline = _cmdline(proc)
+        if not _looks_like_mcp_child(" ".join(cmdline)):
             continue
         killed.append(pid)
         if dry_run:
@@ -230,10 +256,10 @@ def kill_orphan_mcp_children(
             killer(pid, signal.SIGKILL)
             log.info(
                 "orphan_mcp_cleanup: SIGKILL'd orphan MCP child pid=%d "
-                "for agent %r (cmdline=%r)",
+                "for agent %r (server=%r)",
                 pid,
                 name,
-                cmdline[:200],
+                _server_label(cmdline),
             )
         except Exception:  # stx-allow: fallback (reason: catch-all safety net — see inline comment above)
             log.debug(

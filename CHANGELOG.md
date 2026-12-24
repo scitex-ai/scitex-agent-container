@@ -262,6 +262,8 @@ versioning follows [SemVer](https://semver.org/).
   because a value can be a token or a password. This covers overridden fleet
   defaults, a setting that two `to_home` layers define differently, a value with
   an unexpanded `${VAR}`, and misplaced `raw_args`. They show the name only.
+- The log line about a stopped leftover MCP server names the program and its
+  module or script. Before, it showed all arguments, and one can be a token.
 
 
 ## [0.47.2] - 2026-12-24
