@@ -271,11 +271,8 @@ def test_listen_env_flags_uv_project_environment_follows_an_env_token(
     assert flags[idx - 1] == "--env"
 
 
-def _with_outbound(siblings: str, parent: str) -> SimpleNamespace:
-    outbound = SimpleNamespace(siblings=siblings, parent=parent)
-    return SimpleNamespace(
-        claude=SimpleNamespace(channels=[]), comms=SimpleNamespace(outbound=outbound)
-    )
+def _with_env(env: dict[str, str]) -> SimpleNamespace:
+    return SimpleNamespace(claude=SimpleNamespace(channels=[]), env=env)
 
 
 @pytest.fixture
@@ -289,23 +286,20 @@ def listener_key(sandboxed_home: Path) -> str:
     return "key-of-the-listener"
 
 
-def test_agent_that_may_send_to_nobody_gets_no_listener_key(listener_key: str) -> None:
+def test_spec_that_declares_the_listener_key_keeps_its_own_value(
+    listener_key: str,
+) -> None:
     # Arrange
-    config = _with_outbound("deny", "deny")
+    config = _with_env({"SAC_LISTEN_BEARER": "withheld"})
     # Act
     flags = listen_env_flags(config)
     # Assert
     assert not [f for f in flags if listener_key in f]
 
 
-@pytest.mark.parametrize(
-    "siblings,parent", [("allow", "allow"), ("deny", "allow"), ("allow", "deny")]
-)
-def test_agent_that_may_send_to_somebody_gets_the_listener_key(
-    listener_key: str, siblings: str, parent: str
-) -> None:
+def test_spec_that_does_not_declare_it_gets_the_listener_key(listener_key: str) -> None:
     # Arrange
-    config = _with_outbound(siblings, parent)
+    config = _with_env({"PGUSER": "somebody"})
     # Act
     flags = listen_env_flags(config)
     # Assert
