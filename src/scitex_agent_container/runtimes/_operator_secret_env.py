@@ -44,6 +44,11 @@ OPERATOR_SECRET_ENV_NAMES: tuple[str, ...] = (
     "SCITEX_CLOUDFLARE_API_TOKEN",
 )
 
+#: Names that never go to an agent, whatever its scope. With ``full`` scope the
+#: names come from the pool files, so leaving a name out of the list above is not
+#: enough: a pool file that defines it would still pass it on.
+NEVER_PASS = frozenset({"SCITEX_CLOUDFLARE_API_KEY", "SCITEX_CLOUDFLARE_EMAIL"})
+
 log = slogging.getLogger(__name__)
 
 
@@ -94,6 +99,7 @@ def operator_secret_env(
         )
     else:
         wanted = names
+    wanted = [name for name in wanted if name not in NEVER_PASS]
     pool = read_pool()
     if not pool.trusted:
         log.warning(

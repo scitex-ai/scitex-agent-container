@@ -178,3 +178,19 @@ def test_allowlist_carries_the_scoped_cloudflare_token() -> None:
     present = "SCITEX_CLOUDFLARE_API_TOKEN" in OPERATOR_SECRET_ENV_NAMES
     # Assert
     assert present
+
+
+def test_full_scope_never_passes_the_cloudflare_global_key(
+    tmp_path: Path, secrets_envrc: None
+) -> None:
+    # Arrange: a pool file that still defines the pair (fake values).
+    _real_pool_file(
+        tmp_path,
+        "export SCITEX_CLOUDFLARE_API_KEY=fake-global\n"
+        "export SCITEX_CLOUDFLARE_EMAIL=fake-mail\n"
+        "export SAC_TEST_EXTRA_KEY=eee\n",
+    )
+    # Act
+    out = operator_secret_env(full=True)
+    # Assert
+    assert out == {"SAC_TEST_EXTRA_KEY": "eee"}

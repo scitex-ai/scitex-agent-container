@@ -78,6 +78,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- Agents never get the Cloudflare Global key, which may do anything on the account.
+  They get the scoped token instead. This holds for full scope too, where every
+  name in the secret files is passed on.
 - The fleet page sends a message only to the agent that is shown. After a click on
   an agent of another host the message box kept the address of the agent before,
   and an answer that arrived late could bring that agent back. The address now
