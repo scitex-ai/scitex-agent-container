@@ -1,10 +1,13 @@
-"""``sac sandbox`` noun group — sealed runs that are not agents.
+"""``sac sandbox`` noun group — sealed runs that end by themselves.
 
 ``sac sandbox exec`` runs ONE plain command (no harness, no model key) with
 the guarantees of a sealed agent (``spec.sandbox``): ``--network none`` +
 the allowlisting egress proxy, the env seal, a fresh writable layer per run
 on durable disk, and ``<run_dir>/out/outcome.json``. See
 :mod:`scitex_agent_container._sandbox._exec` and ``docs/sandbox.md``.
+
+``sac sandbox exec-agent`` gives ONE task to a sealed agent and hands over the
+result folder (:mod:`scitex_agent_container._sandbox._agent_run`).
 """
 
 from __future__ import annotations
@@ -23,12 +26,14 @@ __all__ = ["sandbox_group"]
     context_settings={"help_option_names": ["-h", "--help"]},
 )
 def sandbox_group() -> None:
-    """Sealed runs of plain commands (no agent harness, no model key).
+    """Sealed runs of one command, or of one task for a sealed agent.
 
     \b
     Examples:
       $ sac sandbox exec --image ./img.sif --run-root /scratch/$USER/runs \\
             --timeout 60 -- python3 -c 'print(1+1)'
+      $ sac sandbox exec-agent reviewer --input ./paper --prompt-file task.md \\
+            --expect report.md --out ./review-1 --timeout 1800
     """
 
 
@@ -160,3 +165,103 @@ def sandbox_exec(
         err=True,
     )
     raise SystemExit(result.status)
+
+
+@sandbox_group.command("exec-agent")
+@click.argument("name")
+@click.option(
+    "--input",
+    "input_dir",
+    required=True,
+    type=click.Path(),
+    help="Folder the agent reads, as /task/inputs (read-only).",
+)
+@click.option(
+    "--prompt-file",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="The task, as text.",
+)
+@click.option(
+    "--expect",
+    multiple=True,
+    required=True,
+    metavar="FILE",
+    help="File the agent must write to /task/outputs (repeatable).",
+)
+@click.option(
+    "--out",
+    required=True,
+    type=click.Path(),
+    help="New folder for the results; refused when it exists.",
+)
+@click.option(
+    "--timeout",
+    "timeout_s",
+    type=float,
+    required=True,
+    help="Wall-clock limit in seconds.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Print the result as JSON.")
+def sandbox_exec_agent(
+    name, input_dir, prompt_file, expect, out, timeout_s, as_json
+) -> None:
+    """Give ONE task to the sealed agent NAME and wait for the result.
+
+    \b
+    OUT appears when the run is over:
+      outputs/      what the agent wrote
+      evidence/     conversation, network log, outcome.json, input sha256
+      result.json   status, reason, working time, token counts
+
+    \b
+    Exit status: 0 finished; 3 an expected file is missing; 4 the agent
+    failed; 96 could not start; 124 time over; 2 wrong use. sac does not look
+    into the files.
+
+    \b
+    Example:
+      $ sac sandbox exec-agent reviewer --input ./paper --prompt-file task.md \\
+            --expect report.md --expect report.json --out ./review-1 \\
+            --timeout 1800 --json
+    """
+    from pathlib import Path
+
+    from .._sandbox._agent_run import (
+        EXIT_CODES,
+        admit_start,
+        build_task,
+        run_agent_task,
+    )
+    from ..config import load_config
+    from ..config._resolve import resolve_config
+
+    status = "could-not-start"
+    try:
+        path = resolve_config(name)
+        task = build_task(
+            load_config(path),
+            input_dir=input_dir,
+            prompt=Path(prompt_file).read_text(encoding="utf-8"),
+            expect=expect,
+            out=out,
+            timeout_s=timeout_s,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        raise click.UsageError(str(exc)) from exc
+    try:
+        admit_start(task.config, path)
+        result = run_agent_task(task)
+        status, reason, record = result.status, result.reason, result.record
+    except Exception as exc:  # every refusal reaches the caller as a record
+        reason = str(exc)
+        record = {
+            "status": status,
+            "exit_code": EXIT_CODES[status],
+            "reason": reason,
+            "agent": task.config.name,
+        }
+    if as_json:
+        click.echo(json.dumps(record, indent=2))
+    click.echo(f"[sac-sandbox] {status}: {reason}", err=True)
+    raise SystemExit(EXIT_CODES[status])

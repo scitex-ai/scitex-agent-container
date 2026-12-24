@@ -83,3 +83,29 @@ def test_tmp_run_root_is_a_usage_error(tmp_path):
     result = CliRunner().invoke(sandbox_group, args)
     # Assert
     assert result.exit_code == 2 and "never tmp" in result.output
+
+
+def test_exec_agent_without_expected_file_is_a_usage_error(tmp_path):
+    # Arrange
+    prompt = tmp_path / "task.md"
+    prompt.write_text("Count the files.")
+    argv = ["exec-agent", "nobody", "--input", str(tmp_path)]
+    argv += ["--prompt-file", str(prompt), "--out", str(tmp_path / "out")]
+    # Act
+    result = CliRunner().invoke(sandbox_group, [*argv, "--timeout", "5"])
+    # Assert
+    assert (result.exit_code, "--expect" in result.output) == (2, True)
+
+
+def test_exec_agent_with_an_unknown_agent_is_a_usage_error(tmp_path):
+    # Arrange
+    prompt = tmp_path / "task.md"
+    prompt.write_text("Count the files.")
+    argv = ["exec-agent", "no-such-agent-x", "--input", str(tmp_path)]
+    argv += ["--prompt-file", str(prompt), "--out", str(tmp_path / "out")]
+    # Act
+    result = CliRunner().invoke(
+        sandbox_group, [*argv, "--timeout", "5", "--expect", "a.md"]
+    )
+    # Assert
+    assert result.exit_code == 2

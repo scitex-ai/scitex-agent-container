@@ -7,6 +7,12 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `sac sandbox exec-agent NAME --input DIR --prompt-file FILE --expect FILE --out DIR
+  --timeout SECONDS [--json]` gives one task to a sealed Claude Code agent and waits
+  for the result. The input is read-only; the new folder `--out` holds what the
+  agent wrote, the evidence (conversation, network log, sha256 of the input) and
+  `result.json` with status, reason, working time and token counts. The exit status
+  tells a missing file, a failed agent, a refused start and a time-out apart.
 - `spec.apptainer.memory_max` (for example `"16G"`) limits the memory of an agent
   and everything it starts. Beyond it only the largest process of that agent
   ends; before, forgotten processes of one agent could take down the host.
