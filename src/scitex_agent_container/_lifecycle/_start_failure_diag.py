@@ -148,7 +148,10 @@ def raise_start_failure(
     # The recovery hint rides on the SAME suffix as the diagnostics so the
     # persisted record and the raised error carry it identically — a remedy
     # only the live terminal saw is lost to whoever reads the log tomorrow.
-    suffix = f"{diag}{fresh_retry_hint(config)}"
+    # A question on the screen is not a wedged session: a fresh start would only
+    # lose the conversation and meet the same question.
+    waits_for_a_person = "Hooks need review" in diag
+    suffix = diag if waits_for_a_person else f"{diag}{fresh_retry_hint(config)}"
     _persist_diag(config, suffix)
 
     raise RuntimeError(

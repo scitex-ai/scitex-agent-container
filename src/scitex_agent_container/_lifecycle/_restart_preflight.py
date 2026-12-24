@@ -394,7 +394,7 @@ def preflight_from_config_path(
 
 
 def preflight_workspace_from_config_path(
-    config_path, *, engine_override=None, cli_path=None
+    config_path, *, engine_override=None, cli_path=None, session_override=None
 ):
     """Refuse an inadmissible successor workspace without provisioning it."""
     from ..config import load_config
@@ -405,3 +405,9 @@ def preflight_workspace_from_config_path(
     select_engine_at_start(successor, engine_override, probe=False, log=False)
     options = {} if cli_path is None else {"cli_path": cli_path}
     enforce_task_worktree_policy(successor, provision=False, **options)
+
+    from ..runtimes.tui_session import state_dir_for_config
+    from ._history_follow import check_history_can_follow
+
+    successor.claude.session = session_override or "continue"
+    check_history_can_follow(successor, state_dir_for_config(successor))

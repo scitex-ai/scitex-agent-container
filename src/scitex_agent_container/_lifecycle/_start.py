@@ -318,6 +318,11 @@ def agent_start(
         from ..runtimes._native_tui_admission import preflight_native_tui
 
         preflight_native_tui(config, production=True)
+        if resume_id_override is None:
+            from ..runtimes.tui_session import state_dir_for_config
+            from ._history_follow import check_history_can_follow
+
+            check_history_can_follow(config, state_dir_for_config(config))
     if really_running:
         if force:
             # PRE-STOP auth pre-flight (INCIDENT self-restart-one-way-
@@ -499,6 +504,11 @@ def agent_start(
     # Seed-if-absent preserves a later SDK fork (see ``_session_seed``).
     from ._session_seed import seed_pinned_session_id
 
+    if uses_production_runtime and resume_id_override is None:
+        # Before the seed: a session of the other harness, when that is newer.
+        from ._history_follow import follow_history
+
+        follow_history(config, state_dir_for_config(config))
     seed_pinned_session_id(config, runtime)
 
     # Twin context-inheritance (``sac agents twin``). When this spec carries

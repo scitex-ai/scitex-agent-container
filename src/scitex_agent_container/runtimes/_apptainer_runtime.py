@@ -285,6 +285,10 @@ class ApptainerContainerRuntime(RuntimeBase):
 
         reconcile_overlay_venv_for_launch(config, sif_path, state_dir)
 
+        from ._overlay_mount_points import prepare_mount_points
+
+        prepare_mount_points(argv)
+
         # Append the host ``~/.cargo/bin`` to the CONTAINER PATH via
         # apptainer's ``APPTAINERENV_APPEND_PATH`` directive, set on the
         # apptainer HOST process env (NOT a ``--env`` flag — that sets a

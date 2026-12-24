@@ -96,7 +96,7 @@ spec:
 ```
 
 * `sac agents start|restart <name> --engine qwen38-27b` picks one for THAT
-  start. START TIME ONLY — nothing rebinds mid-session.
+  start. START TIME ONLY. Claude Code <-> Codex: the conversation goes along.
 * Exactly one entry may set `default: true` (implicit with a single entry);
   two defaults, or two entries with none, are hard load errors naming both.
 * An unknown `--engine` key fails loud listing the declared keys. An engine
