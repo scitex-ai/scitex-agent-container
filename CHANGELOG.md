@@ -7,6 +7,16 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Skill page `36_agent-names.md`: an agent that works on a schedule has its rhythm as the
+  first word of its name (`daily-scitex-tester`).
+- The agent image can compile Japanese and Chinese papers: `texlive-lang-cjk`,
+  `texlive-lang-chinese`, `fonts-noto-cjk` and `poppler-utils` are part of it, and
+  scitex-writer is at least 2.59.0. The build turns one English and one Japanese paper
+  into a PDF, reads the text back, and stops when that fails.
+  xeCJK uses the Noto Japanese fonts when a paper names none: its Chinese default
+  dropped characters such as U+8133 from the PDF without an error.
+- The image build tries a failed download again, up to five times. Before, one dropped
+  connection threw away the whole build.
 - `sac image list-outdated [IMAGE ...] [--json]` shows which images hold old
   SciTeX packages and which agents use them. It reads the versions inside each
   image and compares them with PyPI. A running agent that was started with
@@ -83,6 +93,9 @@ versioning follows [SemVer](https://semver.org/).
   `/opt/python-packages.txt`.
 
 ### Changed
+- The tests, the import check, the quality audit and the docs build of a pull request run
+  on GitHub's machines when the organization variable `CI_CHECKS_RUNS_ON` says so.
+  Releases stay on our own.
 - The agent image contains scitex-cards 0.56.26 (it was 0.53.4).
 - Pin the shared `scitex-ai/.github` workflows to `68e52b9`. The throwaway
   PostgreSQL of the test jobs keeps its data in memory, so its start does
@@ -93,6 +106,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+
+- `sac agents start NAME --dry-run` also shows the command of a TUI agent on a host
+  without `apptainer`. Before, it ended without the command and without a word.
 - Commands print their result at every log level. With `SCITEX_LOGGING_LEVEL=warning`,
   `sac agents list NAME`, `sac agents tail` and many others printed nothing and ended
   with code 0, and an unknown agent gave code 1 without a word.

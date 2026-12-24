@@ -21,7 +21,13 @@ and as a pytest test against this repo.
 | Variable | Read by | Set? |
 |---|---|---|
 | `CI_RUNS_ON` | the heavy gate, the release gate, docs/quality/auto-merge — nine workflows | yes: `["self-hosted","Linux","X64","scitex-org-cpu"]` |
+| `CI_CHECKS_RUNS_ON` | the four checks of a pull request in `ci.yml` | yes, for the organization, public repositories only: `["ubuntu-latest"]` |
 | `LIGHT_RUNS_ON` | the light lane only (four jobs) | **no — deliberately unset** |
+
+Since 2026-12-25 the checks of public repositories may run on GitHub's own machines
+(operator). They take `CI_CHECKS_RUNS_ON` first and fall back to `CI_RUNS_ON`; releases
+read only `CI_RUNS_ON` and stay on our pool. A private repository must end with our own
+labels as the last fallback, because GitHub's minutes cost money there.
 
 The canonical spellings:
 

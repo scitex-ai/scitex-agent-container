@@ -893,7 +893,7 @@ def test_docs_job_uses_the_central_sphinx_workflow():
     assert actual == (
         "scitex-ai/.github/.github/workflows/rtd-sphinx-build.yml"
         "@68e52b9831957de7043e0355f795e20b7f14af6a",
-        '${{ vars.CI_RUNS_ON || \'["ubuntu-latest"]\' }}',
+        '${{ vars.CI_CHECKS_RUNS_ON || vars.CI_RUNS_ON || \'["ubuntu-latest"]\' }}',
     )
 
 
@@ -934,7 +934,7 @@ def test_import_job_uses_the_central_import_workflow():
     assert actual == (
         "scitex-ai/.github/.github/workflows/import-smoke.yml"
         "@68e52b9831957de7043e0355f795e20b7f14af6a",
-        '${{ vars.CI_RUNS_ON || \'["ubuntu-latest"]\' }}',
+        '${{ vars.CI_CHECKS_RUNS_ON || vars.CI_RUNS_ON || \'["ubuntu-latest"]\' }}',
     )
 
 

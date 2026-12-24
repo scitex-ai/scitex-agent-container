@@ -56,14 +56,23 @@ concurrency:
 # PRs, so this was never the attacker-triggerable exposure that cla.yml had.
 # It is over-broad forwarding: every secret the repo holds, offered to four
 # workflows that between them want one optional token. Fixed on merit.
+#
+# WHERE THESE FOUR RUN: the organization variable CI_CHECKS_RUNS_ON, set only for
+# public repositories, says GitHub's own machines (operator, 2026-12-25: public
+# repositories may use them, for speed and security). Delete the variable and they
+# are back on our pool. Releases keep CI_RUNS_ON, which names our pool. In a PRIVATE
+# repository the last fallback must be our own labels: there GitHub's minutes cost.
 jobs:
   pytest-matrix:
     uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@68e52b9831957de7043e0355f795e20b7f14af6a
     with:
-      runs_on: ${{ vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
+      runs_on: ${{ vars.CI_CHECKS_RUNS_ON || vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
       # Operator 2026-12-22: 60-minute legs at CI_XDIST_WORKERS=2 (shared default 30);
       # the suite takes 44 and was cut off at the earlier 45.
       timeout_minutes: 60
+      # GitHub's machines have four cores. The organization's cap of 2 is for our own,
+      # which several jobs share; the shared workflow never exceeds the cores it gets.
+      xdist_workers: '4'
       # A throwaway postgres:16 service container per leg; the reusable exports
       # SCITEX_STORE_DSN at it and tests/_store_isolation.py adopts that as the
       # test database. Tests never reach the live fleet DB (2026-11-19: CI on
@@ -77,14 +86,14 @@ jobs:
   import-smoke:
     uses: scitex-ai/.github/.github/workflows/import-smoke.yml@68e52b9831957de7043e0355f795e20b7f14af6a
     with:
-      runs_on: ${{ vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
+      runs_on: ${{ vars.CI_CHECKS_RUNS_ON || vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
 
   quality-audit:
     uses: scitex-ai/.github/.github/workflows/quality-audit.yml@68e52b9831957de7043e0355f795e20b7f14af6a
     with:
-      runs_on: ${{ vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
+      runs_on: ${{ vars.CI_CHECKS_RUNS_ON || vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
 
   rtd-sphinx-build:
     uses: scitex-ai/.github/.github/workflows/rtd-sphinx-build.yml@68e52b9831957de7043e0355f795e20b7f14af6a
     with:
-      runs_on: ${{ vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
+      runs_on: ${{ vars.CI_CHECKS_RUNS_ON || vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
