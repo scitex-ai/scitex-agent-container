@@ -7,6 +7,20 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `sac image list-outdated [IMAGE ...] [--json]` shows which images hold old
+  SciTeX packages and which agents use them. It reads the versions inside each
+  image and compares them with PyPI. A running agent that was started with
+  another image than its definition names now is shown with both and counts as
+  old. The exit status is 0 when all is current, 1 when something is old and 3
+  when something could not be read, so "could not check" never looks like
+  "current". Agents of other hosts are counted, not checked.
+- Hermes agents get the skills and MCP servers of the shared agent folder
+  (`~/.scitex/agent-container/.agents`, and the same folder in the project). The
+  agent's own `.mcp.json` wins, `null` removes a server or a key, and
+  `exclude_skills` works for shared skills too. Private skills (`private` or
+  `…-private`) are never handed over. A sealed agent (`spec.sandbox`)
+  gets nothing from it. A broken file there stops the start; the error names the
+  file and never shows a value.
 - `sac sandbox exec-agent NAME --input DIR --prompt-file FILE --expect FILE --out DIR
   --timeout SECONDS [--json]` gives one task to a sealed Claude Code or Codex agent and waits
   for the result. The input is read-only; the new folder `--out` holds what the
@@ -94,6 +108,11 @@ versioning follows [SemVer](https://semver.org/).
   an agent of another host the message box kept the address of the agent before,
   and an answer that arrived late could bring that agent back. The address now
   changes with the selection, and the box is closed for agents of other hosts.
+- The fleet page shows what became of a message. Before, it said "completion is
+  pending" for ever. Now it asks again for up to 15 minutes and shows that the
+  agent has finished, has failed, or has given no result yet. An agent in a
+  terminal can only report that it has received the message. The page stops
+  asking when you choose another agent or leave the page.
 - A test of the message stream that cannot stop now fails after 15 seconds with a
   clear message. Before, it could hold up the whole test run without an end.
 - `sac agents health` and `sac agents start NAME --engine KEY` look only at the running

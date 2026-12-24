@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import time
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -57,6 +58,12 @@ pytestmark = pytest.mark.skipif(
 # servers self-reap: every session below runs `sleep`, and tmux exits with its
 # last session.
 SOCKET = f"sac-probe-tests-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+
+
+def teardown_module():
+    """Remove the socket file: tmux leaves it behind when the server ends."""
+    folder = Path(os.environ.get("TMUX_TMPDIR", "/tmp")) / f"tmux-{os.getuid()}"
+    (folder / SOCKET).unlink(missing_ok=True)
 
 
 def _tmux(*args: str) -> subprocess.CompletedProcess:

@@ -6,6 +6,21 @@ import tempfile
 from types import SimpleNamespace
 
 
+INSTALLED_SKILLS_DIR = "scitex-skills"
+
+
+def swap_projection(staging, target, previous):
+    """Put ``staging`` in the place of ``target``; keep the old one on failure."""
+    if target.exists():
+        target.rename(previous)
+    try:
+        staging.rename(target)
+    except OSError:
+        if previous.exists():
+            previous.rename(target)
+        raise
+
+
 def installed_skill_records(config, *, packages=None, list_pages=None):
     """Use scitex-dev discovery and central opt-outs; SAC exclusions win too."""
     from scitex_dev._core.config import load_config, _load_knob_state
@@ -54,7 +69,7 @@ def materialize_installed_skills(config, profiles, *, records=None):
     registry = RegistryReport(records, ())
     for profile in profiles:
         profile.mkdir(parents=True, exist_ok=True)
-        target = profile / "scitex-skills"
+        target = profile / INSTALLED_SKILLS_DIR
         if target.exists() and not (target / MANIFEST_NAME).is_file():
             raise ValueError(f"Refusing to replace unmanaged skill directory: {target}")
         with tempfile.TemporaryDirectory(prefix=".scitex-skills-", dir=profile) as scratch:
@@ -69,15 +84,7 @@ def materialize_installed_skills(config, profiles, *, records=None):
             findings = audit_projection(registry, staging)
             if not findings.ok:
                 raise ValueError(f"Hermes skill projection audit failed: {findings.to_dict()}")
-            previous = Path(scratch) / "previous"
-            if target.exists():
-                target.rename(previous)
-            try:
-                staging.rename(target)
-            except OSError:
-                if previous.exists():
-                    previous.rename(target)
-                raise
+            swap_projection(staging, target, Path(scratch) / "previous")
     # Relative to HERMES_HOME in Hermes, so both host backings compile to the
     # same container-visible location without depending on host source binds.
-    return ["scitex-skills"]
+    return [INSTALLED_SKILLS_DIR]

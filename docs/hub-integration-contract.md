@@ -101,6 +101,8 @@ Dashboard message forms request JSON from their own authorized Django endpoint.
 The endpoint uses the authenticated listener's `POST /agents/<name>/send`
 transport, which can reach a host-loopback bridge from a containerized dashboard.
 An accepted exchange receipt means pending completion, not proof of completion.
+The page reads the result from `GET <mount>/<name>/exchanges/<exchange_id>`, which
+is for the same operators and asks the listener's exchange route.
 An uncertain dispatch remains visible and is not retried automatically. Dispatch
 IDs are correlation; the in-process guard is not durable cross-worker deduplication.
 

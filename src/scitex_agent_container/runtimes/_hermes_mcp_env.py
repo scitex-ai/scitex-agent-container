@@ -1,4 +1,4 @@
-"""Hermes MCP entry env: launch-env refill and PostgreSQL credential checks.
+"""Hermes MCP entries: translation, launch-env refill and PostgreSQL credential checks.
 
 Split out of :mod:`._hermes_profile` (which re-exports these names). Every
 entry honours its ``spec.mcp_servers.<name>.inherit_env`` mode (see
@@ -9,11 +9,13 @@ check applies only to entries whose FINAL env carries a PostgreSQL DSN.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Sequence
 
 from ..config import AgentConfig
 from ..config._mcp_inherit_env import inherits, server_modes
+from ._mcp_merge import merge_mcp_json
 
 _MCP_NON_SECRET_ENV = {
     "PGPASSFILE",
@@ -30,6 +32,72 @@ _MCP_SAC_ENV_REFS = {
     "SAC_LISTEN_BEARER": "${env:SAC_LISTEN_BEARER}",
     "SAC_NAME": "${env:SAC_NAME}",
 }
+
+
+def _selected_server_names(channels: Sequence[str] | None) -> set[str]:
+    """Return the MCP names explicitly selected by ``server:<name>`` rails."""
+    selected: set[str] = set()
+    for raw in channels or ():
+        channel = str(raw).strip()
+        if channel.startswith("server:") and channel.removeprefix("server:"):
+            selected.add(channel.removeprefix("server:"))
+    return selected
+
+
+def _mcp_servers(
+    home: Path,
+    *,
+    channels: Sequence[str] | None = None,
+    shared: dict[str, dict[str, Any]] | None = None,
+) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """Translate the agent's ``.mcp.json``, laid over the ``shared`` servers."""
+    source = home / ".mcp.json"
+    if not source.is_file() and not shared:
+        return {}, []
+    try:
+        raw = json.loads(source.read_text(encoding="utf-8")) if source.is_file() else {}
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(
+            f"cannot translate Hermes MCP config {source}: {exc}"
+        ) from exc
+    servers = raw.get("mcpServers") if isinstance(raw, dict) else None
+    if not isinstance(servers, dict):
+        servers = {}
+    if shared:
+        servers = merge_mcp_json({"mcpServers": shared}, {"mcpServers": servers})[
+            "mcpServers"
+        ]
+    translated: dict[str, dict[str, Any]] = {}
+    eager_toolsets: list[str] = []
+    selected = _selected_server_names(channels)
+    for name, entry in servers.items():
+        if not isinstance(name, str) or not isinstance(entry, dict):
+            continue
+        if entry.get("alwaysLoad") is not True and name not in selected:
+            continue
+        eager_toolsets.append(f"mcp-{name}")
+        rendered = {
+            key: value
+            for key, value in entry.items()
+            if key not in {"type", "alwaysLoad"}
+        }
+        command = Path(str(rendered.get("command", ""))).name
+        is_cards = name in {"cards", "scitex-cards"} or command == "scitex-cards"
+        args = rendered.get("args")
+        if (
+            is_cards
+            and isinstance(args, list)
+            and args[:2] == ["mcp", "start"]
+            and "--tools-only" not in args
+        ):
+            # Hermes receives Cards notifications through SAC's durable,
+            # terminal-visible ingress worker. Running Cards' Claude-specific
+            # poller here would consume the same inbox a second time and emit
+            # custom notifications Hermes ignores. Keep the stdio tools and
+            # their SCITEX_CARDS_AGENT_ID, disable only that duplicate poller.
+            rendered["args"] = [*args, "--tools-only"]
+        translated[name] = rendered
+    return translated, eager_toolsets
 
 
 def _host_pgpass_source(
@@ -199,5 +267,7 @@ __all__ = [
     "_MCP_SAC_ENV_REFS",
     "_bind_mcp_runtime_env",
     "_host_pgpass_source",
+    "_mcp_servers",
+    "_selected_server_names",
     "_validate_mcp_pg_credentials",
 ]

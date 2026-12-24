@@ -26,6 +26,7 @@ ROUTES = [
     ("get", "/alpha/"),
     ("post", "/alpha/action"),
     ("post", "/alpha/message"),
+    ("get", "/alpha/exchanges/xch_20261224T000000Z_gui_fixture_abcdef"),
     ("post", "/alpha/forget"),
     ("post", "/alpha/delete"),
 ]

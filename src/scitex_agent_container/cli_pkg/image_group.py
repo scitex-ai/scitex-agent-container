@@ -10,6 +10,7 @@ Verbs:
   update       Refresh packages inside a sandbox (pip install --upgrade)
   freeze       Bake a sandbox back to an immutable SIF
   list         List installed SIF versions
+  list-outdated  List images with old packages and the agents that use them
   switch       Atomically switch to a different version
   rollback     Restore the previous version
   status       Unified container dashboard
@@ -30,6 +31,7 @@ from . import (
     _image_disk_cmd,
     _image_distribute_cmd,
     _image_inventory_cmds,
+    _image_outdated_cmd,
     _image_prune_cmd,
     _image_remote_bake,
     _image_repro_build,
@@ -168,6 +170,7 @@ def image_group() -> None:
 # surface is unchanged.
 image_group.add_command(_image_inventory_cmds.image_list)
 image_group.add_command(_image_inventory_cmds.image_status)
+image_group.add_command(_image_outdated_cmd.image_list_outdated)
 _image_inventory_cmds.register_snapshot_command(image_group)
 image_group.add_command(_image_prune_cmd.image_prune)
 image_group.add_command(_image_disk_cmd.image_disk)
