@@ -253,6 +253,9 @@ versioning follows [SemVer](https://semver.org/).
 - `sac ci explain` (and the old `sac ci why`) no longer says "no failures" for a
   run that failed, was cancelled or is still going but has no failed job. It ends
   with an error that shows the state and the link of the run.
+- Messages about starting and stopping agents go to stderr also when another
+  program uses sac as a library. Before, they went to stdout if that program
+  sent its own log there. They are still written to the log files.
 
 
 ## [0.47.2] - 2026-12-24

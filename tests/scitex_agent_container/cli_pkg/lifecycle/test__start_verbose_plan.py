@@ -29,9 +29,9 @@ automated harness can't otherwise produce (a real interactive operator
 terminal), so we swap ``sys.stdin`` for a REAL pty slave file (``pty.
 openpty()``) via a hand-rolled context manager — ``isatty()`` then
 returns True because it genuinely IS a terminal device, not because a
-return value was faked. The refusal message goes out through the
-project's ``scitex_logging`` logger rather than stdout, so it's read
-back via ``caplog`` (a real pytest log-capture fixture, not a mock).
+return value was faked. The preview goes out through the project's
+``scitex_logging`` logger, so it's read back via ``caplog`` (a real pytest
+log-capture fixture, not a mock). The refusal is read from stderr.
 """
 
 from __future__ import annotations
@@ -170,11 +170,11 @@ class TestVerbosePlanGateDefaultIsShort:
         env_save_restore.set("HOME", str(tmp_path))
         yaml_path = _write_local_spec(tmp_path, "alpha")
         # Act
-        log_text = _run_interactive(
+        err = _run_interactive(
             yaml_path, verbose=False, capsys=capsys, caplog=caplog
-        ).log_text
+        ).stderr
         # Assert
-        assert "without --yes/-y" in log_text
+        assert "without --yes/-y" in err
 
     def test_short_summary_shows_agent_identity(
         self, tmp_path, env_save_restore, capsys, caplog
@@ -250,11 +250,11 @@ class TestVerbosePlanGateFlagShowsFullPlan:
         env_save_restore.set("HOME", str(tmp_path))
         yaml_path = _write_local_spec(tmp_path, "beta")
         # Act
-        log_text = _run_interactive(
+        err = _run_interactive(
             yaml_path, verbose=True, capsys=capsys, caplog=caplog
-        ).log_text
+        ).stderr
         # Assert
-        assert "without --yes/-y" in log_text
+        assert "without --yes/-y" in err
 
 
 def test_start_command_exposes_short_verbose_flag() -> None:
