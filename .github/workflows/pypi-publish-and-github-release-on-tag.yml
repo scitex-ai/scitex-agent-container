@@ -98,11 +98,19 @@ jobs:
     steps:
       - name: Resolve version
         id: ver
+        # The typed version reaches bash as data, never as script text.
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then
             v="${GITHUB_REF#refs/tags/}"
           else
-            v="${{ inputs.version }}"
+            v="$REQUESTED_VERSION"
+          fi
+          # Same pattern as TAG in .github/ci/release-identity.py.
+          if ! [[ "$v" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::the version must be an existing vX.Y.Z tag"
+            exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
       # The shared test gate tests github.ref. A manual dispatch must therefore

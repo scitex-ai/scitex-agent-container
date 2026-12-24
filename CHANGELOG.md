@@ -256,6 +256,8 @@ versioning follows [SemVer](https://semver.org/).
 - Messages about starting and stopping agents go to stderr also when another
   program uses sac as a library. Before, they went to stdout if that program
   sent its own log there. They are still written to the log files.
+- The release workflow accepts only a `vX.Y.Z` tag as the typed version. Before,
+  it ran shell commands that were typed into that field.
 
 
 ## [0.47.2] - 2026-12-24
