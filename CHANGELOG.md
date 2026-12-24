@@ -65,12 +65,17 @@ versioning follows [SemVer](https://semver.org/).
 - The test suite no longer reads the secret files of the account that runs it. On
   a self-hosted runner it loaded and decrypted them again and again; one test
   file takes 4 s instead of 62 s without that.
+- A start is refused when the agent's `settings.json` names a hook script that its
+  home does not hold. Claude Code ignores such a hook, so the agent ran without
+  that rule and nobody noticed.
 - A command sent through `host_exec_local` now passes the hooks that check `Bash`
   commands. They are registered for the tool `Bash`, so the host tool ran past
   all of them. A check that cannot decide refuses the command. What those hooks
   mask in an output is masked in the output of the host as well.
-  A command that takes longer than two minutes is moved to the background by
-  Claude Code; its late answer reaches no hook, as with a background `Bash`.
+  Claude Code moves an MCP call to the background after two minutes, and its late
+  answer reaches no hook. So sac now lets Claude wait for the call
+  (`CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0` in the agent's `settings.json`; a value
+  of your own there wins). Start longer work with `systemd-run --user` instead.
 
 - `sac agents resume-rate-limited --switch-account` does not restart an agent
   because of a limit message from before its last restart. If nobody has spoken
