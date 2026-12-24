@@ -5,6 +5,46 @@ example, `claude-code:person-example-com` and
 `openai:person-example-com` are distinct accounts even when their email-derived
 slugs match.
 
+## One page on all accounts
+
+`sac accounts render-usage-page --out usage.html` writes what is left on every
+stored Claude and Codex account, which paid API keys work and which models
+answered in the last 7 days. `--json` prints the same data. Logins are read,
+never renewed.
+
+One time axis for all accounts shows the days until 32 days ahead:
+
+| Mark | Meaning |
+|---|---|
+| light strip with an arrow | the plan runs, or its state is not known |
+| red cross with a date | the plan is cancelled and ends there |
+| circle, later ones faint | the weekly limit is reset |
+| red piece | no quota, now or at the present speed |
+
+Codex says whether a plan was cancelled. Claude says only that it is active, so
+a cancelled Claude plan still has an arrow; the tooltip says so. Exact times are
+in the tooltips.
+
+```bash
+sac accounts render-usage-page --out usage.html --lang ja --timezone Asia/Tokyo \
+  --label person-example-com=person \
+  --ledger payments.csv --ledger-category AI --ledger-column amount=amount_eur
+```
+
+- `--mark 2026-01-05T09:00+09:00=Audit` draws a line through all accounts. The
+  time needs its zone. Repeatable.
+- `--label NAME=TEXT` shortens the name of an account, host or payee.
+- Conversations are read from your home and from the agents under
+  `scratch_root` of sac's `config.yaml`; `--home GLOB` names other homes.
+- The ledger needs the columns `date` (starts with YYYY-MM), `amount` and
+  `payee`, or `--ledger-column` for other names. The last three months with a
+  payment are shown.
+- A vendor that does not answer keeps its last value, shown with its time.
+- Extra credit and gift credit also keep their last known value when an answer
+  comes without them, for example from the usage cache of an older sac.
+- The cache is `usage-page/` in sac's runtime folder. Delete it at any time; the
+  next run then reads a week of conversations again, which can take minutes.
+
 ## OpenAI Codex
 
 Preview with `sac accounts sync-openai --dry-run`. The preview reports arguments

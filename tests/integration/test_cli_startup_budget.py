@@ -186,6 +186,7 @@ def help_run_samples() -> tuple[list[float], list[dict], float]:
 
 _HELP_IMPORT_CLOSURE = frozenset((
     "_scitex_agent_container_bootstrap",
+    "_scitex_agent_container_bootstrap._cli",
     "scitex_agent_container",
     "scitex_agent_container._drift",
     "scitex_agent_container._drift._authority",
@@ -264,6 +265,7 @@ _HELP_IMPORT_CLOSURE = frozenset((
     "scitex_agent_container.config._harness_registry",
     "scitex_agent_container.config._harness_types",
     "scitex_agent_container.config._hermes_background_review",
+    "scitex_agent_container.config._host_programs",
     "scitex_agent_container.config._hermes_compression",
     "scitex_agent_container.config._hermes_context_budget",
     "scitex_agent_container.config._hermes_failover",

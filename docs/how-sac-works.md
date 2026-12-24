@@ -141,6 +141,11 @@ A per-host REST API (bearer-auth, loopback-only) that exposes fleet-wide
 operations: health checks, agent status, send, agent-card, and more.
 `sac peer post-turn` routes through it for local agent-to-agent messaging.
 
+`POST /v1/host_exec` runs a host command for an agent of an eligible group.
+`spec.host_programs` limits an agent to named programs; see
+[spec-reference.md](spec-reference.md) for the rules and for what they do not
+cover.
+
 ## Restart / health
 
 The runner supervisor checks `spec.health` probes and applies `spec.restart`

@@ -253,6 +253,20 @@ _SENTINEL_NARROWERS: tuple[str, ...] = (
 )
 
 
+def _words_of(node: ast.AST) -> str:
+    """Every name and string inside *node*, one per line.
+
+    Not ``ast.unparse``: Python 3.11 raises ValueError there for an f-string
+    whose expression holds a character that needs an escape, such as U+3000.
+    """
+    found: list[str] = []
+    for child in ast.walk(node):
+        for _, value in ast.iter_fields(child):
+            values = value if isinstance(value, list) else [value]
+            found.extend(v for v in values if isinstance(v, str))
+    return "\n".join(found)
+
+
 def _is_sentinel_field(node: ast.AST) -> bool:
     """True iff *node* is an attribute read of a listed sentinel field."""
     if not isinstance(node, ast.Attribute):
@@ -294,7 +308,8 @@ class _SacSpecSentinelChecker(ast.NodeVisitor):
     # -- scope tracking: a sentinel-aware function silences its whole body
 
     def _visit_scope(self, node) -> None:
-        aware = any(tok in ast.unparse(node) for tok in _SENTINEL_NARROWERS)
+        words = _words_of(node)
+        aware = any(tok in words for tok in _SENTINEL_NARROWERS)
         self._narrowing_depth += 1 if aware else 0
         self.generic_visit(node)
         self._narrowing_depth -= 1 if aware else 0

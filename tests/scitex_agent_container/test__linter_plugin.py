@@ -262,6 +262,20 @@ def test_sac004_flags_sentinel_field_passed_as_keyword_argument():
     assert [i.rule.id for i in issues] == ["STX-SAC004"]
 
 
+def test_sac004_reads_an_f_string_that_holds_a_full_width_space():
+    # Arrange — Python 3.11 cannot turn this f-string back into source text,
+    # and the rule stopped there with a ValueError.
+    src = (
+        "def line(cfg, parts):\n"
+        "    text = f'<p>{\"\u3000\".join(parts)}</p>'\n"
+        f"    return bind(text, {_SENTINEL_READ})\n"
+    )
+    # Act
+    issues = _run(_SacSpecSentinelChecker, src)
+    # Assert
+    assert [i.rule.id for i in issues] == ["STX-SAC004"]
+
+
 def test_sac004_ignores_comparison_against_the_declared_value():
     # Arrange — asserting what the CONTRACT says is the correct way to read
     # a contract; this is the only shape sac's own tests use.

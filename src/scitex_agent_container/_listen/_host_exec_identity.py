@@ -133,7 +133,7 @@ def refusal_audit_entry(
     argv: list[str],
     cwd: str | None,
 ) -> dict[str, object]:
-    """The audit line for a call refused on identity grounds (nothing ran)."""
+    """The audit line for a call that was refused (nothing ran)."""
     return {
         "ts": time.time(),
         "caller": resolved.caller,

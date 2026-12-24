@@ -25,6 +25,25 @@ versioning follows [SemVer](https://semver.org/).
   dropped characters such as U+8133 from the PDF without an error.
 - The image build tries a failed download again, up to five times. Before, one dropped
   connection threw away the whole build.
+- `spec.host_programs` limits an agent to named host programs, for example
+  `[bash, /home/me/bin/send.sh]`. Until now an agent of the group developer,
+  researcher or privileged could start any host command through
+  `host_exec_local`. Without the field nothing changes; `[]` permits none. With a
+  list, a request may not set `cwd` or `env`. A refusal names the permitted
+  programs; a policy that cannot be read refuses. Starting other agents is not
+  covered, and an agent that can write its own spec or scripts can get around it:
+  `docs/spec-reference.md` says what is not protected.
+- `sac accounts render-usage-page --out FILE [--lang en|ja] [--ledger CSV]` writes one
+  HTML page on all AI accounts: what is left of the week, and on one time axis the
+  resets, the days without quota and the end of a cancelled plan; `--mark TIME=TEXT`
+  adds a line for a date of your own. Below: extra credit, gift credit, paid API keys,
+  models used in 7 days, models you can use, and payments from a CSV file. `--json` prints the same data. A
+  vendor that does not answer is shown with its last value and the time of that value;
+  what is not known is shown as unknown. Nothing is written if the page would hold an
+  e-mail address or a login. Logins are read, never renewed.
+- The stored Claude usage also has `used_pct_7d_precise`, `extra_usage`,
+  `promo_credits` and `model_limits` (weekly limits of one model); the Codex rows of
+  `sac accounts list --json` also have `plan`, `has_credits` and `has_promo`.
 - `sac image list-outdated [IMAGE ...] [--json]` shows which images hold old
   SciTeX packages and which agents use them. It reads the versions inside each
   image and compares them with PyPI. A running agent that was started with
@@ -104,6 +123,11 @@ versioning follows [SemVer](https://semver.org/).
 - The tests, the import check, the quality audit and the docs build of a pull request run
   on GitHub's machines when the organization variable `CI_CHECKS_RUNS_ON` says so.
   Releases stay on our own.
+- The two hooks that sac runs on every tool call cost much less CPU time, with the
+  same decisions and the same stored events. `event ingest` writes the event without
+  loading the command line tool, and `deny_self_matching_pgrep_wait.sh` starts Python
+  only for a command that holds `pgrep` and `while` or `until`. The settings of an
+  agent stay as they are. Copy the new hook files to where your agents get them from.
 - The agent image contains scitex-cards 0.56.26 (it was 0.53.4).
 - Pin the shared `scitex-ai/.github` workflows to `68e52b9`. The throwaway
   PostgreSQL of the test jobs keeps its data in memory, so its start does
@@ -114,9 +138,14 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- The lint rule STX-SAC004 no longer stops with a ValueError on Python 3.11 when a
+  function holds an f-string with a full-width space or another character that needs
+  an escape.
 
 - `sac agents start NAME --dry-run` also shows the command of a TUI agent on a host
   without `apptainer`. Before, it ended without the command and without a word.
+- The log of hook events loses no event when several tool calls end at the same time.
+  Before, an event could vanish while another one shortened the full log.
 - Commands print their result at every log level. With `SCITEX_LOGGING_LEVEL=warning`,
   `sac agents list NAME`, `sac agents tail` and many others printed nothing and ended
   with code 0, and an unknown agent gave code 1 without a word.

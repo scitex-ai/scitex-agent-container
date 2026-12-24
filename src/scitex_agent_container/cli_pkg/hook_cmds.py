@@ -20,34 +20,20 @@ The agent name is resolved in this order:
   3. ``CLAUDE_AGENT_ID`` env var
   4. basename of the current working directory
 
+The hook command itself does not come here: ``event ingest KIND`` without a flag
+is answered by ``_scitex_agent_container_bootstrap`` before the CLI is loaded.
+Both ways store the event through :func:`event_log.ingest_stdin`.
+
 The handler **never** fails loudly: any error is swallowed so that a
 broken event log cannot block the agent's tool call.
 """
 
 from __future__ import annotations
 
-import json
-import os
-import sys
-from pathlib import Path
-
 import click
 
-from .._state.event_log import append_event
-
-
-def _resolve_agent(flag: str) -> str:
-    if flag:
-        return flag
-    for key in ("SCITEX_AGENT_CONTAINER_AGENT", "CLAUDE_AGENT_ID"):
-        val = os.environ.get(key)
-        if val:
-            return val
-    # stx-allow: fallback (reason: cwd may be inaccessible in sandboxed environments; "anonymous-agent" is a safe sentinel that still allows event logging to proceed)
-    try:
-        return Path.cwd().name or "anonymous-agent"
-    except Exception:  # stx-allow: fallback (reason: catch-all safety net — see inline comment for context)
-        return "anonymous-agent"
+from .._state.event_log import ingest_stdin
+from .._state.event_log import resolve_agent as _resolve_agent  # noqa: F401
 
 
 @click.command("ingest-hook-event")
@@ -72,19 +58,7 @@ def hook_event(kind: str, agent_flag: str) -> None:
       $ echo '{"tool":"Read"}' | sac event ingest pretool --agent example-agent
       $ echo '{}' | sac event ingest stop --agent example-agent
     """
-    # stx-allow: fallback (reason: hook handler must never crash the host agent; any error in stdin read, JSON parse, or event append is swallowed so the tool call is not aborted)
-    try:
-        raw = sys.stdin.read() or "{}"
-        # stx-allow: fallback (reason: Claude Code may send malformed JSON in some hook payloads; preserving raw text up to 500 chars is better than dropping the event entirely)
-        try:
-            payload = json.loads(raw)
-        except Exception:  # stx-allow: fallback (reason: catch-all safety net — see inline comment for context)
-            payload = {"raw": raw[:500]}
-        agent = _resolve_agent(agent_flag)
-        append_event(agent, kind.lower(), payload)
-    except Exception:  # stx-allow: fallback (reason: catch-all safety net — see inline comment for context)
-        # Hooks must never break the host; swallow all failures.
-        pass
+    ingest_stdin(kind, agent_flag)
     # Returning cleanly is required — Claude Code treats non-zero exit
     # as a hook failure, which aborts the tool use for PreToolUse.
     return

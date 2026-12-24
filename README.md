@@ -341,6 +341,7 @@ sac image show-snapshot [-o env.json]     # generic backend metadata
 sac accounts list / save / delete / switch        # stored-credential rotation
 sac accounts status                       # one-shot quota snapshot (5h%, 7d%, tier)
 sac accounts get-quota                        # this agent's own live quota
+sac accounts render-usage-page --out FILE # HTML page: what is left, what was used
 sac accounts refresh                      # mint fresh access_token from refresh_token
 sac accounts sync-live --yes              # snapshot the active login
 sac accounts watch-live                   # watch for refreshed credentials

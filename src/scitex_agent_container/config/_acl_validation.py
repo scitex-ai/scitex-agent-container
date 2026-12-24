@@ -14,12 +14,15 @@ Schema mirrors :mod:`._acl_types`:
 * ``spec.comms.a2a.listen``                  — ``bool``
 * ``spec.lineage.group``                     — ``"" | "solitary"``
 * ``spec.lineage.may_spawn``                 — ``bool``
+* ``spec.host_programs``                     — list of argv prefixes
 
-Absence of either block yields zero errors — defaults preserve
+Absence of any of them yields zero errors — defaults preserve
 pre-Phase-3 behaviour.
 """
 
 from __future__ import annotations
+
+from ._host_programs import host_program_problems
 
 __all__ = ["validate_phase3_acl"]
 
@@ -129,10 +132,12 @@ def _validate_lineage(lineage: object) -> list[str]:
 
 
 def validate_phase3_acl(spec: dict) -> list[str]:
-    """Validate ``spec.comms`` + ``spec.lineage`` shapes.
+    """Validate ``spec.comms``, ``spec.lineage`` and ``spec.host_programs``.
 
     Returns a list of human-readable error strings (empty = valid).
     """
-    return _validate_comms(spec.get("comms")) + _validate_lineage(
-        spec.get("lineage")
-    )
+    errs = _validate_comms(spec.get("comms"))
+    errs += _validate_lineage(spec.get("lineage"))
+    if "host_programs" in spec:
+        errs += host_program_problems(spec["host_programs"])
+    return errs
