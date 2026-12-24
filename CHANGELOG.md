@@ -140,8 +140,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
-- The agent image needs scitex-stats 1.4.2 or newer. Older versions compute wrong
-  p-values, and a package index that is some minutes old gave them without a word.
+- The agent image needs scitex-stats 1.4.2 or newer: older versions compute wrong
+  p-values. It also needs figrecipe 0.57.2, scitex-session 0.9.3, scitex-live-paper
+  0.5.72 and scitex-writer 2.60.1. Before, a package index that was some minutes old
+  could put an older version into the image without a word.
 - The lint rule STX-SAC004 no longer stops with a ValueError on Python 3.11 when a
   function holds an f-string with a full-width space or another character that needs
   an escape.

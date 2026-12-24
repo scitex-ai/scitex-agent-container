@@ -157,10 +157,11 @@ From: ./sac-base.sif
             "pytest>=7.0.0,<9.0.0" pytest-cov \
             "build>=1.0" "hatchling>=1.20" \
             claude-agent-sdk "openai-agents>=0.19.0" xarray \
-            "scitex-dev>=0.56.8" "scitex-writer>=2.59.0" \
+            "scitex-dev>=0.56.8" "scitex-writer>=2.60.1" \
             "scitex-audio>=0.3.0" "scitex-cv>=0.2.0" \
-            "scitex-storage>=0.3.0" "figrecipe>=0.54.1" \
-            "scitex-stats>=1.4.2"
+            "scitex-storage>=0.3.0" "figrecipe>=0.57.2" \
+            "scitex-stats>=1.4.2" "scitex-session>=0.9.3" \
+            "scitex-live-paper>=0.5.72"
     else
         /opt/venv-sac/bin/pip install --no-cache-dir --upgrade \
             pip setuptools wheel
@@ -172,10 +173,11 @@ From: ./sac-base.sif
             "pytest>=7.0.0,<9.0.0" pytest-cov \
             "build>=1.0" "hatchling>=1.20" \
             claude-agent-sdk "openai-agents>=0.19.0" xarray \
-            "scitex-dev>=0.56.8" "scitex-writer>=2.59.0" \
+            "scitex-dev>=0.56.8" "scitex-writer>=2.60.1" \
             "scitex-audio>=0.3.0" "scitex-cv>=0.2.0" \
-            "scitex-storage>=0.3.0" "figrecipe>=0.54.1" \
-            "scitex-stats>=1.4.2"
+            "scitex-storage>=0.3.0" "figrecipe>=0.57.2" \
+            "scitex-stats>=1.4.2" "scitex-session>=0.9.3" \
+            "scitex-live-paper>=0.5.72"
     fi
     # A successful installer is insufficient evidence of a coherent inherited
     # environment. Refuse the image before symbol checks or system provisioning
