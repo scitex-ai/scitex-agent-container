@@ -200,3 +200,19 @@ def test_payments_have_one_column_per_month(show, lang, text):
     page = show(lang, payments=paid)
     # Assert
     assert text in page
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        ".who,.left{background:#fff;padding-top:7px}",
+        ".unit{display:block;white-space:nowrap}",
+    ],
+)
+def test_the_phone_rules_come_after_the_wide_ones(rule):
+    # Arrange
+    page = render_page(deepcopy(DATA), lang="ja")
+    # Act
+    before = page.split(rule)[0]
+    # Assert
+    assert before.count("@media") >= 1 and rule in page

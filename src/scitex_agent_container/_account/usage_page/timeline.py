@@ -45,7 +45,8 @@ STYLE = """
 .when{color:var(--full);font-weight:700;z-index:3}
 .legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin:10px 0 0;font-size:12.5px;color:var(--sub)}.legend>span{display:inline-flex;align-items:center;gap:7px}
 .legend .key{position:relative;display:inline-block;width:26px;height:18px}.legend .key>*{top:9px}.legend .key.one{width:14px}
-@media(max-width:760px){.days{--side:0px}.acc{grid-template-columns:1fr auto}.time{grid-column:1/-1}.left{padding-right:0}}
+@media(max-width:760px){.days{--side:0px}.acc{grid-template-columns:1fr auto}.time{grid-column:1/-1}
+.acc{align-items:stretch;padding-top:0}.who,.left{background:#fff;padding-top:7px}.left{padding-right:0}}
 """
 
 

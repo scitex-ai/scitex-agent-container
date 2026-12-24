@@ -20,7 +20,9 @@ td{padding:9px 10px 9px 0;border-bottom:1px solid var(--rule);white-space:nowrap
 .bar{height:18px;background:var(--band);border-radius:3px;min-width:160px;width:100%;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}
 .w{width:36%}.wrap{overflow-x:auto}
 .line{margin:10px 0 0;font-size:14px}
-@media(max-width:640px){main{padding:14px 14px 50px}td,th{padding-right:8px;font-size:13px}td small{display:block;margin:0}.w{width:auto}.w .bar{width:64px;min-width:64px}}
+.unit::before{content:"（"}.unit::after{content:"）"}
+@media(max-width:640px){main{padding:14px 14px 50px}td,th{padding-right:8px;font-size:13px}td small{display:block;margin:0}.w{width:auto}.w .bar{width:48px;min-width:48px}
+th{word-break:keep-all}.unit{display:block;white-space:nowrap}.unit::before,.unit::after{content:none}}
 .chips span{display:inline-block;border:1px solid var(--rule);border-radius:4px;padding:1px 8px;margin:0 6px 6px 0;font-size:13px;color:var(--sub)}.chips .on{background:var(--accent);border-color:var(--accent);color:#fff}
 """
 
