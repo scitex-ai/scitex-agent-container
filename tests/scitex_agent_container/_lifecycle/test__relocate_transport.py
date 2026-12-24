@@ -297,6 +297,14 @@ def test_a_directory_that_is_not_memory_still_does_not_travel() -> None:
     assert directories == ("memory",) and refused[0][0] == "b68520e1-78fb"
 
 
+def test_the_folder_of_a_carried_transcript_travels() -> None:
+    # Arrange: it holds the sub-agents of that conversation.
+    # Act
+    _, directories, _ = select_transferable(["a", "a.jsonl", "b", "memory"])
+    # Assert
+    assert directories == ("a", "memory")
+
+
 def test_the_refusal_says_the_source_still_holds_it() -> None:
     # Arrange: the operator's ruling — provenance is the point. Something left
     # behind is only a problem if nobody can find it, and nothing on the source
@@ -424,6 +432,7 @@ def test_a_path_with_no_parent_cannot_be_moved_aside() -> None:
     # would put the only copy of a conversation where nobody would look.
     def call():
         return move_aside_destination("/", "S")
+
     # Act
     attempt = call
     # Assert

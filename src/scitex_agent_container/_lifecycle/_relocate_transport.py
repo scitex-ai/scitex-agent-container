@@ -18,7 +18,7 @@ FIVE RULES, EACH FROM A WAY THIS GOES WRONG SILENTLY.
 
    STOPPED IS NOT THE SAME INSTANT AS QUIESCENT, which is rule 5.
 
-2. THE ALLOWLIST IS ``*.jsonl`` AND ``memory/`` — AN ALLOWLIST, NOT A DENYLIST.
+2. THE ALLOWLIST IS ``*.jsonl``, THE FOLDER OF EACH, AND ``memory/`` — NOT A DENYLIST.
    A denylist is a list of the secrets somebody thought of; the first credential
    file named something new travels. The one that matters here is
    ``~/.claude/.credentials.json``, which sits one level ABOVE the projects store
@@ -35,7 +35,11 @@ FIVE RULES, EACH FROM A WAY THIS GOES WRONG SILENTLY.
    first moves an agent that can recall what was said and has lost every rule it
    wrote for itself.
 
-   It travels WHOLE, by tar, not by the snapshot path: a memory note is not an
+   ``<session id>/`` BELONGS TO ``<session id>.jsonl``: it holds the sub-agents
+   and long tool results. Without it Claude cannot continue an earlier sub-agent
+   (measured 2026-12-24). Such a folder without its transcript stays behind.
+
+   Both travel WHOLE, by tar, not by the snapshot path: a memory note is not an
    append-only log being flushed, so there is no last newline to cut at.
 
 3. NOTHING IS OVERWRITTEN AND NOTHING IS DELETED. A relocation target may well
@@ -148,9 +152,10 @@ def is_transferable(name: str) -> bool:
     return base.endswith(TRANSCRIPT_SUFFIX) and len(base) > len(TRANSCRIPT_SUFFIX)
 
 
-def is_carried_directory(name: str) -> bool:
-    """True for the one directory on the allowlist. Travels whole, never snapshotted."""
-    return name.rsplit("/", 1)[-1] == MEMORY_DIRNAME
+def is_carried_directory(name: str, transcripts: Sequence[str] = ()) -> bool:
+    """True for ``memory`` and for the folder of one of ``transcripts``."""
+    base = name.rsplit("/", 1)[-1]
+    return base == MEMORY_DIRNAME or f"{base}{TRANSCRIPT_SUFFIX}" in transcripts
 
 
 def refusal_for(name: str) -> str:
@@ -162,8 +167,8 @@ def refusal_for(name: str) -> str:
             "one would leave two hosts holding one identity's secret"
         )
     return (
-        f"the allowlist carries conversation transcripts ({TRANSCRIPT_SUFFIX}) and "
-        f"{MEMORY_DIRNAME}/; this is neither. It stays on the source, which is never "
+        f"the allowlist carries conversation transcripts ({TRANSCRIPT_SUFFIX}), the "
+        f"folder of each, and {MEMORY_DIRNAME}/; this is none of them. It stays on the source, which is never "
         "deleted, so it remains there to be inspected or fetched by hand"
     )
 
@@ -203,7 +208,7 @@ class TransportPlan:
     code: int
     reason: str
     files: tuple[str, ...] = ()
-    #: Whole directories on the allowlist (``memory/``). Carried by tar, never
+    #: Whole directories on the allowlist (``memory/``, ``<session id>/``). Carried by tar, never
     #: snapshotted — see :func:`select_transferable`.
     directories: tuple[str, ...] = ()
     refused: tuple[tuple[str, str], ...] = ()
@@ -251,13 +256,13 @@ def select_transferable(
     declined. A filter whose output is only the survivors cannot be told from one
     that never ran.
     """
-    transcripts: list[str] = []
+    transcripts = [name for name in names if is_transferable(name)]
     directories: list[str] = []
     refused: list[tuple[str, str]] = []
     for name in names:
-        if is_transferable(name):
-            transcripts.append(name)
-        elif is_carried_directory(name):
+        if name in transcripts:
+            continue
+        if is_carried_directory(name, transcripts):
             directories.append(name)
         else:
             refused.append((name, refusal_for(name)))

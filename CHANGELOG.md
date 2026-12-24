@@ -67,6 +67,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac agents relocate` takes the sub-agents and long tool results of a
+  conversation to the other host. Before, they stayed behind and an earlier
+  sub-agent could not be continued.
 - A Codex agent that waits at its question about hooks is no longer reported as
   started. sac still leaves the answer to a person, and now says how to give it.
 - An agent starts again after a mount was added below a folder it had created
