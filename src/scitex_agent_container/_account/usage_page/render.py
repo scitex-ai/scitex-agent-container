@@ -190,7 +190,7 @@ class _Page:
         else:
             return w["unknown"]
         if names[None]:
-            text += w["unknown_for"].format(names=w["join"].join(names[None]))
+            text += w["unknown_for"].format(count=len(names[None]))
         return text
 
     def _keys(self):

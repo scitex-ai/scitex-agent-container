@@ -2,6 +2,7 @@
 
 import json
 from copy import deepcopy
+from datetime import datetime, timezone
 
 import pytest
 
@@ -261,3 +262,47 @@ def test_names_and_ids_of_the_plan_answer_stay_out_of_the_state(ask, state, priv
     text = (state / "last.json").read_text()
     # Assert
     assert private not in text
+
+
+@pytest.fixture
+def older_cache(home):
+    """The usage cache as an older sac writes it: no credit, no gift."""
+
+    def run():
+        path = next(home.rglob(".credentials.json")).with_name("usage.json")
+        fetched = datetime.now(timezone.utc).isoformat()
+        path.write_text(json.dumps({"used_pct_7d": 41, "fetched_at": fetched}))
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("credit", True), ("gift", False), ("used_pct", 41), ("model_limits", None)],
+)
+def test_an_answer_without_credit_keeps_only_the_last_credit_and_gift(
+    ask, vendors, older_cache, field, value
+):
+    # Arrange
+    answer = {
+        "seven_day": {"utilization": 5},
+        "extra_usage": {"is_enabled": True},
+        "promo_credits": None,
+    }
+    vendors.replies["/api/oauth/usage"] = (200, answer)
+    ask()
+    older_cache()
+    # Act
+    rows, _, _ = ask()
+    # Assert
+    assert rows[0][field] == value
+
+
+@pytest.mark.parametrize("field", ["credit", "gift"])
+def test_credit_that_was_never_known_stays_unknown(ask, older_cache, field):
+    # Arrange
+    older_cache()
+    # Act
+    rows, _, _ = ask()
+    # Assert
+    assert rows[0][field] is None

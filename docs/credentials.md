@@ -40,6 +40,8 @@ sac accounts render-usage-page --out usage.html --lang ja --timezone Asia/Tokyo 
   `payee`, or `--ledger-column` for other names. The last three months with a
   payment are shown.
 - A vendor that does not answer keeps its last value, shown with its time.
+- Extra credit and gift credit also keep their last known value when an answer
+  comes without them, for example from the usage cache of an older sac.
 - The cache is `usage-page/` in sac's runtime folder. Delete it at any time; the
   next run then reads a week of conversations again, which can take minutes.
 

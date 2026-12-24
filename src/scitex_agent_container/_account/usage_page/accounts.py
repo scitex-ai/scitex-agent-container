@@ -261,7 +261,10 @@ class _Last:
         """Fill each part that got no answer now with the last one."""
         key = f"{row['vendor']}:{row['name']}"
         old = self.rows.get(key) or {}
-        for part in (("plan",), _USAGE_FIELDS, ("models",), PLAN_FIELDS):
+        # Credit and gift also stand alone: an older sac that shares the usage cache
+        # writes answers without them.
+        alone = (("plan",), ("models",), ("credit",), ("gift",))
+        for part in (_USAGE_FIELDS, PLAN_FIELDS, *alone):
             if row[part[0]] is None:
                 row = {**row, **{field: old.get(field) for field in part}}
         self.rows[key] = row

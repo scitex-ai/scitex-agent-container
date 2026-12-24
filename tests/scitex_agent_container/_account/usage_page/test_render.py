@@ -216,3 +216,19 @@ def test_the_phone_rules_come_after_the_wide_ones(rule):
     before = page.split(rule)[0]
     # Assert
     assert before.count("@media") >= 1 and rule in page
+
+
+@pytest.mark.parametrize(
+    ("lang", "text"),
+    [
+        ("en", "Extra credit |none (unknown: 3)|"),
+        ("ja", "追加クレジット |なし（不明 3）|"),
+    ],
+)
+def test_unknown_accounts_are_counted_not_named(show, lang, text):
+    # Arrange
+    accounts = [ROW, *[{**ROW, "credit": None}] * 3]
+    # Act
+    page = show(lang, accounts=accounts)
+    # Assert
+    assert text in page
