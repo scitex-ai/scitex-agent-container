@@ -244,6 +244,12 @@ versioning follows [SemVer](https://semver.org/).
   used-up quota. Before, one probe without an answer made sac forget that it had
   already restarted the agent, and the agent lost its conversation again and
   again until the quota was reset.
+- `null` in an agent's `to_home/.mcp.json` removes a server, or a key such as
+  `env`, that the shared `.mcp.json` gives it. Before, the `null` itself was
+  written into the agent's file.
+- The warning that an agent overrides a shared MCP setting names the server and
+  the key only. Before, it also wrote the old and the new value to the log, and
+  such a value can be a token.
 
 
 ## [0.47.2] - 2026-12-24

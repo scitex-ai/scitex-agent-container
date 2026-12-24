@@ -32,30 +32,40 @@ class McpMergeConflict(Exception):
     """
 
 
+def drop_nulls(value: Any) -> Any:
+    """Return ``value`` without the dict entries that are ``None``, at any depth."""
+    if not isinstance(value, dict):
+        return value
+    return {key: drop_nulls(item) for key, item in value.items() if item is not None}
+
+
 def _deep_merge(base: Any, overlay: Any, *, name: str, path: str) -> Any:
     """Recursively merge ``overlay`` onto ``base``; overlay wins on leaf conflicts.
 
     A differing leaf (overlay overrides a non-equal base value) is logged at
-    WARNING so a per-agent override of the shared baseline stays visible.
+    WARNING so a per-agent override of the shared baseline stays visible. The
+    line names the server and the key only: a value can be a token.
+
+    ``None`` in the overlay removes the entry; it is never a value.
     """
     if isinstance(base, dict) and isinstance(overlay, dict):
         out = dict(base)
         for key, value in overlay.items():
-            if key in base:
+            if value is None:
+                out.pop(key, None)
+            elif key in base:
                 child = f"{path}.{key}" if path else key
                 out[key] = _deep_merge(base[key], value, name=name, path=child)
             else:
-                out[key] = value
+                out[key] = drop_nulls(value)
         return out
     if base != overlay:
         logger.warning(
-            "mcpServers['%s'].%s: per-agent overrides shared baseline (%r -> %r)",
+            "mcpServers['%s'].%s: per-agent overrides shared baseline",
             name,
             path or "(root)",
-            base,
-            overlay,
         )
-    return overlay
+    return drop_nulls(overlay)
 
 
 def merge_mcp_json(baseline: dict, overlay: dict) -> dict:
@@ -66,19 +76,27 @@ def merge_mcp_json(baseline: dict, overlay: dict) -> dict:
       WARNING-logged, never fatal.
     * Other top-level keys — ``overlay`` wins where present, else ``baseline``
       is preserved.
+    * ``None`` in the overlay removes a server, a key inside a server, or a
+      top-level key, so an agent can leave out what the baseline gives it.
     """
     merged: dict[str, Any] = dict(baseline)
     servers: dict[str, Any] = dict(baseline.get("mcpServers") or {})
     for name, defn in (overlay.get("mcpServers") or {}).items():
-        if name in servers:
+        if defn is None:
+            servers.pop(name, None)
+        elif name in servers:
             servers[name] = _deep_merge(servers[name], defn, name=name, path="")
         else:
-            servers[name] = defn
+            servers[name] = drop_nulls(defn)
     for key, value in overlay.items():
-        if key != "mcpServers":
+        if key == "mcpServers":
+            continue
+        if value is None:
+            merged.pop(key, None)
+        else:
             merged[key] = value
     merged["mcpServers"] = servers
     return merged
 
 
-__all__ = ["McpMergeConflict", "merge_mcp_json"]
+__all__ = ["McpMergeConflict", "drop_nulls", "merge_mcp_json"]

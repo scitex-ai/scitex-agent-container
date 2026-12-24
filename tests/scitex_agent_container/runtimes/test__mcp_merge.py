@@ -117,3 +117,64 @@ def test_baseline_always_load_survives_overlay_without_it():
     merged = merge_mcp_json(base, overlay)
     # Assert
     assert merged["mcpServers"]["scitex-todo"]["alwaysLoad"] is True
+
+
+def test_null_server_removes_the_baseline_server():
+    # Arrange
+    base = {"mcpServers": {"sac": {"command": "sac"}, "cards": {"command": "cards"}}}
+    overlay = {"mcpServers": {"cards": None}}
+    # Act
+    merged = merge_mcp_json(base, overlay)
+    # Assert
+    assert merged["mcpServers"] == {"sac": {"command": "sac"}}
+
+
+def test_null_server_that_the_baseline_lacks_adds_nothing():
+    # Arrange
+    base = {"mcpServers": {"sac": {"command": "sac"}}}
+    overlay = {"mcpServers": {"ghost": None}}
+    # Act
+    merged = merge_mcp_json(base, overlay)
+    # Assert
+    assert merged["mcpServers"] == {"sac": {"command": "sac"}}
+
+
+def test_null_env_block_removes_the_baseline_env():
+    # Arrange
+    base = {"mcpServers": {"pw": {"command": "pw", "env": {"PGUSER": "x"}}}}
+    overlay = {"mcpServers": {"pw": {"env": None}}}
+    # Act
+    merged = merge_mcp_json(base, overlay)
+    # Assert
+    assert merged["mcpServers"]["pw"] == {"command": "pw"}
+
+
+def test_null_inside_a_server_that_the_baseline_lacks_is_dropped():
+    # Arrange
+    overlay = {"mcpServers": {"new": {"command": "new", "env": None}}}
+    # Act
+    merged = merge_mcp_json({"mcpServers": {}}, overlay)
+    # Assert
+    assert merged["mcpServers"]["new"] == {"command": "new"}
+
+
+def test_null_top_level_key_removes_it():
+    # Arrange
+    base = {"mcpServers": {}, "_note": "baseline"}
+    # Act
+    merged = merge_mcp_json(base, {"_note": None})
+    # Assert
+    assert merged == {"mcpServers": {}}
+
+
+def test_override_log_names_the_key_but_no_value(caplog):
+    # Arrange
+    base = {"mcpServers": {"cct": {"env": {"TOKEN": "old-secret"}}}}
+    overlay = {"mcpServers": {"cct": {"env": {"TOKEN": "new-secret"}}}}
+    # Act
+    with caplog.at_level("WARNING"):
+        merge_mcp_json(base, overlay)
+    # Assert
+    assert [record.getMessage() for record in caplog.records] == [
+        "mcpServers['cct'].env.TOKEN: per-agent overrides shared baseline"
+    ]
