@@ -89,7 +89,7 @@ engines:
   qwen38-27b:
     model: qwen38-27b
     provider:
-      base_url: http://100.64.0.1:18772     # the GATEWAY (it load-balances the replicas)
+      base_url: http://GATEWAY_HOST:18772     # the GATEWAY (it load-balances the replicas)
       auth_token_env: SCITEX_GENAI_GATEWAY_API_KEY
     reasoning_effort: low
     max_context_tokens: 1048576
