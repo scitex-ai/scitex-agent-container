@@ -45,7 +45,7 @@
 |---|---|
 | 1 | **Declarative agents.** One `spec.yaml` per agent — the file IS the agent (dir-as-SSoT, no hidden state). Reproducible across hosts, version-controlled, diff-reviewable. [`spec-reference.md`](docs/spec-reference.md). |
 | 2 | **Rootless Apptainer isolation.** Runs where cloud sandboxes (E2B, Modal, etc.) can't — HPC login nodes, on-prem clusters, fully air-gapped boxes. No root, no daemon, no Docker socket. Hardened by default with `--containall` ([`isolation.md`](docs/isolation.md)). |
-| 3 | **Two independent axes, one spec.** sac owns the agent PROCESS; a *harness* owns only the TURN. **Which harness drives the turn** is `spec.harness:` — `anthropic` (default), `openai`, or `codex`. **Which endpoint answers it** is the separate `spec.claude.provider:` knob — Anthropic OAuth (default), Codex/ChatGPT via scitex-genai, DeepSeek, MiMo/Xiaomi, or any Anthropic-compatible `base_url`. Swapping the endpoint does not change the harness, and vice versa. The clearest proof the axes are different: `codex` is a legal value of **both**, and it means different things — as a *harness* the Codex agent program runs the loop; as a *provider* Claude Code still drives and Codex only answers. **[What actually starts today →](#which-harnesses-actually-start)** — the registry has four entries and only the `anthropic` ones can be started. [`spec-reference.md`](docs/spec-reference.md). |
+| 3 | **Two independent axes, one spec.** sac owns the agent PROCESS; a *harness* owns only the TURN. **Which harness drives the turn** is `spec.harness:` — `anthropic` (default), `codex`, `hermes`, `opencode` or `openai`. **Which endpoint answers it** is the separate `spec.claude.provider:` knob — Anthropic OAuth (default), Codex/ChatGPT via scitex-genai, DeepSeek, MiMo/Xiaomi, or any Anthropic-compatible `base_url`. Swapping the endpoint does not change the harness, and vice versa. The clearest proof the axes are different: `codex` is a legal value of **both**, and it means different things — as a *harness* the Codex agent program runs the loop; as a *provider* Claude Code still drives and Codex only answers. **[What actually starts today →](#which-harnesses-actually-start)**: all except `openai`. [`spec-reference.md`](docs/spec-reference.md). |
 | 4 | **Fleet ops out of the box.** A2A push (`POST /v1/turn` per agent, native), health & heartbeat, restart policies, multi-account credential rotation with auto-quota-watch, MCP + CLI + Python surface, cross-host orchestration via `sac fleet`. |
 | 5 | **AGPL-3.0.** Research-freedom license — infrastructure stays open, modifications stay shareable. The [Four Freedoms for Research](#four-freedoms-for-research) below. |
 
@@ -127,27 +127,21 @@ sac agents delete hello-agent-1 hello-agent-2 -y
 
 ### Which harnesses actually start
 
-The harness registry has **four** entries, and `spec.harness` accepts **three**
-values. Only the `anthropic` ones can be started today — a registry entry is a
-declaration, not a working launch path, and this table says which is which
-rather than letting the count imply support that is not there:
+`spec.harness` names the program that drives the agent, and `spec.runtime` how it
+runs (`tui`: in a terminal; `headless`: as a service without one):
 
-| `spec.harness` | Registry entry     | Selected by                                       | `sac agents start`? |
-|----------------|--------------------|---------------------------------------------------|---------------------|
-| `anthropic` *(default)* | `claude-code-tui`  | `spec.runtime: tui`, or unset                     | **yes** |
-| `anthropic`    | `claude-agent-sdk` | `spec.runtime: claude-agent-sdk` (legacy alias `apptainer`) | **yes** |
-| `openai`       | `openai-agents`    | the harness axis alone                            | **no** — refused |
-| `codex`        | `codex-sdk`        | the harness axis alone                            | **no** — refused |
+| `spec.harness`          | `spec.runtime`       | Program                    | `sac agents start`? |
+|-------------------------|----------------------|----------------------------|---------------------|
+| `anthropic` *(default)* | `tui`, or unset      | Claude Code                | **yes** |
+| `anthropic`             | `headless`           | Claude Agent SDK           | **yes** |
+| `codex`                 | `tui`, or unset      | Codex                      | **yes** |
+| `codex`                 | `headless`           | Codex app server           | **yes** |
+| `hermes`                | `tui`                | Hermes                     | **yes** |
+| `opencode`              | `tui`                | OpenCode                   | **yes** |
+| `openai`                | (none)               | OpenAI Agents SDK          | **no** (refused with a message) |
 
-A non-`anthropic` harness loads, validates and resolves to its registry entry,
-but every lifecycle launch path refuses it *loudly* rather than silently
-starting a Claude runner under a spec that asked for something else. The one
-working alternative today is `spec.a2a.handler: openai_session` for the OpenAI
-SDK; there is no equivalent A2A executor for `codex` yet.
-
-`spec.runtime` only discriminates *within* the `anthropic` family — the `openai`
-and `codex` families have a single entry each, so the runtime axis selects
-nothing for them.
+Each one needs its program in the image, a login or key, and its engine settings:
+see [`docs/how-sac-works.md`](docs/how-sac-works.md).
 
 ### Models
 
