@@ -12,7 +12,7 @@ The submitted text appears in the full command line of the surrounding
 after the real worker is gone.
 
 The guard is declared by `scitex_agent_container._claude_hooks_plugin` and
-materialized centrally by `scitex-dev`. It refuses only `while`/`until` loops
+reaches an agent through the files of its `to_home/`. It refuses only `while`/`until` loops
 whose `pgrep -f` (or `pgrep --full`) regex can be shown to match the submitted
 command text. Standalone probes, exact-name/PID probes, anchored patterns that
 do not match the waiter, and the conventional `[w]orker-name` self-exclusion
