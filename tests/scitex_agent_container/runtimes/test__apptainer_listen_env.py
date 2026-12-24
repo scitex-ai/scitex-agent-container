@@ -269,3 +269,50 @@ def test_listen_env_flags_uv_project_environment_follows_an_env_token(
     idx = flags.index("UV_PROJECT_ENVIRONMENT=/uvwork/venv-agent")
     # Assert
     assert flags[idx - 1] == "--env"
+
+
+def _with_env(env: dict[str, str]) -> SimpleNamespace:
+    return SimpleNamespace(claude=SimpleNamespace(channels=[]), env=env)
+
+
+@pytest.fixture
+def listener_key(sandboxed_home: Path) -> str:
+    """A real key file of ``sac listen`` below the sandboxed ``$HOME``."""
+    from scitex_agent_container.runtimes._apptainer_build import _listen_token_path
+
+    path = Path(_listen_token_path())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("key-of-the-listener", encoding="utf-8")
+    return "key-of-the-listener"
+
+
+def test_spec_that_declares_the_listener_key_keeps_its_own_value(
+    listener_key: str,
+) -> None:
+    # Arrange
+    config = _with_env({"SAC_LISTEN_BEARER": "withheld"})
+    # Act
+    flags = listen_env_flags(config)
+    # Assert
+    assert not [f for f in flags if listener_key in f]
+
+
+def test_declared_listener_key_wins_with_the_sac_channel_too(
+    listener_key: str,
+) -> None:
+    # Arrange
+    config = _with_env({"SAC_LISTEN_BEARER": "withheld"})
+    config.claude.channels.append("server:sac")
+    # Act
+    flags = listen_env_flags(config)
+    # Assert
+    assert not [f for f in flags if listener_key in f]
+
+
+def test_spec_that_does_not_declare_it_gets_the_listener_key(listener_key: str) -> None:
+    # Arrange
+    config = _with_env({"PGUSER": "somebody"})
+    # Act
+    flags = listen_env_flags(config)
+    # Assert
+    assert [f for f in flags if listener_key in f]
