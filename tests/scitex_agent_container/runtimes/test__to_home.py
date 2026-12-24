@@ -911,6 +911,21 @@ def test_mcp_json_conflicting_server_across_layers_per_agent_wins(tmp_path):
     assert merged["mcpServers"]["sac"]["command"] == "B"
 
 
+def test_mcp_json_null_is_dropped_without_a_baseline_file(tmp_path):
+    # Arrange
+    spec_dir, per_agent, _baseline = _build_layered(tmp_path)
+    (per_agent / ".mcp.json").write_text(
+        json.dumps({"mcpServers": {"gone": None, "own": {"command": "o", "env": None}}})
+    )
+    home = tmp_path / "home"
+    home.mkdir()
+    # Act
+    materialize_to_home(spec_dir, home)
+    merged = json.loads((home / ".mcp.json").read_text())
+    # Assert
+    assert merged["mcpServers"] == {"own": {"command": "o"}}
+
+
 def test_mcp_json_invalid_agent_json_fails_loud(tmp_path):
     # Arrange — the agent's .mcp.json is not valid JSON.
     spec_dir, per_agent, _baseline = _build_layered(tmp_path)

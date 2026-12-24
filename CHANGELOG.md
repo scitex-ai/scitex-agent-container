@@ -248,6 +248,30 @@ versioning follows [SemVer](https://semver.org/).
   with the HTTP 202 receipt every sender requires, serves
   `GET /v1/exchanges/<id>` with the delivery status and the reply, and accepts
   `exchange_id` on a retry without running the turn twice.
+- `sac accounts probe-api-keys --restart-capped` restarts an agent once for one
+  used-up quota. Before, one probe without an answer made sac forget that it had
+  already restarted the agent, and the agent lost its conversation again and
+  again until the quota was reset.
+- `null` in an agent's `to_home/.mcp.json` removes a server, or a key such as
+  `env`, that the shared `.mcp.json` gives it. Before, the `null` itself was
+  written into the agent's file.
+- The warning that an agent overrides a shared MCP setting names the server and
+  the key only. Before, it also wrote the old and the new value to the log, and
+  such a value can be a token.
+- `sac ci explain` (and the old `sac ci why`) no longer says "no failures" for a
+  run that failed, was cancelled or is still going but has no failed job. It ends
+  with an error that shows the state and the link of the run.
+- Messages about starting and stopping agents go to stderr also when another
+  program uses sac as a library. Before, they went to stdout if that program
+  sent its own log there. They are still written to the log files.
+- The release workflow accepts only a `vX.Y.Z` tag as the typed version. Before,
+  it ran shell commands that were typed into that field.
+- Messages about environment variables and settings no longer show their values,
+  because a value can be a token or a password. This covers overridden fleet
+  defaults, a setting that two `to_home` layers define differently, a value with
+  an unexpanded `${VAR}`, and misplaced `raw_args`. They show the name only.
+- The log line about a stopped leftover MCP server names the program and its
+  module or script. Before, it showed all arguments, and one can be a token.
 
 
 ## [0.47.2] - 2026-12-24

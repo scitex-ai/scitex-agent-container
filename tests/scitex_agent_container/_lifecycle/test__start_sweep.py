@@ -244,7 +244,7 @@ def test_start_survives_a_raising_sweeper(
 
 
 # ---------------------------------------------------------------------------
-# The announcement names the cleared rows (caplog over the scitex logger)
+# The announcement names the cleared rows (on stderr)
 # ---------------------------------------------------------------------------
 
 
@@ -255,7 +255,7 @@ def _fake_verdict(*, unknown: bool = True) -> LivenessVerdict:
     )
 
 
-def test_announce_names_swept_rows(caplog) -> None:
+def test_announce_names_swept_rows(caplog, capsys) -> None:
     # Arrange
     # Act
     with caplog.at_level(logging.INFO):
@@ -263,19 +263,16 @@ def test_announce_names_swept_rows(caplog) -> None:
             _fake_verdict(), swept={"pid_absent_at_sweep": 2}
         )
     # Assert
-    assert any(
+    assert (
         "sweep: cleared 2 stale instance row(s) (pid_absent_at_sweep=2)"
-        in rec.getMessage()
-        for rec in caplog.records
+        in capsys.readouterr().err
     )
 
 
-def test_announce_stays_silent_on_empty_sweep(caplog) -> None:
+def test_announce_stays_silent_on_empty_sweep(caplog, capsys) -> None:
     # Arrange
     # Act
     with caplog.at_level(logging.INFO):
         _announce_start_verdict(_fake_verdict(), swept={})
     # Assert
-    assert not any(
-        "stale instance row" in rec.getMessage() for rec in caplog.records
-    )
+    assert "stale instance row" not in capsys.readouterr().err

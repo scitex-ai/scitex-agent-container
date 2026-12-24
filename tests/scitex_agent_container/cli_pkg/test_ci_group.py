@@ -132,6 +132,20 @@ def test_why_green_run_says_no_failures(tmp_path: Path, env_save_restore):
     assert result.output.strip() == "no failures"
 
 
+def test_why_failed_run_without_a_failed_job_is_an_error(
+    tmp_path: Path, env_save_restore
+):
+    # Arrange
+    meta = META_FAIL.replace(
+        'py3.11","conclusion":"failure"', 'x","conclusion":"skipped"'
+    )
+    _install_fake_gh(tmp_path, env_save_restore, meta, "")
+    # Act
+    result = CliRunner().invoke(main, ["ci", "explain", _RUN_ID])
+    # Assert
+    assert (result.exit_code, result.stdout) == (1, "")
+
+
 def test_why_json_flag_emits_structured_output(tmp_path: Path, env_save_restore):
     # Arrange
     _install_fake_gh(tmp_path, env_save_restore, META_FAIL, PYTEST_LOG)

@@ -444,7 +444,7 @@ def test_an_alive_agent_no_op_returns_success(pg_schema: str, tmp_path, registry
 
 
 def test_an_alive_no_op_announces_agent_and_session_loudly(
-    pg_schema: str, tmp_path, registry, caplog
+    pg_schema: str, tmp_path, registry, caplog, capsys
 ):
     """The no-op branch must EMIT what it found — never exit 0 in silence.
 
@@ -484,7 +484,7 @@ def test_an_alive_no_op_announces_agent_and_session_loudly(
     # Assert — one loud line naming the agent AND the tmux session it
     # believed in ("(tmux session alpha" — the pane-pid clause follows
     # only when a live local pane resolves, so it is not pinned here).
-    assert "alpha is already running (tmux session alpha" in caplog.text
+    assert "alpha is already running (tmux session alpha" in capsys.readouterr().err
 
 
 def test_worktree_refusal_precedes_prelaunch_side_effects(tmp_path, registry):

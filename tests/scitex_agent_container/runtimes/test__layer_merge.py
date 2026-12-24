@@ -222,3 +222,24 @@ def test_malformed_hook_entries_do_not_break_provenance() -> None:
     _, prov = deep_merge_layers(layers)
     # Assert
     assert prov["hooks.Stop.real"] == "agent"
+
+
+def test_conflict_message_names_key_and_layers_but_no_value() -> None:
+    # Arrange
+    layers = [
+        ("user", {"env": {"API_TOKEN": "old-secret"}}),
+        ("agent", {"env": {"API_TOKEN": "new-secret"}}),
+    ]
+    # Act
+    try:
+        deep_merge_layers(layers)
+        message = ""
+    except LayerMergeConflict as exc:
+        message = str(exc)
+    # Assert
+    assert (
+        "'env.API_TOKEN'" in message,
+        "'user'" in message,
+        "'agent'" in message,
+        "secret" in message,
+    ) == (True, True, True, False)

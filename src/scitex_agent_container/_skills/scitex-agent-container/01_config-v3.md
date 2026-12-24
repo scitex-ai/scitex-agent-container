@@ -23,7 +23,7 @@ The current and only accepted apiVersion. The v3 loader **rejects**:
     └── to_home/        # optional; auto-discovered next to spec.yaml; mirrors $HOME
         ├── AGENTS.md         # → $HOME/AGENTS.md   (exact projection)
         ├── CLAUDE.md         # → $HOME/CLAUDE.md   (marker-protected)
-        ├── .mcp.json         # → $HOME/.mcp.json   (full overwrite)
+        ├── .mcp.json         # → $HOME/.mcp.json   (merged with the shared layer)
         ├── .env              # → $HOME/.env        (mode 0600)
         ├── state.md          # → $HOME/state.md    (marker-protected)
         └── .claude/
@@ -153,7 +153,7 @@ is applied first; the per-agent `to_home/` overlays on top.
 |---|---|---|---|
 | `to_home/CLAUDE.md` | `$HOME/CLAUDE.md` | 0644 | Marker-protected; preserves user tail past the End marker |
 | `to_home/AGENTS.md` | `$HOME/AGENTS.md` | 0644 | Neutral instruction projection; Hermes consumes its verified bytes through `agent.system_prompt` |
-| `to_home/.mcp.json` | `$HOME/.mcp.json` | 0644 | Full overwrite |
+| `to_home/.mcp.json` | `$HOME/.mcp.json` | 0644 | Merged with the shared layer; `null` removes a server or key |
 | `to_home/.env` | `$HOME/.env` | **0600** | Full overwrite; sourceable by spawned shells |
 | `to_home/state.md` | `$HOME/state.md` | 0644 | Marker-protected (handover snapshot) |
 | `to_home/.claude/<x>/` | `$HOME/.claude/<x>/` | copy | `hooks/`, `skills/`, `commands/`, `agents/`, … |
