@@ -189,3 +189,19 @@ def test_every_known_example_has_a_reason():
     silent = [entry for entry in known if not entry.reason or not entry.rules]
     # Assert
     assert silent == []
+
+
+@pytest.mark.parametrize(
+    ("folder", "found", "known"),
+    [
+        ("/usr/lib/python3/site-packages/tornado/test", 0, 1),
+        ("/root/tornado/test", 1, 0),
+    ],
+)
+def test_a_known_example_counts_apart_only_in_its_place(folder, found, known):
+    # Arrange
+    entry = _file(f"{folder}/test.key", EXAMPLES["private key"].encode())
+    # Act
+    report = secrets.inspect([entry], OWN)
+    # Assert
+    assert (len(report.findings), len(report.known)) == (found, known)

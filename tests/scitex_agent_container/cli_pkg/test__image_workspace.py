@@ -67,6 +67,7 @@ def _build(output: Path, *sources: str) -> Path:
         "parts/japanese-papers.sh",
         "parts/japanese-figures.sh",
         "parts/tex-packages.txt",
+        "parts/yq.sh",
         "workspace/check_image.py",
         "workspace/left-out.txt",
         "workspace/profile.sh",

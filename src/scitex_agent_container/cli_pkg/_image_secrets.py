@@ -70,7 +70,53 @@ def _known(path: str, rules: tuple[str, ...], reason: str) -> Known:
     return Known(re.compile(path), rules, reason)
 
 
-KNOWN: tuple[Known, ...] = ()
+_SITE = r"/site-packages/"
+#: Each was opened and looked at (2026-12-25). Keep the paths narrow: a new
+#: file must be looked at too.
+KNOWN: tuple[Known, ...] = (
+    _known(
+        _SITE + r"(boto3/examples/cloudfront\.rst"
+        r"|botocore/data/(iam|sts)/[0-9-]+/examples-1\.json"
+        r"|litellm/policy_templates_backup\.json)$",
+        ("aws key",),
+        "the example keys of Amazon's documentation, which end in EXAMPLE",
+    ),
+    _known(
+        _SITE + r"google/genai/tests/gaos/(__pycache__/)?test_triggers_lifecycle\.",
+        ("github token",),
+        "a placeholder made of the letter x",
+    ),
+    _known(
+        _SITE + r"litellm/rust_bridge/_rust\.abi3\.so$",
+        ("gitlab token", "slack token"),
+        "a list of the prefixes that litellm itself looks for",
+    ),
+    _known(
+        _SITE + r"tornado/test/test\.key$",
+        ("private key",),
+        "key of tornado's own tests",
+    ),
+    _known(
+        r"^/usr/lib/[^/]+/libgnutls\.so\.",
+        ("private key",),
+        "keys of the self-test of GnuTLS",
+    ),
+    _known(
+        r"^/usr/share/texlive/texmf-dist/scripts/getmap/getmapdl\.lua$",
+        ("google key",),
+        "key of the author of the TeX package getmap, published by him",
+    ),
+    _known(
+        r"^/usr/share/texlive/texmf-dist/fonts/opentype/public/libertinus-fonts/",
+        ("hugging face token",),
+        "names of letter pairs in a font",
+    ),
+    _known(
+        r"^/usr/share/(gnupg/distsigkey|texlive/tlpkg/gpg/(pubring|trustdb))\.gpg$",
+        ("secret file name",),
+        "public keys that GnuPG and TeX Live check downloads with",
+    ),
+)
 
 
 class OwnListInvalid(ValueError):

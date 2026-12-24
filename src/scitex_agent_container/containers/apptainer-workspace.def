@@ -47,6 +47,7 @@ From: python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d
         locales tzdata libglib2.0-0t64 \
         fontconfig fonts-dejavu-core fonts-liberation
     ln -sf "$(command -v fdfind)" /usr/local/bin/fd
+    sh "$PARTS/yq.sh"
     sed -i -E 's/^# ((en_US|ja_JP)\.UTF-8 UTF-8)/\1/' /etc/locale.gen
     locale-gen
 

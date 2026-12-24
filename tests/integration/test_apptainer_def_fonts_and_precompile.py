@@ -32,6 +32,8 @@ def _commands(name: str) -> str:
         ("apptainer-scitex.def", 'sh "$PARTS/japanese-papers.sh"'),
         ("apptainer-scitex.def", 'sh "$PARTS/japanese-figures.sh" /opt/venv-sac'),
         ("apptainer-workspace.def", '"$PARTS/tex-packages.txt"'),
+        ("apptainer-workspace.def", 'sh "$PARTS/yq.sh"'),
+        ("apptainer-base.def", "containers/parts/yq.sh"),
         ("apptainer-workspace.def", 'sh "$PARTS/japanese-papers.sh"'),
         ("apptainer-workspace.def", 'sh "$PARTS/japanese-figures.sh" /usr/local'),
         ("apptainer-workspace.def", "python -m compileall -q -j 0 /usr/local/lib"),

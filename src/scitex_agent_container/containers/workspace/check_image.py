@@ -35,15 +35,30 @@ AGENT_COMMANDS = (
 #: What SciTeX Hub calls in the image.
 HUB_COMMANDS = (
     "bash",
+    "bibtex",
+    "csv2latex",
     "git",
+    "id",
     "jupyter",
     "jupyter-lab",
+    "latexdiff",
     "latexmk",
+    "parallel",
+    "pdflatex",
     "pip",
+    "pip3",
+    "printf",
     "python",
     "python3",
     "scitex",
     "scitex-dev",
+    "sed",
+    "sh",
+    "texcount",
+    "tr",
+    "xelatex",
+    "xlsx2csv",
+    "yq",
 )
 
 

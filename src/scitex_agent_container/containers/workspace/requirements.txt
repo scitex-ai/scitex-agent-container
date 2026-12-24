@@ -34,9 +34,12 @@ h5py
 zarr
 mne
 openpyxl
+xlsx2csv
 python-docx
 
 # JupyterLab and tools
+fastmcp
+mcp
 jupyterlab>=4.6.6
 jupyterlab-code-formatter>=3.1.0
 ipykernel
