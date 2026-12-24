@@ -14,6 +14,11 @@ versioning follows [SemVer](https://semver.org/).
   may use; the start is refused without the list. Before, it was offered tools
   that publish pages or message other sessions through the model's own host, past
   the network seal. Connectors of the account are off as well.
+- A Codex TUI agent can run sealed (`spec.sandbox`). Before, it never started,
+  because the seal hides sac and Codex was started through sac. It gets no tool
+  that works through the model's own host: live web search, image generation, apps
+  and plugins are switched off. Hermes and OpenCode have not been examined for
+  such tools yet.
 - An agent keeps its conversation when it changes between Claude Code and Codex:
   `sac agents restart NAME --engine KEY` converts the newest conversation and goes
   on with it, and the same on the way back. The older session is never changed.

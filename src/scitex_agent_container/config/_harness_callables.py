@@ -158,12 +158,24 @@ def _codex_tui_inner_argv(
     options = options or {}
     from ..runtimes._apptainer_inner_argv_codex import codex_tui_argv
 
-    return codex_tui_argv(
+    argv = codex_tui_argv(
         config,
         mcp_config=options.get("tui_mcp_config"),  # type: ignore[arg-type]
         channel_mcp=options.get("tui_channel_mcp"),  # type: ignore[arg-type]
         settings=options.get("tui_settings"),  # type: ignore[arg-type]
     )
+    if getattr(config, "sandbox", None) is None:
+        return argv
+    # Sealed: the image's SAC prepares Codex while it is still visible, and
+    # starts it under the mask itself. ``-I`` keeps the agent-writable working
+    # directory and PYTHONPATH out of its imports.
+    from .._sandbox._mask import control_plane_paths
+    from ..runtimes._apptainer_inner_argv_tui import _SAC_BIN_IN_SIF_DEFAULT
+
+    python = str(Path(_SAC_BIN_IN_SIF_DEFAULT).with_name("python3"))
+    split = argv.index("--")
+    hidden = [a for path in control_plane_paths(config) for a in ("--hide", path)]
+    return [python, "-I", *argv[1:split], *hidden, *argv[split:]]
 
 
 def _hermes_tui_inner_argv(

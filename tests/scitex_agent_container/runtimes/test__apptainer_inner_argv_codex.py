@@ -20,6 +20,7 @@ from scitex_agent_container._lifecycle._worktree_policy import (
     enforce_task_worktree_policy,
 )
 from scitex_agent_container.config import AgentConfig, ClaudeSpec, ProviderSpec
+from scitex_agent_container.config._harness_callables import _codex_tui_inner_argv
 from scitex_agent_container.runtimes._apptainer_inner_argv_codex import (
     CODEX_EXEC_MODULE,
     CODEX_KEY_ENV,
@@ -442,3 +443,56 @@ def test_workdir_and_repository_root_trust_are_not_duplicated():
     flags = codex_config_overrides(config)
     # Assert
     assert " ".join(flags).count("trust_level") == 1
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("web_search", '"disabled"'),
+        ("features.image_generation", "false"),
+        ("features.apps", "false"),
+        ("features.remote_plugin", "false"),
+    ],
+)
+def test_a_sealed_agent_gets_no_tool_of_the_model_host(key: str, value: str):
+    # Arrange
+    config = _config()
+    config.sandbox = object()
+    # Act
+    overrides = _overrides(codex_config_overrides(config))
+    # Assert
+    assert overrides[key] == value
+
+
+def test_an_unsealed_agent_keeps_the_web_search():
+    # Arrange
+    config = _config()
+    # Act
+    overrides = _overrides(codex_config_overrides(config))
+    # Assert
+    assert "web_search" not in overrides
+
+
+def _sealed_starter() -> list[str]:
+    config = _config()
+    config.sandbox = object()
+    argv = _codex_tui_inner_argv(config)
+    return argv[: argv.index("--")]
+
+
+def test_a_sealed_start_hides_the_state_folder_of_the_agent():
+    # Arrange
+    state = f"/state/{_config().name}"
+    # Act
+    starter = _sealed_starter()
+    # Assert
+    assert starter[starter.index(state) - 1] == "--hide"
+
+
+def test_a_sealed_start_imports_nothing_from_the_working_folder():
+    # Arrange
+    python = "/opt/venv-sac/bin/python3"
+    # Act
+    starter = _sealed_starter()
+    # Assert
+    assert starter[:2] == [python, "-I"]

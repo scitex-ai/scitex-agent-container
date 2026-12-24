@@ -35,8 +35,13 @@ Every key is required once the block is present (except the optional
 `WebSearch` runs at the provider: naming it lets the agent search the web past
 the egress seal. MCP servers of the agent's own definition stay available.
 
-Not covered: tools that other harnesses run at their provider, for example the
-web search of Codex. Switch those off in the harness's own configuration.
+**Codex** has no list of allowed tools, so sac switches off the known ones that
+work through the model's own host: web search, image generation, apps, plugins,
+remote browsing and cloud sessions (`_sandbox/_tools.py`). Checked with Codex
+0.159.2 and 0.179.0; check again after a Codex update.
+
+**Hermes and OpenCode** have not been examined for such tools. Switch them off in
+the harness's own configuration.
 
 ## Plain-HTTP endpoints (`egress.forward`)
 
