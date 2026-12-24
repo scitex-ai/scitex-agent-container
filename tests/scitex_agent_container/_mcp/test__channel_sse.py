@@ -30,6 +30,28 @@ import pytest_asyncio
 
 from scitex_agent_container._mcp.channel import _consume_sse
 
+#: Longest wait for something that should end by itself. The test servers hold a
+#: connection open for 5 s, and closing a server waits for its connections.
+_LIMIT_S = 15.0
+
+
+async def _stop(task: asyncio.Task) -> bool:
+    """Cancel ``task`` and wait for its end; return whether it was cancelled.
+
+    ``asyncio.wait`` and not ``wait_for``: that one keeps waiting for a task
+    which ignores the cancellation, and that is the stall to catch here.
+    """
+    task.cancel()
+    done, _pending = await asyncio.wait({task}, timeout=_LIMIT_S)
+    if not done:
+        pytest.fail(f"the consumer did not stop within {_LIMIT_S} s")
+    return task.cancelled()
+
+
+async def _close(server: asyncio.base_events.Server) -> None:
+    server.close()
+    await asyncio.wait_for(server.wait_closed(), timeout=_LIMIT_S)
+
 
 class _HeaderRecordingServer:
     """SSE server that records each connection's request headers.
@@ -52,8 +74,7 @@ class _HeaderRecordingServer:
 
     async def stop(self) -> None:
         if self._server is not None:
-            self._server.close()
-            await self._server.wait_closed()
+            await _close(self._server)
             self._server = None
 
     @property
@@ -138,11 +159,7 @@ async def _run_until_reconnect(server: _HeaderRecordingServer) -> None:
                 break
             await asyncio.sleep(0.05)
     finally:
-        task.cancel()
-        try:
-            await task
-        except (asyncio.CancelledError, Exception):  # stx-allow: teardown
-            pass
+        await _stop(task)
 
 
 @pytest.mark.asyncio
@@ -245,7 +262,6 @@ async def test_explicit_ack_is_posted_only_after_event_callback_accepts():
             ack_url=f"http://127.0.0.1:{port}/ack",
         )
     )
-    cancelled = False
     # Act
     try:
         for _ in range(100):
@@ -253,13 +269,8 @@ async def test_explicit_ack_is_posted_only_after_event_callback_accepts():
                 break
             await asyncio.sleep(0.02)
     finally:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            cancelled = True
-        server.close()
-        await server.wait_closed()
+        cancelled = await _stop(task)
+        await _close(server)
     # Assert
     assert (cancelled, accepted, ("POST /ack", '{"id":41}') in requests) == (
         True,
@@ -332,10 +343,10 @@ async def test_failed_ack_does_not_hold_the_cursor():
     try:
         probe_writer.write(b"GET /global/health HTTP/1.1\r\nHost: localhost\r\n\r\n")
         await probe_writer.drain()
-        await probe_reader.read()
+        await asyncio.wait_for(probe_reader.read(), timeout=_LIMIT_S)
     finally:
         probe_writer.close()
-        await probe_writer.wait_closed()
+        await asyncio.wait_for(probe_writer.wait_closed(), timeout=_LIMIT_S)
 
     async def on_event(event: dict[str, Any]) -> None:
         pass  # delivery succeeded; the ack outcome is what under test
@@ -352,13 +363,8 @@ async def test_failed_ack_does_not_hold_the_cursor():
     try:
         await asyncio.wait_for(reconnected_with_cursor.wait(), timeout=10)
     finally:
-        task.cancel()
-        try:
-            await task
-        except (asyncio.CancelledError, Exception):  # stx-allow: teardown
-            pass
-        server.close()
-        await server.wait_closed()
+        await _stop(task)
+        await _close(server)
     # Assert — despite the ack 404ing, the cursor advanced past 41 and was
     # sent on a later reconnect. The core invariant: the cursor reaches "41"
     # even though the ack POST failed (404).

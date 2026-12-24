@@ -343,10 +343,16 @@ def agent_status(
     # stx-allow: fallback (reason: agent_meta requires psutil and an active tmux session; metadata enrichment is optional and must never break status)
     try:
         from .._state.agent_meta import collect_rich
+        from ._runtime_identity import _is_claude_harness
 
         workdir = config.expanded_workdir if config else _fallback_workdir(name)
         session = entry.get("screen", "") or (config.screen_name if config else name)
-        rich = collect_rich(name=name, workdir=workdir, session=session)
+        rich = collect_rich(
+            name=name,
+            workdir=workdir,
+            session=session,
+            claude_harness=_is_claude_harness(result),
+        )
         # Prefer transcript-derived started_at only if the registry
         # doesn't have one.
         if not result.get("started_at") and rich.get("started_at_transcript"):

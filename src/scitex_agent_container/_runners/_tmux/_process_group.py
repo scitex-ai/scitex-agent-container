@@ -9,6 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+import scitex_logging as slogging
+
+log = slogging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class ProcessIdentity:
@@ -104,6 +108,62 @@ def capture_owned_process_tree(
     ):
         return ()
     return snapshot
+
+
+def _control_group_members(
+    control_group: str,
+    *,
+    proc_root: Path = Path("/proc"),
+    cgroup_root: Path = Path("/sys/fs/cgroup"),
+) -> tuple[ProcessIdentity, ...] | None:
+    """Every process in the cgroup and below it; ``None`` when not certain."""
+    root = cgroup_root / control_group.lstrip("/")
+    if not root.is_dir():
+        return None
+    members: list[ProcessIdentity] = []
+    try:
+        for procs in root.rglob("cgroup.procs"):
+            for pid in map(int, procs.read_text().split()):
+                member = _identity(pid, proc_root=proc_root)
+                if member is not None:
+                    members.append(member)
+                elif (proc_root / str(pid)).exists():
+                    return None
+    except (OSError, ValueError):
+        return None
+    return tuple(members)
+
+
+def _is_dedicated_to(
+    members: tuple[ProcessIdentity, ...] | None,
+    snapshot: tuple[ProcessIdentity, ...],
+) -> bool:
+    """Whether every cgroup member is in the snapshot or descends from it.
+
+    A tmux server that makes no scope per pane keeps all panes in one cgroup.
+    A daemon that a pane started long ago (a database, an ssh-agent) lost its
+    parent and cannot be told apart from such a pane, so it counts as foreign.
+    """
+    if members is None:
+        return False
+    captured = {(item.pid, item.start_time) for item in snapshot}
+    owned = {item.pid for item in snapshot}
+    # A number that now names a younger process proves nothing about it.
+    owned -= {
+        item.pid for item in members if (item.pid, item.start_time) not in captured
+    }
+    changed = True
+    while changed:
+        before = len(owned)
+        # Only a descendant of a session's leader can be in that session.
+        owned.update(
+            item.pid
+            for item in members
+            if item.parent_pid in owned
+            or (item.session != item.pid and item.session in owned)
+        )
+        changed = len(owned) != before
+    return all(item.pid in owned for item in members)
 
 
 def _same_process(identity: ProcessIdentity) -> bool:
@@ -205,6 +265,8 @@ def terminate_owned_process_tree(
     kill_timeout_s: float = 2.0,
     sleep_fn: Callable[[float], None] = time.sleep,
     killpg_fn: Callable[[int, int], None] = os.killpg,
+    cgroup_members_fn: Callable[[str], tuple[ProcessIdentity, ...] | None]
+    | None = None,
     cgroup_empty_fn: Callable[[str], bool] | None = None,
     cgroup_kill_fn: Callable[[str], bool] | None = None,
 ) -> bool:
@@ -212,7 +274,9 @@ def terminate_owned_process_tree(
 
     The cgroup check closes the fork-after-snapshot race: a new child can have
     a PID and process group absent from the userspace snapshot, but it cannot
-    leave the pane's dedicated systemd scope merely by forking.  On a platform
+    leave the pane's dedicated systemd scope merely by forking.  The cgroup is
+    dedicated only if every process in it belongs to the snapshot: killing it
+    ends everything inside, other agents included.  On a platform
     without a dedicated pane cgroup, only a single process group can be
     verified; a multi-group tree receives a conservative ``False`` verdict.
     """
@@ -227,6 +291,16 @@ def terminate_owned_process_tree(
         or control_group == "/"
         or any(item.control_group != control_group for item in snapshot)
     )
+    if has_dedicated_cgroup and not _is_dedicated_to(
+        (cgroup_members_fn or _control_group_members)(control_group), snapshot
+    ):
+        log.warning(
+            "cgroup %s also holds processes that are not proven to belong to "
+            "pane process %s; it is not killed as a whole",
+            control_group,
+            snapshot[0].pid,
+        )
+        has_dedicated_cgroup = False
     if not has_dedicated_cgroup:
         groups = {item.process_group for item in snapshot}
         if len(groups) != 1:

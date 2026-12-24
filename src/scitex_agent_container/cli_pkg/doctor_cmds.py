@@ -245,7 +245,8 @@ def _render_local(
 
     if status is not None:
         payload["local"] = status.to_dict()
-        failed = failed or status.is_drifted
+        # Not CURRENT includes "could not tell", like the checks below.
+        failed = failed or status.state is not DriftState.CURRENT
     if verdict is not None:
         payload["pollers"] = verdict.to_dict()
         failed = failed or verdict.is_alarming
@@ -320,8 +321,9 @@ def _render_local(
     is_flag=True,
     default=False,
     help=(
-        "Exit non-zero when any checked source is drifted, or the poller or "
-        "collision verdict is violation/unknown (CI gate)."
+        "Exit non-zero when any checked source is drifted, when the local "
+        "source could not be checked, or the poller or collision verdict is "
+        "violation/unknown (CI gate)."
     ),
 )
 @click.option(

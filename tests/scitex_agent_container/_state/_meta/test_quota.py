@@ -12,6 +12,7 @@ from scitex_agent_container._state._meta.quota import (
     _quota_from_statusline,
     _read_account_identity,
     collect_quota_and_account,
+    empty_quota_and_account,
 )
 
 # --- _quota_from_statusline (pure dict transform) -----------------------
@@ -98,6 +99,17 @@ def test_collect_quota_and_account_uses_statusline_when_provided():
     out = collect_quota_and_account(sl)
     # Assert
     assert out["quota_5h_used_pct"] == 42.0
+
+
+def test_empty_quota_and_account_has_the_same_keys():
+    # Arrange
+    collected = collect_quota_and_account(
+        {"rate_limits": {"five_hour": {"used_percentage": 42.0}}}
+    )
+    # Act
+    out = empty_quota_and_account()
+    # Assert
+    assert out.keys() == collected.keys()
 
 
 def test_collect_quota_and_account_preserves_account_key_shape():

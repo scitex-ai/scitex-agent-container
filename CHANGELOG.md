@@ -86,6 +86,25 @@ versioning follows [SemVer](https://semver.org/).
   an agent of another host the message box kept the address of the agent before,
   and an answer that arrived late could bring that agent back. The address now
   changes with the selection, and the box is closed for agents of other hosts.
+- A test of the message stream that cannot stop now fails after 15 seconds with a
+  clear message. Before, it could hold up the whole test run without an end.
+- `sac agents health` and `sac agents start NAME --engine KEY` look only at the running
+  session to see which engine is in use. Before, a program left from an earlier
+  start was counted too, so they could report a wrong engine or refuse the start.
+- `sac agents status` no longer shows the Claude account and quota of the host for an
+  agent that runs Codex, Hermes or OpenCode. These fields are now empty for it.
+- `sac doctor` on a busy host says "drift check timed out" when git is too slow.
+  Before, it said that the folder is not a git repository or has no upstream
+  branch, which was not true. git now gets 15 seconds instead of 5.
+- `sac doctor --strict` also fails when it could not find out whether the local agent
+  files are up to date. Before, it reported success.
+- Closing a tmux session of an agent no longer kills a whole control group in which
+  other programs run too. Before, every pane in a shared group could be
+  killed. sac now kills the group only when each process in it is proven to belong
+  to the agent, and otherwise says why it did not.
+- When a message to another agent got no answer and sac could not tell the operator
+  about it, the report is now tried again later. Before, sac counted the failed
+  try as done, and nobody was told.
 - Claude Code no longer updates itself inside an agent. Each update put 312 MB
   into the agent's layer and was never used, because the image's version comes
   first. sac had set a variable name that Claude Code does not know.
