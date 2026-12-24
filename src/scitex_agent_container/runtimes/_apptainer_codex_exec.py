@@ -8,10 +8,10 @@ pane holds ``codex`` itself, not a python parent.
 
     python3 -m scitex_agent_container.runtimes._apptainer_codex_exec \\
         [--mcp-config PATH]... [--mcp-json JSON]... [--hooks-from SETTINGS] \\
-        [--hide PATH]... -- <codex args...>
+        [--hide PATH]... [--stdin FILE] -- <codex args...>
 
 With ``--hide`` (a sealed run) Codex starts through :mod:`.._sandbox._hide` and
-cannot see those paths.
+cannot see those paths. With ``--stdin`` Codex reads FILE as its input.
 
 Why here and not on the host: ``~/.mcp.json`` and the inline channel JSON
 exist only in the container, and ``codex_cli_bin.bundled_codex_path()`` on
@@ -333,6 +333,7 @@ def main(argv: list[str] | None = None) -> int:
     inline: list[str] = []
     hidden: list[str] = []
     hooks_from = ""
+    stdin_file = ""
     while args and args[0] != "--":
         flag = args.pop(0)
         if flag == "--mcp-config" and args:
@@ -343,6 +344,8 @@ def main(argv: list[str] | None = None) -> int:
             hooks_from = args.pop(0)
         elif flag == "--hide" and args:
             hidden.append(args.pop(0))
+        elif flag == "--stdin" and args:
+            stdin_file = args.pop(0)
         else:
             _log.error("codex-exec: unexpected argument %r", flag)
             return 2
@@ -353,6 +356,9 @@ def main(argv: list[str] | None = None) -> int:
         write_hooks_from(hooks_from, os.environ.get("CODEX_HOME", ""))
     codex_argv = [binary, *args, *mcp_overrides(_load_documents(paths, inline))]
     try:
+        if stdin_file:
+            with open(stdin_file, "rb") as source:
+                os.dup2(source.fileno(), 0)
         if hidden:
             codex_argv = _hidden_argv(codex_argv, hidden)
             binary = codex_argv[0]

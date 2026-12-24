@@ -46,6 +46,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .._sandbox._one_task import CODEX_EXEC_ARGS, ONE_TASK_ATTR
 from ..config._session_continuity import SESSION_RESUME, wants_continue
 from ._apptainer_provider import ProviderEnvError, _provider_spec
 
@@ -228,7 +229,10 @@ def codex_tui_argv(
         argv += ["--mcp-json", channel_mcp]
     if settings:
         argv += ["--hooks-from", settings]
-    argv.append("--")
-    argv += _session_args(config)
+    task_file = getattr(config, ONE_TASK_ATTR, "")
+    if task_file:  # one task on stdin, no screen
+        argv += ["--stdin", task_file, "--", *CODEX_EXEC_ARGS]
+    else:
+        argv += ["--", *_session_args(config)]
     argv += codex_config_overrides(config)
     return argv

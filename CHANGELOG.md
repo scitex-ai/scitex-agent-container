@@ -8,7 +8,7 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Added
 - `sac sandbox exec-agent NAME --input DIR --prompt-file FILE --expect FILE --out DIR
-  --timeout SECONDS [--json]` gives one task to a sealed Claude Code agent and waits
+  --timeout SECONDS [--json]` gives one task to a sealed Claude Code or Codex agent and waits
   for the result. The input is read-only; the new folder `--out` holds what the
   agent wrote, the evidence (conversation, network log, sha256 of the input) and
   `result.json` with status, reason, working time and token counts. The exit status
