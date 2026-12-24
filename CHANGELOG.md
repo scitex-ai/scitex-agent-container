@@ -120,6 +120,8 @@ versioning follows [SemVer](https://semver.org/).
   `/opt/python-packages.txt`.
 
 ### Changed
+- The pages about bring-your-own machines and WSL connectivity use example names and
+  addresses.
 - The tests, the import check, the quality audit and the docs build of a pull request run
   on GitHub's machines when the organization variable `CI_CHECKS_RUNS_ON` says so.
   Releases stay on our own.
