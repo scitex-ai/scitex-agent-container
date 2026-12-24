@@ -9,6 +9,7 @@ it always used.
 from __future__ import annotations
 
 import shlex
+import shutil
 
 from ..config import AgentConfig
 from ._tui_auth_stage import TuiAuthStageError
@@ -113,10 +114,11 @@ class TuiSessionStartMixin:
         # seam (default :meth:`_default_argv` resolves the SIF + calls
         # build_run_argv(tui=True); tests inject a deterministic fake).
         argv = self._command_builder(config)
+        no_apptainer = argv is None and shutil.which("apptainer") is None
+        if no_apptainer and dry_run:
+            argv = self._argv_without_apptainer(config)
         if argv is None:
-            import shutil as _shutil
-
-            if _shutil.which("apptainer") is None and not dry_run:
+            if no_apptainer:
                 raise TuiAuthStageError(
                     "apptainer binary not found on $PATH — the TUI runtime "
                     "runs claude INSIDE apptainer (parity with the SDK "

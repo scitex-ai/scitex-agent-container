@@ -106,6 +106,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+
+- `sac agents start NAME --dry-run` also shows the command of a TUI agent on a host
+  without `apptainer`. Before, it ended without the command and without a word.
 - Commands print their result at every log level. With `SCITEX_LOGGING_LEVEL=warning`,
   `sac agents list NAME`, `sac agents tail` and many others printed nothing and ended
   with code 0, and an unknown agent gave code 1 without a word.
