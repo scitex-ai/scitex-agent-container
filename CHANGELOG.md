@@ -9,9 +9,11 @@ versioning follows [SemVer](https://semver.org/).
 ### Added
 - `sac image list-outdated [IMAGE ...] [--json]` shows which images hold old
   SciTeX packages and which agents use them. It reads the versions inside each
-  image and compares them with PyPI. The exit status is 0 when all is current, 1
-  when something is old and 3 when an image, a definition or PyPI could not be
-  read, so "could not check" never looks like "current".
+  image and compares them with PyPI. A running agent that was started with
+  another image than its definition names now is shown with both and counts as
+  old. The exit status is 0 when all is current, 1 when something is old and 3
+  when something could not be read, so "could not check" never looks like
+  "current". Agents of other hosts are counted, not checked.
 - Hermes agents get the skills and MCP servers of the shared agent folder
   (`~/.scitex/agent-container/.agents`, and the same folder in the project). The
   agent's own `.mcp.json` wins, `null` removes a server or a key, and

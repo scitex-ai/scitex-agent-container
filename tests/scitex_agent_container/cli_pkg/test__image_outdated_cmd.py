@@ -11,6 +11,7 @@ from click.testing import CliRunner
 
 from scitex_agent_container._drift._image_packages import ImageUnreadable
 from scitex_agent_container._drift._pypi_latest import NoAnswer, Release
+from scitex_agent_container._drift._running_images import StartedAgent
 from scitex_agent_container.cli_pkg._image_outdated_cmd import run_list_outdated
 from scitex_agent_container.cli_pkg.image_group import image_group
 
@@ -35,9 +36,15 @@ def _run(image: Path, *, as_json=False, images=(), latest="1.0", failed=None, **
             name: answer if name == "scitex-io" else Release("1.0") for name in names
         },
         "family": (),
+        "load_running": lambda names: [],
+        "pinned_elsewhere": lambda config: "",
         **more,
     }
     return run_list_outdated(images, as_json, **sources)
+
+
+_LOST = StartedAgent("agent-a", None, "no record of its start was found")
+_OLD_IMAGE = StartedAgent("agent-a", Path("/gone/old-2026-1222.sif"))
 
 
 def _unreadable(path):
@@ -55,6 +62,10 @@ def _unreadable(path):
         ({"load": lambda: ([], {})}, 3),
         ({"failed": {"agent-c": "broken"}}, 3),
         ({"failed": {"agent-c": "broken"}, "latest": "1.1"}, 1),
+        ({"load_running": lambda names: [_LOST]}, 3),
+        ({"load_running": lambda names: 1 / 0}, 3),
+        ({"load_running": lambda names: [_OLD_IMAGE]}, 1),
+        ({"pinned_elsewhere": lambda config: "host-b"}, 0),
     ],
     ids=[
         "current",
@@ -65,6 +76,10 @@ def _unreadable(path):
         "no-image",
         "broken-definition",
         "old-wins",
+        "running-without-record",
+        "store-unreachable",
+        "running-on-a-deleted-old-image",
+        "only-other-hosts",
     ],
 )
 def test_exit_status_tells_the_cases_apart(image: Path, case, status) -> None:
@@ -145,6 +160,41 @@ def test_json_output_is_one_document(image: Path, capsys) -> None:
         [row["name"] for row in payload["images"][0]["packages"]],
         payload["unreadable_definitions"],
     ) == (1, ["agent-a", "agent-b"], ["scitex-io"], {"agent-c": "broken"})
+
+
+def test_running_agent_on_an_old_image_shows_both(image: Path, capsys) -> None:
+    # Arrange
+    expected = (
+        f"running agent-a on /gone/old-2026-1222.sif, its definition names {image}: "
+        "takes effect at its next start"
+    )
+    # Act
+    _run(image, load_running=lambda names: [_OLD_IMAGE])
+    # Assert
+    assert expected in capsys.readouterr().out
+
+
+def test_other_hosts_get_one_honest_line(image: Path, capsys) -> None:
+    # Arrange
+    # Act
+    _run(image, pinned_elsewhere=lambda config: "host-b")
+    # Assert
+    assert (
+        "2 definitions belong to other hosts: host-b (2); not checked here"
+        in capsys.readouterr().out
+    )
+
+
+def test_unrelated_running_agent_does_not_matter_for_a_named_image(
+    image: Path, tmp_path: Path
+) -> None:
+    # Arrange
+    other = tmp_path / "other.sif"
+    other.write_text("")
+    # Act
+    status = _run(image, images=(str(other),), load_running=lambda names: [_OLD_IMAGE])
+    # Assert
+    assert status == 0
 
 
 def test_unknown_word_is_wrong_use() -> None:

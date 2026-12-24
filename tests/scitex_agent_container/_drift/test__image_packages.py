@@ -19,6 +19,7 @@ from scitex_agent_container._drift._image_packages import (
     images_by_name,
     images_of_agents,
     read_image_packages,
+    split_by_host,
 )
 from scitex_agent_container._drift._pypi_latest import NoAnswer, Release
 
@@ -27,10 +28,6 @@ def _definition(image: str, def_file: str = "") -> SimpleNamespace:
     return SimpleNamespace(
         apptainer=SimpleNamespace(image=image, def_file=def_file), image=""
     )
-
-
-def _here(config) -> str:
-    return ""
 
 
 @pytest.fixture
@@ -65,18 +62,21 @@ def test_two_agents_share_one_image(image: Path) -> None:
     link.symlink_to(image)
     definitions = [("a", _definition(str(image))), ("b", _definition(str(link)))]
     # Act
-    uses = images_of_agents(definitions, pinned_elsewhere=_here)
+    uses = images_of_agents(definitions)
     # Assert
     assert [(use.path, use.agents) for use in uses] == [(image, ["a", "b"])]
 
 
-def test_image_of_another_host_is_not_taken_for_the_local_one(image: Path) -> None:
+def test_definition_of_another_host_is_set_apart() -> None:
     # Arrange
-    definitions = [("a", _definition(str(image)))]
+    mine, other = _definition("sac-base"), _definition("sac-base")
     # Act
-    uses = images_of_agents(definitions, pinned_elsewhere=lambda config: "host-b")
+    here, elsewhere = split_by_host(
+        [("a", mine), ("b", other)],
+        pinned_elsewhere=lambda config: "host-b" if config is other else "",
+    )
     # Assert
-    assert (uses[0].path, "host-b" in uses[0].problem) == (None, True)
+    assert (here, elsewhere) == ([("a", mine)], {"host-b": ["b"]})
 
 
 @pytest.mark.parametrize(
@@ -92,7 +92,7 @@ def test_image_without_a_local_file_has_a_problem(definition) -> None:
     # Arrange
     definitions = [("a", definition)]
     # Act
-    uses = images_of_agents(definitions, pinned_elsewhere=_here)
+    uses = images_of_agents(definitions)
     # Assert
     assert uses[0].path is None and uses[0].problem
 

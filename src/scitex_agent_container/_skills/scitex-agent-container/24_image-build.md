@@ -91,15 +91,18 @@ sac image list-outdated --json   # for scripts
 ```
 
 The command reads the SciTeX packages inside each image and compares them with
-PyPI. It changes nothing. Exit status: 0 all current, 1 something is old, 2
-wrong use, 3 nothing old found but an image, a definition or PyPI could not be
-read. Status 3 is not "current". `ahead` means newer than PyPI, as for a build
-from source.
+PyPI. It also compares the image each running agent was started with, from the
+record of its start (ADR-0028), with the one its definition names now. It
+changes nothing. Exit status: 0 all current, 1 something is old, 2 wrong use, 3
+nothing old found but an image, a definition, a running agent or PyPI could not
+be read. Status 3 is not "current". `ahead` means newer than PyPI, as for a
+build from source. Definitions of other hosts are counted in one line and do
+not change the status: run the command there too. Run it on the host itself;
+inside a container the running agents cannot be seen, which gives status 3.
 
 - Rebuild when the check reports old packages.
-- An agent takes a new image only at its next start. The check looks at the
-  image that the definition names now, so a running agent can still use an
-  older one until it is restarted.
+- An agent takes a new image only at its next start. Until then the check says
+  `running NAME on OLD, its definition names NEW` and gives status 1.
 - Name the dated image file in `spec.apptainer.image`, not a moving link.
   Exception: for images in SAC's own store the spec must hold the logical name
   (`sac-base`); a file path there is refused (ADR-0028). That name follows a

@@ -117,11 +117,28 @@ def _pinned_elsewhere(config: object) -> str:
     return ""
 
 
-def images_of_agents(
+def split_by_host(
     definitions: Iterable[tuple[str, object]],
     *,
     pinned_elsewhere: Callable[[object], str] = _pinned_elsewhere,
-) -> list[ImageUse]:
+) -> tuple[list[tuple[str, object]], dict[str, list[str]]]:
+    """``(definitions for this host, {other host: its agents})``.
+
+    The same image name is another file on another host, so this host cannot
+    answer for those agents.
+    """
+    here: list[tuple[str, object]] = []
+    elsewhere: dict[str, list[str]] = {}
+    for agent, config in definitions:
+        host = pinned_elsewhere(config)
+        if host:
+            elsewhere.setdefault(host, []).append(agent)
+        else:
+            here.append((agent, config))
+    return here, dict(sorted(elsewhere.items()))
+
+
+def images_of_agents(definitions: Iterable[tuple[str, object]]) -> list[ImageUse]:
     """The distinct images of ``definitions``; two names of one file are one image."""
     uses: dict[str, ImageUse] = {}
     for agent, config in definitions:
@@ -129,13 +146,8 @@ def images_of_agents(
         def_file = getattr(apptainer, "def_file", "") or ""
         named = getattr(apptainer, "image", "") or getattr(config, "image", "") or ""
         reference = (def_file or named).strip()
-        other_host = pinned_elsewhere(config)
         path: Path | None = None
-        if other_host:
-            # The same name is another file there, so this host cannot answer.
-            image = f"{reference} on {other_host}"
-            problem = f"on another host; run this check on {other_host}"
-        elif def_file:
+        if def_file:
             image, problem = def_file, "built from this recipe when the agent starts"
         elif not reference:
             image, problem = "(none)", "the definition names no image"
@@ -310,4 +322,5 @@ __all__ = [
     "load_definitions",
     "locate_image",
     "read_image_packages",
+    "split_by_host",
 ]
