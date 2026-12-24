@@ -78,6 +78,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac dev skills install` puts the skills where scitex-dev looks for them,
+  `~/.scitex/skills/agent-container/public/`. Before, they went to the deprecated
+  folder `~/.scitex/dev/skills`. It now also links them into `~/.agents/skills`
+  and `~/.claude/skills`. `--dest` still installs into a folder of your choice.
 - `sac dev skills install` no longer deletes a folder it did not make. Before, a
   folder named `scitex-agent-container` at the destination was removed with
   everything in it. Now the command stops and changes nothing. Copies made with
