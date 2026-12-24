@@ -78,6 +78,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- When a message to another agent got no answer and sac could not tell the operator
+  about it, the report is now tried again later. Before, sac counted the failed
+  try as done, and nobody was told.
 - Claude Code no longer updates itself inside an agent. Each update put 312 MB
   into the agent's layer and was never used, because the image's version comes
   first. sac had set a variable name that Claude Code does not know.
