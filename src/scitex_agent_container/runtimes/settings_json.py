@@ -89,6 +89,9 @@ _MANAGED_KEYS = frozenset(
 # this wiring those rows render as dashes (fleet todo#59).
 #: Where the check for host commands lies, relative to ``.claude``.
 _HOST_CHECK = "sac/check_host_command.py"
+#: "0": Claude waits for an MCP call. By default it moves one to the background
+#: after two minutes, and no hook can mask the result that arrives later.
+_WAIT_FOR_MCP = {"CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0"}
 
 _HOOKS_CONFIG = {
     "PreToolUse": [
@@ -363,10 +366,13 @@ def setup_settings_json(
     # against registered agent names, and a per-subagent suffix is not one.
     # Not a managed key on cleanup: the identity stays valid after a stop.
     identity = resolve_board_identity(config)
+    env_block = existing.get("env")
+    env_block = dict(env_block) if isinstance(env_block, dict) else {}
     if identity:
-        env_block = existing.get("env")
-        env_block = dict(env_block) if isinstance(env_block, dict) else {}
         env_block[BOARD_ID_ENV] = identity
+    if filename == "settings.json" and not sealed:
+        env_block = {**_WAIT_FOR_MCP, **env_block}
+    if env_block:
         settings["env"] = env_block
 
     # Filename migration (settings.local.json -> settings.json): when we are

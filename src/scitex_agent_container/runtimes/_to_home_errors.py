@@ -112,8 +112,13 @@ class WorkspaceSettingsMergeError(RuntimeError):
     """
 
 
+class MissingHookFiles(RuntimeError):
+    """The settings name a hook script that the agent's home does not hold."""
+
+
 __all__ = [
     "LayerMergeConflict",
+    "MissingHookFiles",
     "UndeclaredToHomeLayers",
     "UnknownToHomeLayer",
     "WorkspaceSettingsMergeError",

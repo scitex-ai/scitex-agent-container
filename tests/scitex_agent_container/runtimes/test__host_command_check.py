@@ -27,7 +27,7 @@ DENY_JSON = json.dumps(
 def agent_home(tmp_path):
     """Write the settings as a start does; the user has one Bash hook."""
 
-    def _home(user_hook: str, event: str = "PreToolUse"):
+    def _home(user_hook: str, event: str = "PreToolUse", env: dict | None = None):
         home = tmp_path / "home"
         (home / ".claude").mkdir(parents=True)
         group = {
@@ -35,7 +35,7 @@ def agent_home(tmp_path):
             "hooks": [{"type": "command", "command": user_hook}],
         }
         (home / ".claude" / "settings.json").write_text(
-            json.dumps({"hooks": {event: [group]}})
+            json.dumps({"hooks": {event: [group]}, "env": env or {}})
         )
         config = SimpleNamespace(
             name="writer",
@@ -196,3 +196,24 @@ def test_a_bash_hook_can_mask_a_plain_text(agent_home):
         own["updatedToolOutput"]
         == json.loads(MASK)["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
     )
+
+
+WAIT = "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS"
+
+
+def test_claude_waits_for_a_host_command_so_that_hooks_see_its_output(agent_home):
+    # Arrange
+    home = agent_home("true")
+    # Act
+    settings = json.loads((home / ".claude" / "settings.json").read_text())
+    # Assert
+    assert settings["env"][WAIT] == "0"
+
+
+def test_a_waiting_time_of_the_user_stays(agent_home):
+    # Arrange
+    home = agent_home("true", env={WAIT: "600000"})
+    # Act
+    settings = json.loads((home / ".claude" / "settings.json").read_text())
+    # Assert
+    assert settings["env"][WAIT] == "600000"
