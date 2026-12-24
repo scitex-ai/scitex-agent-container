@@ -183,3 +183,23 @@ def test_dry_run_still_writes_the_command(tmp_path, env_save_restore, harness):
     names = {p.name for p in _files(folders)}
     # Assert
     assert "apptainer_run.argv.txt" in names
+
+
+@pytest.mark.parametrize("harness", ["claude", "claude-headless"])
+def test_dry_run_writes_the_command_where_apptainer_is_not_installed(
+    tmp_path, env_save_restore, harness
+):
+    # Arrange
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for folder in reversed(os.get_exec_path()):
+        for program in Path(folder).glob("*"):
+            if program.name != "apptainer":
+                (tools / program.name).unlink(missing_ok=True)
+                (tools / program.name).symlink_to(program)
+    env_save_restore.set("PATH", str(tools))
+    folders = _dry_run(tmp_path, env_save_restore, harness)
+    # Act
+    names = {p.name for p in _files(folders)}
+    # Assert
+    assert "apptainer_run.argv.txt" in names

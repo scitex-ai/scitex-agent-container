@@ -215,7 +215,17 @@ class TuiSessionRuntime(
         from ._apptainer_runtime import ApptainerContainerRuntime
 
         container_rt = ApptainerContainerRuntime()
-        sif_path = container_rt.resolve_sif(config)
+        return self._argv_for(config, container_rt.resolve_sif(config))
+
+    def _argv_without_apptainer(self, config: AgentConfig) -> list[str] | None:
+        """The command a dry run shows on a host that has no ``apptainer``."""
+        from ._apptainer_runtime import ApptainerContainerRuntime, _resolve_sif
+
+        cache_dir = ApptainerContainerRuntime()._image_cache_dir(config)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        return self._argv_for(config, _resolve_sif(config, cache_dir))
+
+    def _argv_for(self, config: AgentConfig, sif_path) -> list[str] | None:
         if sif_path is None:
             return None
         self._resolved_sif_path = sif_path
