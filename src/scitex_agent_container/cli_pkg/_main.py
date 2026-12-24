@@ -207,32 +207,14 @@ class _MainGroup(LazyGroup):
             # raised something other than ImportError); completion
             # commands stay missing — non-fatal for the CLI itself.
             return
-        attach_shell_completion(self, prog_name="scitex-agent-container")
-        # The upstream helper writes an ``eval "$(_NAME_COMPLETE=...)"``
-        # line in ~/.bashrc for ONE binary. Two problems for sac:
-        #   1. We ship TWO binaries (``scitex-agent-container`` and ``sac``);
-        #      Click's completion is keyed on argv[0], so each name needs
-        #      its own registration.
-        #   2. The eval line invokes the binary on every shell start
-        #      (~0.4 s per binary; 9 scitex eval lines = ~3.6 s of source
-        #      ~/.bashrc latency).
-        # Replace the upstream behaviour with a cache-file install: write
-        # the static completion script once to
-        # ``~/.local/share/bash-completion/scitex/<binary>`` and let
-        # ~/.bashrc just ``source`` that file (microseconds).
-        self._install_shell_completion_cache_based()
-
-    def _install_shell_completion_cache_based(self) -> None:
-        """Replace install-shell-completion with a cache-file install.
-
-        Delegates to ``_completion_install``; the mechanics (two binaries,
-        the sac-owned cache dir, the XDG symlink, the rc ``source`` line)
-        live there. Imported lazily so the cold-start path never pays for
-        ``subprocess`` + ``pathlib`` on a plain ``sac --help``.
-        """
-        from ._completion_install import install_completion_cache
-
-        install_completion_cache(self)
+        # Click keys completion on argv[0], so the ``sac`` alias gets its
+        # own drop-in. The shared helper writes one static script per name
+        # into the shell's completion dir (bash: ~/.local/share/
+        # bash-completion/completions/<binary>) and never edits an rc file
+        # (scitex-ai/scitex-dev#1127).
+        attach_shell_completion(
+            self, prog_name="scitex-agent-container", aliases=("sac",)
+        )
 
     def list_commands(self, ctx):
         names = super().list_commands(ctx)

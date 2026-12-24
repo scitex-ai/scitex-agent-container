@@ -57,7 +57,7 @@ SAC verifies the projected bytes and passes them through Hermes'
 |---------------------------|---------------------------------|------------------------|
 | `AGENTS.md` | `$HOME/AGENTS.md` | exact projection |
 | `CLAUDE.md` | `$HOME/CLAUDE.md` | marker-protected projection |
-| `.mcp.json`               | `$HOME/.mcp.json`               | full overwrite         |
+| `.mcp.json`               | `$HOME/.mcp.json`               | merged with the shared one |
 | `.env`                    | `$HOME/.env`                    | mode 0600, overwrite   |
 | `state.md`                | `$HOME/state.md`                | marker-protected append |
 | `.claude/{commands,skills,hooks}/` | `$HOME/.claude/*/`     | recursive copy         |

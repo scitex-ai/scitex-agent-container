@@ -144,6 +144,7 @@ def defined_agent_rows(
     from ...config._validation import validate_config
     from . import _agent_list as _al
     from ._agent_list_beat import beat_is_recent
+    from ._agent_list_spec_uuid import spec_uuid_of
 
     # Injected first (caller/test supplies the real collaborator), else the
     # module-attribute seam the existing suite rebinds, else the real walk.
@@ -211,6 +212,7 @@ def defined_agent_rows(
             "path": str(spec_path),
             "a2a_port": port_claims.get(name),
             "stored_credential": "" if deferred else _al._safe_account_for(cfg),
+            "spec_uuid": spec_uuid_of(name, cfg),
             **identity,
         }
         row["account"] = row["stored_credential"]  # deprecated inventory alias

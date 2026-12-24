@@ -78,7 +78,11 @@ def _invoke_owned_case(tmp_path, scenario):
     env.update(
         {
             key: os.environ[key]
-            for key in ("COVERAGE_PROCESS_START", "COVERAGE_FILE")
+            for key in (
+                "COVERAGE_PROCESS_START",
+                "COVERAGE_PROCESS_CONFIG",
+                "COVERAGE_FILE",
+            )
             if key in os.environ
         }
     )

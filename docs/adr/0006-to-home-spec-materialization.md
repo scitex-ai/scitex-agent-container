@@ -56,7 +56,7 @@ path the agent sees relative to `$HOME`.
 | `.env` | Full overwrite, then `chmod 0600`. |
 | Other regular file | Full overwrite (`shutil.copy2`, then `${metadata.*}` / `${ENV}` interpolation when text-decodable). |
 | Directory | Recursed; structure preserved. |
-| Symlink | Preserved verbatim. Target string passes through unchanged whether relative or absolute. |
+| Symlink | As decided here: preserved verbatim. Changed since: replaced by a copy of the real content it points at; a dangling link aborts the start. |
 
 ### Spec schema change
 

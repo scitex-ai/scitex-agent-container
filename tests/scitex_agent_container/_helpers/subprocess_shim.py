@@ -61,9 +61,9 @@ class _ShimController:
         Why ``/bin/sh`` and not a Python script: the fake binary must be as
         cheap to *start* as the real ``tmux`` / ``pgrep`` / ``ssh`` / ``echo``
         C binary it doubles for. A Python-script shim pays a full interpreter
-        cold start on every call, and — because the test env sets
-        ``COVERAGE_PROCESS_START`` (subprocess-coverage wiring in
-        ``tests/conftest.py``) — the coverage ``.pth`` shim additionally
+        cold start on every call, and — because ``pytest --cov`` sets
+        ``COVERAGE_PROCESS_CONFIG`` (``patch = ["subprocess"]`` in
+        ``pyproject.toml``) — coverage's own start file additionally
         imports ``coverage`` at that interpreter's startup. Under a cold
         container filesystem on a loaded CI runner that startup intermittently
         blew past the ``timeout=3`` guard in production probes

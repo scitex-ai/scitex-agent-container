@@ -105,6 +105,31 @@ versioning follows [SemVer](https://semver.org/).
 - When a message to another agent got no answer and sac could not tell the operator
   about it, the report is now tried again later. Before, sac counted the failed
   try as done, and nobody was told.
+- The documentation says what sac does with an agent's `.mcp.json` (merged with the
+  shared one, the agent's value wins) and with links in `to_home/` (replaced by
+  the real files). It still described the old behaviour.
+- Running the tests no longer writes a `.pth` file into the Python environment.
+  Coverage measures child processes by its own setting (`patch = ["subprocess"]`,
+  coverage 7.13 or later). You can delete the old file
+  `_scitex_agent_container_subprocess_coverage.pth` from site-packages.
+- Every row of `sac agents list --json` has `spec_uuid`, the fixed identity of the
+  agent. Before, the list did not show it, although two agents on two hosts can
+  have the same name. It is empty for an agent that was never started and has no
+  `uuid` in its spec.
+- `sac install-shell-completion` no longer writes into `~/.bashrc` or `~/.zshrc`.
+  It writes one file each for `sac` and `scitex-agent-container` into the folder
+  that the shell already searches, also where the rc file is kept in git. For zsh
+  it prints the line your configuration needs. Old lines that end in
+  `# sac-completion: ...` stay and do no harm; you can delete them.
+- `sac dev skills install` puts the skills where scitex-dev looks for them,
+  `~/.scitex/skills/agent-container/public/`. Before, they went to the deprecated
+  folder `~/.scitex/dev/skills`. It now also links them into `~/.agents/skills`
+  and `~/.claude/skills`. `--dest` still installs into a folder of your choice.
+- `sac dev skills install` no longer deletes a folder it did not make. Before, a
+  folder named `scitex-agent-container` at the destination was removed with
+  everything in it. Now the command stops and changes nothing. Copies made with
+  `--no-link` carry the file `.scitex-skills.json`, so sac knows them again; move
+  an older copy away once.
 - Claude Code no longer updates itself inside an agent. Each update put 312 MB
   into the agent's layer and was never used, because the image's version comes
   first. sac had set a variable name that Claude Code does not know.

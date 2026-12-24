@@ -235,6 +235,7 @@ def remote_instance_rows(
                 "spec_path": spec_path,
                 "labels": labels,
                 "cfg": cfg,
+                "spec_uuid": entry.get("spec_uuid"),
             }
         )
 
@@ -300,6 +301,9 @@ def remote_instance_rows(
             **identity,
             "remote": True,
             "liveness_unknown": status == "unknown",
+            # The instance row was written by the start on that host; the spec
+            # on this disk may be older, so it is only the fallback.
+            "spec_uuid": cand["spec_uuid"] or getattr(cfg, "uuid", "") or "",
         }
         row.update(dict(_al._MOVEMENT_DEFAULTS))
         row.update(verdict_for(None))
