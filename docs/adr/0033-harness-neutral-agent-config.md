@@ -1,6 +1,6 @@
 # ADR-0033: Harness-neutral agent config (`.agents/`) rendered per harness
 
-- Status: accepted (Claude Code adapter implemented; other adapters planned)
+- Status: accepted (Claude Code adapter and Hermes skills + MCP servers implemented; Codex, Gemini CLI and OpenCode planned)
 - Date: 2026-11-16
 - Related: ADR-0009, ADR-0018 (layered `to_home`), ADR-0027 (Hermes owns the control plane), ADR-0028 (harness-neutral channels)
 
@@ -63,7 +63,7 @@ exit 2 or `{"decision": "block", "reason": ...}` blocks.
 ### Precedence (project over user)
 
 Named entries (skills, subagents, commands, docs, MCP servers): same name, the
-project wins. Hooks: union, user first; a project removes a user hook only by
+project wins; an MCP server that the project sets to `null` is removed. Hooks: union, user first; a project removes a user hook only by
 naming it in `disable`. Settings: deep merge, the project wins, except
 permission lists, which are unioned — a project cannot drop a user deny.
 
@@ -95,9 +95,26 @@ there is still exactly one instruction file to edit.
 Planned adapters: Codex (`~/.codex/`: `AGENTS.md`, `hooks.json`,
 `config.toml [mcp_servers]`, `agents/*.toml`; commands as skills), Gemini CLI
 (`.gemini/`: `settings.json` hooks with ms timeouts, `commands/*.toml`),
-Hermes (`config.yaml`: `hooks:`, `mcp_servers:`, `skills.external_dirs`),
 OpenCode (`.opencode/`; hooks need a generated plugin). They plug into the
 registry's existing per-harness `prepare_home` seam.
+
+### Hermes: at the start of each agent
+
+There is no `sac config deploy --harness hermes`: Hermes rewrites its own
+`config.yaml`, and sac writes one profile per agent at every start. The user
+layer and the project layer of the agent's workdir go into that profile
+(`runtimes/_hermes_neutral.py`).
+
+| Neutral | Hermes | How |
+|---|---|---|
+| `skills/` | `skills.external_dirs` | copied into `<profile>/neutral-skills`. Left out: `external_skills`, the spec's `exclude_skills` (part of a name or path), and every skill, also a nested one, that an installed package already gives (Hermes refuses a name that exists twice). |
+| `mcp.yaml` | `mcp_servers` | the lowest layer under the agent's `.mcp.json`, merged like the shared `to_home` one: the agent wins per key, `null` removes a server or a key, `spec.mcp_servers` replaces the whole entry. Loaded at start. `${VAR}` stays a reference. |
+| `AGENTS.md` | not projected | each agent has its own role prompt; the operator's personal file must not enter every prompt. |
+| `hooks.yaml` | not projected | the scripts expect Claude's tool names and payloads, and Hermes asks consent for each hook command. |
+
+A sealed agent (`spec.sandbox`) gets none of it, and the folders are not read.
+A malformed or unreadable layer stops the start with an error that names the
+file and never shows a value.
 
 ### Verbs
 
