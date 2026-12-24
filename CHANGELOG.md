@@ -258,6 +258,10 @@ versioning follows [SemVer](https://semver.org/).
   sent its own log there. They are still written to the log files.
 - The release workflow accepts only a `vX.Y.Z` tag as the typed version. Before,
   it ran shell commands that were typed into that field.
+- Messages about environment variables and settings no longer show their values,
+  because a value can be a token or a password. This covers overridden fleet
+  defaults, a setting that two `to_home` layers define differently, a value with
+  an unexpanded `${VAR}`, and misplaced `raw_args`. They show the name only.
 
 
 ## [0.47.2] - 2026-12-24

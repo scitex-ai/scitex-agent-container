@@ -467,3 +467,16 @@ def test_the_legacy_name_is_still_never_written_back() -> None:
     result = apply_board_identity_alias(env, agent_name="proj-scitex-hub")
     # Assert
     assert LEGACY_BOARD_ID_ENV not in result
+
+
+def test_the_error_message_shows_the_reference_but_not_the_rest_of_the_value() -> None:
+    # Arrange
+    value = "postgresql://user:secret@${DB_HOST:-secret-host}/db"
+    # Act
+    message = str(_raised_by(lambda: assert_expanded("STORE_DSN", value)))
+    # Assert
+    assert ("STORE_DSN" in message, "${DB_HOST}" in message, "secret" in message) == (
+        True,
+        True,
+        False,
+    )
