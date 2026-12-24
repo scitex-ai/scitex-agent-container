@@ -30,16 +30,24 @@ THREE STATES SHARE THE "LOOKS FINE" APPEARANCE and only one accepts work:
 
 from __future__ import annotations
 
+import re
+
 from .prompts import is_ready
 
-#: A working agent prints an elapsed/token line — "(5m 39s · ↓ 12.2k tokens)" —
-#: and a /btw tip whose wording is stable across versions. Keyed on SHAPE, never
-#: on the spinner's word: "Slithering", "Bunning" and the rest ROTATE, so a
-#: vocabulary-based detector works right up until the word changes and then
-#: fails silently in the direction that loses work.
-#: Claude's two mid-turn shapes, and Codex's: its working line ends in
-#: "esc to interrupt" (measured 2026-09-05 on handyman-01).
-_BUSY_MARKERS = ("tokens)", "without interrupting", "esc to interrupt")
+#: Claude Code's working line: a spinner sign, the activity, "…", then a bracket
+#: with the elapsed time, e.g. "✻ Slithering… (5m 39s · ↓ 12.2k tokens)" or
+#: "✢ Cascading… (16s · ↓ 937 tokens · thinking with medium effort)" (live panes,
+#: 2026-12-24). Keyed on SHAPE, never on the spinner's word, which rotates.
+#: "tokens)" alone is not enough: "⎿  Done (28.8k tokens)" stays on the screen
+#: after a sub-agent has finished, and an idle agent then refused every message.
+#: The signs of finished steps, their output, prompts and lists are left out.
+_WORKING_LINE = re.compile(
+    r"^\s*[^\w\s●⎿❯›•\-] .*…\s*\([^)\n]*\d+(?:s\b|[.\d]*k? tokens\b)", re.MULTILINE
+)
+
+#: Claude Code's /btw tip while it works, and Codex's and Hermes' working line,
+#: which end in "esc to interrupt" (measured 2026-09-05 on handyman-01).
+_BUSY_MARKERS = ("without interrupting", "esc to interrupt")
 
 #: Claude Code parks input typed while it is working and says so in the pane. A
 #: pane in this state ACCEPTS keystrokes and does not run them, which is the
@@ -49,7 +57,9 @@ _QUEUED_MARKER = "Press up to edit queued messages"
 
 def is_busy(content: str) -> bool:
     """True when the agent is mid-turn, detected by shape not by spinner word."""
-    return any(marker in content for marker in _BUSY_MARKERS)
+    if any(marker in content for marker in _BUSY_MARKERS):
+        return True
+    return _WORKING_LINE.search(content) is not None
 
 
 def has_queued_input(content: str) -> bool:

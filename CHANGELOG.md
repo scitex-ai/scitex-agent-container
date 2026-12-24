@@ -67,6 +67,12 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- An agent that continues a session from outside sac, and a twin, now get the
+  sub-agents and long tool results of that session too. Before, only the
+  conversation was copied, and earlier sub-agents could not be continued.
+- An idle Claude Code agent no longer refuses messages as "mid-turn" while the
+  line of a finished sub-agent, `Done (28.8k tokens)`, is on its screen. The other
+  way round, an agent whose working line ends in "thinking" is now seen as busy.
 - A Codex agent that waits at its question about hooks is no longer reported as
   started. sac still leaves the answer to a person, and now says how to give it.
 - An agent starts again after a mount was added below a folder it had created

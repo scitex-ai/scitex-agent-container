@@ -501,7 +501,7 @@ def _find_transcript(home, uuid: str):
 
 
 def _copy_transcript(src, twin_home, uuid: str) -> None:
-    """Copy ``src`` transcript into the twin home, mirroring its project subdir.
+    """Copy ``src`` and its sub-agents into the twin home, mirroring its project subdir.
 
     ``src`` is ``<parent_home>/.claude/projects/<subdir>/<uuid>.jsonl``; the
     destination is ``<twin_home>/.claude/projects/<subdir>/<uuid>.jsonl`` —
@@ -511,7 +511,10 @@ def _copy_transcript(src, twin_home, uuid: str) -> None:
     import shutil
     from pathlib import Path
 
+    from ._session_adopt import copy_session_folder
+
     subdir = src.parent.name
     dest = Path(twin_home) / ".claude" / "projects" / subdir / f"{uuid}.jsonl"
     dest.parent.mkdir(parents=True, exist_ok=True)
+    copy_session_folder(src, dest)
     shutil.copy2(src, dest)
