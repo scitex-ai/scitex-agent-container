@@ -92,6 +92,7 @@ def build_agent_row(
     runtime_identity_source: str = "unknown",
     probe_runtime: str | None = None,
     probe_error: str | None = None,
+    spec_uuid: str = "",
 ) -> dict:
     """Build one row dict.
 
@@ -125,6 +126,8 @@ def build_agent_row(
         "billing_mode": billing_mode,
         "auth_identity": auth_identity,
         "runtime_identity_source": runtime_identity_source,
+        # Always present; "" means that no identity is known here.
+        "spec_uuid": spec_uuid,
     }
     row.update(dict(_MOVEMENT_DEFAULTS) if deferred else _movement_fields(name))
     if errors:

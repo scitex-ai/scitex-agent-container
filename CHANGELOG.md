@@ -78,6 +78,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- Every row of `sac agents list --json` has `spec_uuid`, the fixed identity of the
+  agent. Before, the list did not show it, although two agents on two hosts can
+  have the same name. It is empty for an agent that was never started and has no
+  `uuid` in its spec.
 - `sac install-shell-completion` no longer writes into `~/.bashrc` or `~/.zshrc`.
   It writes one file each for `sac` and `scitex-agent-container` into the folder
   that the shell already searches, also where the rc file is kept in git. For zsh
