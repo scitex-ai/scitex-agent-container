@@ -77,8 +77,43 @@ def convert_history_cmd(
     click.echo(f"session id: {done.session_id}")
 
 
+@click.command(name="install-converter")
+@click.option("--dry-run", is_flag=True, help="Show what would be fetched.")
+@click.option("--yes", "-y", is_flag=True, help="Fetch and install it.")
+def install_converter_cmd(dry_run: bool, yes: bool) -> None:
+    """Install txcript, the program that converts conversations.
+
+    One release is pinned by checksum. It goes to
+    ~/.scitex/agent-container/bin/txcript; a file that is already that release
+    is kept.
+
+    \b
+    Example:
+      $ sac agents install-converter --yes
+    """
+    from .._history import HistoryError, install_converter
+    from .._history._convert import default_converter
+    from .._history._install import ARCHIVE_URL
+
+    if dry_run:
+        click.echo(f"would fetch {ARCHIVE_URL}")
+        click.echo(f"would write {default_converter()}")
+        return
+    if not yes:
+        raise click.UsageError(
+            "refusing to fetch and install a program without --yes/-y; "
+            "--dry-run shows from where"
+        )
+    try:
+        path = install_converter()
+    except (HistoryError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"installed: {path}")
+
+
 def register(agent_group: click.Group) -> None:
     agent_group.add_command(convert_history_cmd)
+    agent_group.add_command(install_converter_cmd)
 
 
-__all__ = ["convert_history_cmd", "register"]
+__all__ = ["convert_history_cmd", "install_converter_cmd", "register"]

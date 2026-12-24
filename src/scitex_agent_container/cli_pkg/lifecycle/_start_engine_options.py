@@ -52,7 +52,8 @@ def engine_options(func):
             "provider name, incomplete inline provider, unset auth env var, "
             "unknown harness) REFUSES the start naming the engine and the "
             "fix; it never falls back to another engine. Reachability is NOT "
-            "checked unless --probe-engine is passed.",
+            "checked unless --probe-engine is passed. Between Claude Code and "
+            "Codex the conversation goes along (see convert-history).",
         ),
         click.option(
             "--probe-engine",
