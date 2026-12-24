@@ -246,8 +246,10 @@ def test_remote_force_stop_is_refused():
 
 
 @pytest.mark.parametrize("session_override", [None, "fresh"])
-def test_restart_preserves_active_turn_guard(tmp_path, session_override, env_save_restore):
-    # Arrange
+def test_restart_preserves_active_turn_guard(
+    tmp_path, session_override, env_save_restore, pg_schema
+):
+    # Arrange — a restart opens the policy table before its stop leg.
     spec = _hermes_spec(tmp_path)
     # Admin path: no SAC_NAME, so the spawn gate takes the admin branch
     # and skips the lineage Postgres write (this host has no DB for it).

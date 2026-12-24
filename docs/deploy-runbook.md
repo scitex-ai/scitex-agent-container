@@ -124,6 +124,31 @@ When in doubt: **rebuild both SIFs and restart the agents.** A rebuild
 is ~25-45 min wall-clock and is the only safe assumption when the
 boundary is unclear.
 
+## Before the first host gets a new release: the database
+
+In a managed PostgreSQL (roles `scitex_store_owner` and `scitex_rw`) sac may not
+change tables. 0.48.0 needs the new column `host_programs` in `node_comms_policy`.
+Until it is there, an upgraded host starts and restarts no agent, and its listener
+answers every message with an error.
+
+Install the new release in an environment of its own and run there, once per
+database, with a login that may act as `scitex_store_owner`:
+
+```bash
+export OWNER_DSN="postgresql://migration_login@db.example.org/example"
+MIGRATE="python -m scitex_dev store migrate --dsn $OWNER_DSN \
+  --owner-role scitex_store_owner \
+  --schema scitex_agent_container._state._store_not_ready:all_schemas"
+$MIGRATE --dry-run    # shows what is missing, changes nothing
+$MIGRATE              # adds it; a second run changes nothing
+```
+
+Then upgrade the hosts one by one; 0.47.2 keeps working with the new column. An
+older sac reports `current` here, because it does not know the column. Until all
+hosts are upgraded, do not rename an agent that has `spec.host_programs` with the
+old version: the renamed agent loses the limit until its next start with the new
+one.
+
 ## Canonical rebuild sequence
 
 ```bash

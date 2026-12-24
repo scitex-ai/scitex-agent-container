@@ -41,6 +41,7 @@ import sys
 import click
 
 from ..._logging import render_rich, write_stream
+from ..._state._store_not_ready import not_ready_message
 from .._helpers import agent_name_complete
 
 # The LOCAL leg (perform + verify + render) lives in ``_restart_local``;
@@ -159,7 +160,9 @@ def _restart_one(
         # "Error: ..." with no cause and no remedy. The envelope
         # always carries "restarted": False (absence of the key once
         # read as unknown-but-not-failure one hop away).
-        out = {"name": name, "error": str(exc), "restarted": False}
+        store_message = not_ready_message(exc)
+        message = store_message or str(exc)
+        out = {"name": name, "error": message, "restarted": False}
         ok = False
         from ..._lifecycle._managed_turn_drain import ManagedTurnDrainRefusal
 
@@ -181,6 +184,13 @@ def _restart_one(
                     __name__,
                     level="error",
                 )
+        elif store_message and not as_json:
+            # Verbatim: Rich would wrap the command.
+            write_stream(
+                f"Agent '{name}' NOT restarted: {store_message}",
+                sys.stderr,
+                flush=True,
+            )
         elif not as_json:
             render_rich(f"[red]Error: {exc}[/red]", __name__, level="error")
             # The levelled record above is lost when stdout is not a TTY
