@@ -40,8 +40,9 @@ source layers* (and across hosts, which stays git's job — the existing
 The three mergeable files did **not** compose the same way:
 
 * `.envrc` — already cascades all layers and folds into `.env`.
-* `.mcp.json` — deep-merged (two-pass), raises `McpMergeConflict` on a
-  same-name server defined two ways.
+* `.mcp.json` — deep-merged (two-pass), raised `McpMergeConflict` on a
+  same-name server defined two ways. Since 2026-07-02 it no longer raises:
+  the per-agent value wins and sac logs a warning.
 * `settings.json` — **plain full overwrite** in `deploy_to_home`
   (`_deploy_plain_file`). The baseline was deliberately named
   `settings.local.json` precisely to dodge that overwrite, then
@@ -86,8 +87,9 @@ The operator chose fail-loud over silent precedence (2026-06-24). Silent
 override is exactly how drift hides: a project `_shared` quietly shadows a
 fleet default and nobody notices until behaviour diverges across agents.
 Forcing single-layer ownership per key keeps the cascade auditable and
-makes every override an explicit, visible act. Matches the existing
-`.mcp.json` `McpMergeConflict` contract.
+makes every override an explicit, visible act. Matched the
+`.mcp.json` `McpMergeConflict` contract of that time, which was given up on
+2026-07-02.
 
 ## Consequences
 

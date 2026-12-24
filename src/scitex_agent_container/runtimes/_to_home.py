@@ -14,7 +14,7 @@ The single canonical layout for materializing files into an agent's
         │   │                        it by settings_json.setup_settings_json)
         │   ├── hooks/
         │   └── skills/
-        ├── .mcp.json              → $HOME/.mcp.json             (full overwrite)
+        ├── .mcp.json              → $HOME/.mcp.json             (merged with the shared one)
         ├── .env                   → $HOME/.env                  (overwrite, chmod 0600)
         ├── state.md               → $HOME/state.md              (marker-protected)
         └── secrets/               → $HOME/secrets/              (mirror, perms preserved)
@@ -31,10 +31,12 @@ Semantics per entry (see :func:`materialize_to_home`):
     marker is preserved. Malformed existing markers hard-abort the
     deploy with :class:`WorkspaceCLAUDEMarkerError`.
   - **.env** — full overwrite; chmod 0600 after write.
+  - **.mcp.json** — merged server by server with the shared baseline
+    copy; the per-agent value wins (:mod:`._mcp_merge`).
   - **Other regular files** — full overwrite (``shutil.copy2``).
   - **Directories** — recursed; structure preserved.
-  - **Symlinks** — preserved as symlinks (target not resolved). Both
-    absolute and relative targets pass through verbatim.
+  - **Symlinks** — replaced by a copy of the real content they point
+    at (:mod:`._symlink_resolve`). A dangling link aborts the deploy.
 
 No fragmented "leaf-vs-mirror" distinction — every path under
 ``to_home/`` lands at the same relative path under ``workspace_home``.
@@ -262,10 +264,9 @@ def deploy_to_home(config: AgentConfig, workspace_home: str) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     # Idempotency: re-derive the deep-merged .mcp.json FRESH each deploy. Drop
     # any prior-deploy copy first so a CHANGED per-agent definition (e.g. an
-    # updated telegrammer command/path) re-deploys cleanly, instead of
-    # false-conflicting (McpMergeConflict) against last deploy's stale result
-    # in _deploy_mcp_merge. No data loss — the file is regenerated below from
-    # baseline ∪ per-agent.
+    # updated telegrammer command/path) is not merged into last deploy's stale
+    # result in _deploy_mcp_merge. No data loss — the file is regenerated
+    # below from baseline ∪ per-agent.
     for _merge_name in _MCP_MERGE_BASENAMES:
         _stale = dest / _merge_name
         if _stale.is_file():

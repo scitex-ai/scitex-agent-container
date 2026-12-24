@@ -78,6 +78,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- The documentation says what sac does with an agent's `.mcp.json` (merged with the
+  shared one, the agent's value wins) and with links in `to_home/` (replaced by
+  the real files). It still described the old behaviour.
 - Running the tests no longer writes a `.pth` file into the Python environment.
   Coverage measures child processes by its own setting (`patch = ["subprocess"]`,
   coverage 7.13 or later). You can delete the old file

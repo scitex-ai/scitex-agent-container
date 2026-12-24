@@ -161,8 +161,9 @@ def _deploy_mcp_merge(
     instead we UNION the ``mcpServers`` (baseline ∪ per-agent) via
     :func:`_mcp_merge.merge_mcp_json`. Fail-loud (no silent fallback): an
     unparseable source/destination ``.mcp.json`` raises
-    :class:`WorkspaceMcpMergeError`; a same-name server defined two different
-    ways raises :class:`_mcp_merge.McpMergeConflict`. Both abort the deploy.
+    :class:`WorkspaceMcpMergeError` and aborts the deploy. A same-name server
+    defined two different ways is no error: the per-agent value wins and a
+    warning is logged.
     """
     dst.parent.mkdir(parents=True, exist_ok=True)
     _clear_readonly_dst(dst)
