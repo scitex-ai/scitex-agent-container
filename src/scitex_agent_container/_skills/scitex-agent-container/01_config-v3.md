@@ -23,7 +23,7 @@ The current and only accepted apiVersion. The v3 loader **rejects**:
     └── to_home/        # optional; auto-discovered next to spec.yaml; mirrors $HOME
         ├── AGENTS.md         # → $HOME/AGENTS.md   (exact projection)
         ├── CLAUDE.md         # → $HOME/CLAUDE.md   (marker-protected)
-        ├── .mcp.json         # → $HOME/.mcp.json   (full overwrite)
+        ├── .mcp.json         # → $HOME/.mcp.json   (merged with the shared layer)
         ├── .env              # → $HOME/.env        (mode 0600)
         ├── state.md          # → $HOME/state.md    (marker-protected)
         └── .claude/

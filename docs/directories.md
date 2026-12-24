@@ -17,7 +17,7 @@ Configuration is separated into user-scope and project-scope. Project-scope (`.s
 │                                source; no legacy translation occurs.
 │       ├── AGENTS.md           (→ $HOME/AGENTS.md, exact projection; Hermes consumes this explicitly)
 │       ├── CLAUDE.md           (→ $HOME/CLAUDE.md, marker-protected)
-│       ├── .mcp.json           (→ $HOME/.mcp.json, full overwrite)
+│       ├── .mcp.json           (→ $HOME/.mcp.json, merged with the shared layer; null removes a server or key)
 │       ├── .env                (→ $HOME/.env, mode 0600)
 │       ├── state.md            (→ $HOME/state.md, marker-protected)
 │       └── .claude/
