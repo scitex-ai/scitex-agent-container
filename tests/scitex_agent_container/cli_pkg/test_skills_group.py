@@ -428,7 +428,7 @@ def test_install_replaces_existing_dir_exits_zero(fake_skills_root, tmp_path):
     runner = CliRunner()
     dest = tmp_path / "dest"
     target = dest / "scitex-agent-container"
-    target.mkdir(parents=True)
+    runner.invoke(skills_group, ["install", "--dest", str(dest), "--no-link"])
     (target / "leftover.txt").write_text("old")
     # Act
     result = runner.invoke(skills_group, ["install", "--dest", str(dest), "--no-link"])
@@ -441,7 +441,7 @@ def test_install_replaces_existing_dir_removes_old_files(fake_skills_root, tmp_p
     runner = CliRunner()
     dest = tmp_path / "dest"
     target = dest / "scitex-agent-container"
-    target.mkdir(parents=True)
+    runner.invoke(skills_group, ["install", "--dest", str(dest), "--no-link"])
     (target / "leftover.txt").write_text("old")
     # Act
     runner.invoke(skills_group, ["install", "--dest", str(dest), "--no-link"])
@@ -454,12 +454,50 @@ def test_install_replaces_existing_dir_writes_new_files(fake_skills_root, tmp_pa
     runner = CliRunner()
     dest = tmp_path / "dest"
     target = dest / "scitex-agent-container"
-    target.mkdir(parents=True)
+    runner.invoke(skills_group, ["install", "--dest", str(dest), "--no-link"])
     (target / "leftover.txt").write_text("old")
     # Act
     runner.invoke(skills_group, ["install", "--dest", str(dest), "--no-link"])
     # Assert
     assert (target / "01_alpha.md").is_file()
+
+
+@pytest.mark.parametrize("extra", [[], ["--no-link"], ["--dry-run"]])
+def test_install_refuses_a_directory_sac_did_not_make(
+    fake_skills_root, tmp_path, extra
+):
+    # Arrange
+    dest = tmp_path / "dest"
+    (dest / "scitex-agent-container").mkdir(parents=True)
+    # Act
+    result = CliRunner().invoke(skills_group, ["install", "--dest", str(dest), *extra])
+    # Assert
+    assert result.exit_code == 1, result.output
+
+
+@pytest.mark.parametrize("extra", [[], ["--no-link"]])
+def test_install_keeps_files_of_a_directory_sac_did_not_make(
+    fake_skills_root, tmp_path, extra
+):
+    # Arrange
+    dest = tmp_path / "dest"
+    mine = dest / "scitex-agent-container" / "mine.md"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("hand written")
+    # Act
+    CliRunner().invoke(skills_group, ["install", "--dest", str(dest), *extra])
+    # Assert
+    assert mine.is_file()
+
+
+def test_install_keeps_a_regular_file_at_the_target(fake_skills_root, tmp_path):
+    # Arrange
+    mine = tmp_path / "scitex-agent-container"
+    mine.write_text("hand written")
+    # Act
+    CliRunner().invoke(skills_group, ["install", "--dest", str(tmp_path)])
+    # Assert
+    assert not mine.is_symlink()
 
 
 def test_install_hermes_symlink_default_real_exits_zero(

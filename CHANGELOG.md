@@ -78,6 +78,11 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac dev skills install` no longer deletes a folder it did not make. Before, a
+  folder named `scitex-agent-container` at the destination was removed with
+  everything in it. Now the command stops and changes nothing. Copies made with
+  `--no-link` carry the file `.scitex-skills.json`, so sac knows them again; move
+  an older copy away once.
 - Claude Code no longer updates itself inside an agent. Each update put 312 MB
   into the agent's layer and was never used, because the image's version comes
   first. sac had set a variable name that Claude Code does not know.

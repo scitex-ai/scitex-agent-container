@@ -24,6 +24,39 @@ def _skills_root() -> Path:
     return pkg_dir / "_skills" / PKG
 
 
+def _write_ownership_manifest(src: Path, target: Path) -> None:
+    """Mark ``target`` as a copy that sac made and may replace."""
+    from scitex_dev.skill_registry import (
+        MANIFEST_NAME,
+        SkillRecord,
+        hash_skill_tree,
+        projection_manifest_json,
+    )
+
+    record = SkillRecord(PKG, PKG, src, src / "SKILL.md", hash_skill_tree(src))
+    (target / MANIFEST_NAME).write_text(
+        projection_manifest_json([record], PKG), encoding="utf-8"
+    )
+
+
+def _refuse_foreign_target(target: Path) -> None:
+    """Stop when ``target`` holds files that sac did not write.
+
+    A symlink holds no files, and a copy carries the manifest.
+    """
+    from scitex_dev.skill_registry import MANIFEST_NAME
+
+    if target.is_symlink() or not target.exists():
+        return
+    if (target / MANIFEST_NAME).is_file():
+        return
+    raise click.ClickException(
+        f"{target} exists and was not made by sac (it has no {MANIFEST_NAME}). "
+        "Nothing was changed. Move it away or choose another --dest, "
+        "then run the command again."
+    )
+
+
 def _list_skill_files(root: Path) -> list[Path]:
     """All `.md` files under `_skills/scitex-agent-container/` (recursive)."""
     if not root.is_dir():
@@ -176,6 +209,7 @@ def skills_install(
         Path(dest).expanduser() if dest else Path.home() / ".scitex" / "dev" / "skills"
     )
     target = base / PKG
+    _refuse_foreign_target(target)
 
     if dry_run:
         action = "copy" if no_link else "symlink"
@@ -189,7 +223,7 @@ def skills_install(
         return
 
     base.mkdir(parents=True, exist_ok=True)
-    if target.is_symlink() or target.is_file():
+    if target.is_symlink():
         target.unlink()
     elif target.is_dir():
         import shutil as _shutil
@@ -200,6 +234,7 @@ def skills_install(
         import shutil as _shutil
 
         _shutil.copytree(src, target)
+        _write_ownership_manifest(src, target)
         click.echo(f"copied {src} → {target}")
     else:
         _os.symlink(src, target, target_is_directory=True)
