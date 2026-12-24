@@ -78,6 +78,11 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac doctor` on a busy host says "drift check timed out" when git is too slow.
+  Before, it said that the folder is not a git repository or has no upstream
+  branch, which was not true. git now gets 15 seconds instead of 5.
+- `sac doctor --strict` also fails when it could not find out whether the local agent
+  files are up to date. Before, it reported success.
 - Closing a tmux session of an agent no longer kills a whole control group in which
   other programs run too. Before, every pane in a shared group could be
   killed. sac now kills the group only when each process in it is proven to belong
