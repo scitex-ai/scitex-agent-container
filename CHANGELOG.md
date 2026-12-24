@@ -69,6 +69,8 @@ versioning follows [SemVer](https://semver.org/).
   commands. They are registered for the tool `Bash`, so the host tool ran past
   all of them. A check that cannot decide refuses the command. What those hooks
   mask in an output is masked in the output of the host as well.
+  A command that takes longer than two minutes is moved to the background by
+  Claude Code; its late answer reaches no hook, as with a background `Bash`.
 
 - `sac agents resume-rate-limited --switch-account` does not restart an agent
   because of a limit message from before its last restart. If nobody has spoken
