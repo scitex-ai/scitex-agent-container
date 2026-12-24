@@ -9,9 +9,11 @@ No price table, model entitlement or generation-admission inference belongs here
 from __future__ import annotations
 
 import math
+import re
 from datetime import datetime, timezone
 
 CACHE_SECONDS = 300
+_PLAN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_ .-]{0,39}")
 
 
 def number(value):
@@ -65,6 +67,30 @@ def window(name, percent, reset, now, *, duration=None, milliseconds=False):
     }
 
 
+def _subscription(data):
+    """Plan, extra credit and gift of a Codex account; an absent field is unknown."""
+    if not isinstance(data, dict) or not data:
+        return {}
+    credits = data.get("credits")
+    held = credits.get("has_credits") if isinstance(credits, dict) else None
+    return _safe_subscription({
+        "plan": data.get("plan_type"), "has_credits": held,
+        "has_promo": bool(data["promo"]) if "promo" in data else None,
+    })
+
+
+def _safe_subscription(raw):
+    """Keep only a short plan word and booleans, from an answer or from the cache."""
+    out = {
+        name: raw[name] if type(raw[name]) is bool else None
+        for name in ("has_credits", "has_promo") if name in raw
+    }
+    if "plan" in raw:
+        plan = raw["plan"]
+        out["plan"] = plan if isinstance(plan, str) and _PLAN.fullmatch(plan) else None
+    return out
+
+
 def project(provider, payloads, now):
     """Return metric fields only; raw bodies and account/org IDs never escape."""
     out = {
@@ -73,6 +99,7 @@ def project(provider, payloads, now):
     }
     if provider == "openai":
         data = payloads.get("quota") or {}
+        out.update(_subscription(data))
         rate = data.get("rate_limit") if isinstance(data, dict) else None
         for name in ("primary_window", "secondary_window"):
             item = rate.get(name) if isinstance(rate, dict) else None
@@ -136,7 +163,7 @@ def safe_snapshot(raw, now):
     out = {
         "fetchedAt": stamp, "usage_state": snapshot_state(stamp, now),
         "windows": [], "balances": {}, "cost": None,
-        "subscription_fee": None, "currency": None,
+        "subscription_fee": None, "currency": None, **_safe_subscription(raw),
     }
     windows = raw.get("windows")
     for item in windows if isinstance(windows, list) else []:

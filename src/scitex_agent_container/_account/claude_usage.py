@@ -44,6 +44,12 @@ from typing import Any
 # Every moved name is re-exported here (``__all__``) so pre-split
 # importers (``cli_pkg/_account_refresh``, ``mint_token``, tests) keep
 # working unchanged.
+from .claude_usage_payload import (
+    _check_no_token_leak,
+    _coerce_utilization_pct,
+    _parse_details,
+    _parse_windows,
+)
 from .token_refresh import (
     _CLAUDE_CODE_CLIENT_ID,
     _REFRESH_USER_AGENT,
@@ -59,6 +65,7 @@ from .token_refresh import (
 
 __all__ = [
     "_CLAUDE_CODE_CLIENT_ID",
+    "_coerce_utilization_pct",
     "_REFRESH_USER_AGENT",
     "_TOKEN_URL",
     "_USAGE_BETA_HEADER",
@@ -102,27 +109,6 @@ _USAGE_USER_AGENT = "claude-code/2.1"
 # moved to ``token_refresh`` (INCIDENT 2026-07-10: the token endpoint
 # HOST changed and the refresh path needed its own reviewable module);
 # they are re-imported above for back-compat.
-
-# Substrings that must never appear in KEYS of the returned dict.
-# These are chosen to catch accidental token field leaks (e.g. "accessToken")
-# without false-positiving on legitimate quota metric keys like "used_tokens_5h".
-_FORBIDDEN_KEY_SUBSTRINGS: tuple[str, ...] = (
-    "sk-ant-",
-    "bearer",
-    "accesstoken",
-    "refreshtoken",
-    "clientid",
-    "client_id",
-    "password",
-    "credential",
-    "secret",
-)
-
-# Substrings that must never appear in VALUES of the returned dict.
-_FORBIDDEN_VALUE_SUBSTRINGS: tuple[str, ...] = (
-    "sk-ant-",
-    "bearer ",
-)
 
 
 # ---------------------------------------------------------------------------
@@ -171,39 +157,12 @@ def _is_token_expired(expires_at_ms: int | None) -> bool:
 
 def _read_cache(home: Path) -> dict[str, Any] | None:
     """Return cached result if it is younger than TTL, else None."""
-    path = _cache_path(home)
-    data = _load_json(path)
-    if data is None:
-        return None
-    fetched_at_str = data.get("fetched_at")
-    if not isinstance(fetched_at_str, str):
-        return None
-    # stx-allow: fallback (reason: cache file may contain a malformed timestamp; returning None forces a fresh API fetch)
-    try:
-        fetched_at = datetime.fromisoformat(fetched_at_str)
-        if fetched_at.tzinfo is None:
-            fetched_at = fetched_at.replace(tzinfo=timezone.utc)
-    except ValueError:  # stx-allow: fallback (reason: type coercion or format mismatch)
-        return None
-    age = (_now_utc() - fetched_at).total_seconds()
-    if age < _CACHE_TTL_SECONDS:
-        data["from_cache"] = True
-        return data
-    return None
+    return _read_per_account_cache(_cache_path(home))
 
 
 def _write_cache(home: Path, result: dict[str, Any]) -> None:
     """Write result to cache file (best-effort, never raises)."""
-    path = _cache_path(home)
-    # stx-allow: fallback (reason: ~/.scitex/cache/ may be on a read-only filesystem or disk-full; cache is a performance optimisation and callers are unaffected)
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = Path(str(path) + ".tmp")
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(result, fh, indent=2)
-        tmp.rename(path)
-    except Exception:  # stx-allow: fallback (reason: catch-all safety net — see inline comment for context)
-        pass
+    _write_per_account_cache(_cache_path(home), result)
 
 
 # ---------------------------------------------------------------------------
@@ -253,70 +212,6 @@ def _fetch_from_api(access_token: str, *, opener=None) -> dict[str, Any] | None:
     return payload
 
 
-def _coerce_utilization_pct(value: Any) -> float | None:
-    """Clamp a utilization value to [0, 100]; return None for non-numeric input."""
-    if isinstance(value, bool):
-        # bools are ints in Python — explicitly reject so True doesn't become 1.0%.
-        return None
-    if not isinstance(value, (int, float)):
-        return None
-    pct = float(value)
-    if pct < 0:
-        pct = 0.0
-    elif pct > 100:
-        pct = 100.0
-    return round(pct, 2)
-
-
-def _parse_windows(payload: dict[str, Any]) -> dict[str, Any]:
-    """Extract 5h and 7d utilization + reset timestamps from the API payload.
-
-    Expected payload shape (new in 2026-Q2)::
-
-        {"five_hour": {"utilization": 23, "resets_at": "<iso>"},
-         "seven_day": {"utilization": 7,  "resets_at": "<iso>"}}
-
-    The endpoint reports a 0-100 percentage directly, so the legacy
-    token-count math (``used / limit * 100``) is gone — we surface the
-    server-provided percentage as ``used_pct_5h`` / ``used_pct_7d`` and
-    leave the legacy ``used_tokens_*`` / ``limit_tokens_*`` keys as
-    ``None`` for back-compat with consumers that destructure them.
-    """
-    out: dict[str, Any] = {}
-    if not isinstance(payload, dict):
-        return out
-
-    mapping = (("five_hour", "5h"), ("seven_day", "7d"))
-    for src_key, suffix in mapping:
-        window = payload.get(src_key)
-        if not isinstance(window, dict):
-            continue
-        out[f"used_pct_{suffix}"] = _coerce_utilization_pct(window.get("utilization"))
-        resets_at = window.get("resets_at")
-        out[f"reset_at_{suffix}"] = resets_at if isinstance(resets_at, str) else None
-    return out
-
-
-# ---------------------------------------------------------------------------
-# Security guard
-# ---------------------------------------------------------------------------
-
-
-def _check_no_token_leak(result: dict[str, Any]) -> None:
-    """Raise RuntimeError if any key/value looks like a token or secret."""
-    for key, value in result.items():
-        key_l = key.lower()
-        for needle in _FORBIDDEN_KEY_SUBSTRINGS:
-            if needle in key_l:
-                raise RuntimeError(f"claude_usage: forbidden key detected: {key!r}")
-        if value is None or isinstance(value, bool):
-            continue
-        val_l = str(value).lower()
-        for needle in _FORBIDDEN_VALUE_SUBSTRINGS:
-            if needle in val_l:
-                raise RuntimeError(f"claude_usage: forbidden value under key {key!r}")
-
-
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -340,7 +235,10 @@ def fetch_usage(home: Path | None = None, *, opener=None) -> dict[str, Any]:
 
             used_tokens_5h, limit_tokens_5h, used_pct_5h, reset_at_5h,
             used_tokens_7d, limit_tokens_7d, used_pct_7d, reset_at_7d,
-            fetched_at, from_cache, error
+            fetched_at, from_cache, error,
+            used_pct_7d_precise, extra_usage, promo_credits, model_limits
+            (these four only when the vendor answered; see
+            ``claude_usage_payload._parse_details``)
 
         The ``used_tokens_*`` / ``limit_tokens_*`` keys are always
         ``None`` under the new percentage-utilization API shape and
@@ -378,7 +276,7 @@ def fetch_usage(home: Path | None = None, *, opener=None) -> dict[str, Any]:
 
     # --- API call -----------------------------------------------------------
     payload: dict[str, Any] | None = None
-    # stx-allow: fallback (reason: network errors or unexpected exceptions from the usage API are caught and surfaced as an error dict rather than an unhandled exception)
+    # stx-allow: fallback (reason: network errors or unexpected exceptions from the usage API are returned in result['error'] rather than propagated)
     try:
         payload = _fetch_from_api(access_token, opener=opener)
     except (
@@ -407,6 +305,7 @@ def fetch_usage(home: Path | None = None, *, opener=None) -> dict[str, Any]:
     # --- build result -------------------------------------------------------
     result: dict[str, Any] = dict(_EMPTY_RESULT)
     result.update(_parse_windows(payload))
+    result.update(_parse_details(payload))
     result["fetched_at"] = _iso_now()
     result["from_cache"] = False
     result["error"] = None
@@ -574,6 +473,7 @@ def fetch_usage_for_credentials(
     # --- build result -------------------------------------------------------
     result: dict[str, Any] = dict(_EMPTY_RESULT)
     result.update(_parse_windows(payload))
+    result.update(_parse_details(payload))
     now = _iso_now()
     result["fetched_at"] = now
     result["as_of"] = now

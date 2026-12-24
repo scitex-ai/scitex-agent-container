@@ -176,3 +176,31 @@ def test_cache_without_measurement_does_not_claim_current():
     result = safe_snapshot(raw, NOW)
     # Assert
     assert result["usage_state"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (
+            {"plan_type": "pro", "credits": {"has_credits": True, "balance": "9"}, "promo": None},
+            {"plan": "pro", "has_credits": True, "has_promo": False},
+        ),
+        ({"plan_type": "a@b.example"}, {"plan": None, "has_credits": None, "has_promo": None}),
+    ],
+)
+def test_codex_plan_and_credit_survive_the_cache(answer, expected):
+    # Arrange
+    projected = project("openai", {"quota": answer}, NOW)
+    # Act
+    cached = safe_snapshot(projected, NOW)
+    # Assert
+    assert {key: cached[key] for key in expected} == expected
+
+
+def test_other_providers_get_no_subscription_fields():
+    # Arrange
+    projected = project("opencode-go", {"quota": {"plan_type": "pro"}}, NOW)
+    # Act
+    cached = safe_snapshot(projected, NOW)
+    # Assert
+    assert {"plan", "has_credits", "has_promo"} & set(cached) == set()
