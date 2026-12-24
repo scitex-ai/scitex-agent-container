@@ -84,7 +84,7 @@ def _no_coverage_in_spawned_workers():
     runners. The parent keeps measuring; only owned workers opt out.
     Restored on teardown.
     """
-    keys = ("COVERAGE_PROCESS_START", "COVERAGE_FILE")
+    keys = ("COVERAGE_PROCESS_START", "COVERAGE_PROCESS_CONFIG", "COVERAGE_FILE")
     saved = {key: os.environ.get(key) for key in keys}
     for key in keys:
         os.environ.pop(key, None)

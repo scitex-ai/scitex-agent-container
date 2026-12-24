@@ -78,6 +78,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- Running the tests no longer writes a `.pth` file into the Python environment.
+  Coverage measures child processes by its own setting (`patch = ["subprocess"]`,
+  coverage 7.13 or later). You can delete the old file
+  `_scitex_agent_container_subprocess_coverage.pth` from site-packages.
 - Every row of `sac agents list --json` has `spec_uuid`, the fixed identity of the
   agent. Before, the list did not show it, although two agents on two hosts can
   have the same name. It is empty for an agent that was never started and has no

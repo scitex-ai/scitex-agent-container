@@ -79,7 +79,7 @@ def _owned_delivery(tmp_path, status, *, missing_tool=None):
                 )
                 (bin_dir / tool).symlink_to(target)
         env["PATH"] = str(bin_dir)
-    for key in ("COVERAGE_PROCESS_START", "COVERAGE_FILE"):
+    for key in ("COVERAGE_PROCESS_START", "COVERAGE_PROCESS_CONFIG", "COVERAGE_FILE"):
         if key in os.environ:
             env[key] = os.environ[key]
 

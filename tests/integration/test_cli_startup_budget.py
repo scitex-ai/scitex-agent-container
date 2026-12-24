@@ -112,16 +112,12 @@ json.dump({"records": records, "boots": boots}, sys.stdout)
 def _lean_child_env() -> dict[str, str]:
     """Env for timing/probe children: scrub coverage instrumentation.
 
-    Under ``pytest --cov`` the coverage ``.pth`` shim would otherwise
+    Under ``pytest --cov`` coverage's own start file would otherwise
     eagerly import ``coverage`` in every grandchild — pure measurement
     noise (and extra modules in the import closure) that no end user
     pays.
     """
-    return {
-        k: v
-        for k, v in os.environ.items()
-        if k not in ("COVERAGE_PROCESS_START", "COVERAGE_FILE")
-    }
+    return {k: v for k, v in os.environ.items() if not k.startswith("COVERAGE_")}
 
 
 def _under_container_runtime() -> bool:
@@ -161,9 +157,9 @@ def help_run_samples() -> tuple[list[float], list[dict], float]:
     in this pytest process, so the measured wall time reflects a real
     user's shell — not the fork tax of pytest's heavyweight interpreter.
 
-    The child env is scrubbed of ``COVERAGE_PROCESS_START`` /
-    ``COVERAGE_FILE``: under ``pytest --cov`` those are set, which makes
-    the package's coverage ``.pth`` shim eagerly import ``coverage`` in
+    The child env is scrubbed of the ``COVERAGE_*`` variables: under
+    ``pytest --cov`` ``COVERAGE_PROCESS_CONFIG`` is set, which makes
+    coverage's own start file eagerly import ``coverage`` in
     every grandchild — pure measurement noise that no end user pays. The
     gate exists to catch eager-import regressions in the CLI graph, not
     coverage instrumentation overhead.
@@ -379,7 +375,7 @@ def _help_import_closure(tmp_path: Path) -> set[str]:
         f"PYTHONVERBOSE={os.environ.get('PYTHONVERBOSE')!r} "
         f"PYTHONWARNINGS={os.environ.get('PYTHONWARNINGS')!r} "
         f"PYTHONDEVMODE={os.environ.get('PYTHONDEVMODE')!r} "
-        f"COVERAGE_PROCESS_START={os.environ.get('COVERAGE_PROCESS_START')!r}"
+        f"COVERAGE_PROCESS_CONFIG={os.environ.get('COVERAGE_PROCESS_CONFIG')!r}"
     )
     try:
         modules = json.loads(payload_path.read_text(encoding="utf-8"))
