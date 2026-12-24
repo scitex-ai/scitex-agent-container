@@ -56,13 +56,15 @@ def skills_get(name: str) -> dict[str, Any]:
     ``"02_quick-start"``). Reverse of :func:`skills_list`.
 
     ``name`` is matched against ``<stem>``; pass without the ``.md``
-    extension. Only listed files resolving inside the skill directory are
+    extension. A page that got another number is still found by its old name. Only listed files resolving inside the skill directory are
     admitted; paths and external symlinks are not skill names.
     Returns ``{"name", "path", "content"}`` when found,
     or ``{"error", "name", "available"}`` when not.
     """
+    from ...cli_pkg._helpers._skill_pages import find_page
+
     files = _skill_files()
-    target = next((path for path in files if path.stem == name), None)
+    target = find_page(name, files)
     if target is None:
         return {
             "error": "skill not found",
@@ -70,7 +72,7 @@ def skills_get(name: str) -> dict[str, Any]:
             "available": [path.stem for path in files],
         }
     return {
-        "name": name,
+        "name": target.stem,
         "path": str(target),
         "content": target.read_text(encoding="utf-8"),
     }

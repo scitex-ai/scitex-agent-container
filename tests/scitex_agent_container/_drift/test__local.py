@@ -12,6 +12,8 @@ Each test: AAA markers (TQ002), one assertion (TQ007), 3+-word name
 
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -337,3 +339,39 @@ def test_strict_mode_does_not_raise_when_current(spec_repo, isolated_scitex_dir)
     status = warn_if_spec_source_drifted(spec, strict=True)
     # Assert
     assert status.state is DriftState.CURRENT
+
+
+# ---------------------------------------------------------------------------
+# a git that is too slow is "timed out", never a statement about the repo
+# ---------------------------------------------------------------------------
+
+
+def _slow_git(tmp_path: Path, env_save_restore, subcommand_word: str) -> None:
+    """Put a real ``git`` on PATH that hangs on one kind of call."""
+    real_git = shutil.which("git")
+    shim_dir = tmp_path / "slow-bin"
+    shim_dir.mkdir()
+    shim = shim_dir / "git"
+    shim.write_text(
+        "#!/bin/sh\n"
+        f'case " $* " in *" {subcommand_word} "*) exec sleep 30;; esac\n'
+        f'exec {real_git} "$@"\n'
+    )
+    shim.chmod(0o755)
+    env_save_restore.set("PATH", f"{shim_dir}:{os.environ['PATH']}")
+
+
+@pytest.mark.parametrize("slow_word", ["--show-toplevel", "@{upstream}", "rev-list"])
+def test_a_slow_git_is_reported_as_timed_out(
+    spec_repo, isolated_scitex_dir, tmp_path, env_save_restore, slow_word
+):
+    # Arrange
+    spec, _work, _remote = spec_repo
+    _slow_git(tmp_path, env_save_restore, slow_word)
+    # Act
+    status = check_spec_source_drift(spec, do_fetch=False, git_timeout_s=1)
+    # Assert
+    assert (status.state, status.detail) == (
+        DriftState.UNREACHABLE,
+        "drift check timed out",
+    )

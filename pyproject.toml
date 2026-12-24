@@ -440,7 +440,10 @@ dev = [
     # doesn't pull the gh CLI plumbing — only maintainers / CI rotation.
     "scitex-git>=0.3.0",
     "pytest>=7.0.0,<9.0.0",
-    "pytest-cov>=4.0.0",
+    "pytest-cov>=7.0.0",
+    # 7.10 knows `patch = ["subprocess"]`; from 7.13 on it needs no start file
+    # written into site-packages while the tests run.
+    "coverage[toml]>=7.13.0",
     "pytest-xdist>=3.0.0",
     # A2A v1.0 push-channel work (ADR-0001 commit 1) introduced async
     # tests against the inbox broker. STRICT asyncio mode keeps the
@@ -1010,9 +1013,10 @@ ignore = ["E501"]
 
 [tool.coverage.run]
 # Subprocess + multi-process coverage: child Python interpreters
-# (subprocess.run, jupyter nbconvert --execute, etc.) are wired in via
-# tests/conftest.py force-set of COVERAGE_PROCESS_START + a .pth shim.
-# See ~/proj/scitex-dev/src/scitex_dev/_skills/general/05_development_06_subprocess-coverage.md.
+# (subprocess.run, jupyter nbconvert --execute, etc.) are measured by
+# coverage's own `patch`. tests/conftest.py sets no COVERAGE_* variable.
+# See scitex-dev, _skills/general/05_development/06_subprocess-coverage.md.
+patch = ["subprocess"]
 parallel = true
 branch = true
 source = ["scitex_agent_container"]

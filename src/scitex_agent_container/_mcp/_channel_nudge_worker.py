@@ -132,6 +132,20 @@ def _escalate_operator(record: NudgeRecord) -> None:
     )
 
 
+def _try_escalate(record: NudgeRecord) -> bool:
+    """Tell the operator; ``False`` keeps the row pending for another try."""
+    try:
+        _escalate_operator(record)
+        return True
+    except Exception as exc:  # stx-allow: fallback (reason: the row stays pending, so the next tick tries again; one failed notification must not stop the scheduler)
+        log.error(
+            "agentic-ACK operator escalation failed for %s, will try again: %s",
+            record.dispatch_id,
+            exc,
+        )
+        return False
+
+
 def run_nudge_tick(*, agent: str, listen_url: str, bearer: str | None) -> None:
     """Run one durable scheduler tick; callback failures are loud and bounded."""
     repo = PostgresNudgeRepository()
@@ -148,23 +162,13 @@ def run_nudge_tick(*, agent: str, listen_url: str, bearer: str | None) -> None:
             log.warning("agentic-ACK nudge failed for %s: %s", record.dispatch_id, exc)
             return False
 
-    def escalate(record: NudgeRecord) -> None:
-        try:
-            _escalate_operator(record)
-        except Exception as exc:  # stx-allow: fallback (reason: escalation is pre-persisted; report notification backend failure without killing the scheduler)
-            log.error(
-                "agentic-ACK operator escalation failed for %s: %s",
-                record.dispatch_id,
-                exc,
-            )
-
     tick_nudges(
         repo,
         agent=agent,
         now=time.time(),
         status_of=status_of,
         send_nudge=send,
-        escalate=escalate,
+        escalate=_try_escalate,
         initial_delay_s=_seconds("SAC_AGENTIC_ACK_NUDGE_INITIAL_S", 30.0),
         max_delay_s=_seconds("SAC_AGENTIC_ACK_NUDGE_MAX_S", 300.0),
         max_transport_failures=_positive_int(

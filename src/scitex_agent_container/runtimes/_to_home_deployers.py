@@ -29,7 +29,7 @@ from pathlib import Path
 import scitex_logging as slogging
 
 from ..config import AgentConfig
-from ._mcp_merge import merge_mcp_json
+from ._mcp_merge import drop_nulls, merge_mcp_json
 from ._mcp_reliability import inject_always_load
 from ._to_home_errors import WorkspaceMcpMergeError
 from ._to_home_text import (
@@ -161,8 +161,9 @@ def _deploy_mcp_merge(
     instead we UNION the ``mcpServers`` (baseline ∪ per-agent) via
     :func:`_mcp_merge.merge_mcp_json`. Fail-loud (no silent fallback): an
     unparseable source/destination ``.mcp.json`` raises
-    :class:`WorkspaceMcpMergeError`; a same-name server defined two different
-    ways raises :class:`_mcp_merge.McpMergeConflict`. Both abort the deploy.
+    :class:`WorkspaceMcpMergeError` and aborts the deploy. A same-name server
+    defined two different ways is no error: the per-agent value wins and a
+    warning is logged.
     """
     dst.parent.mkdir(parents=True, exist_ok=True)
     _clear_readonly_dst(dst)
@@ -183,7 +184,7 @@ def _deploy_mcp_merge(
             ) from exc
         merged = merge_mcp_json(base_doc, overlay_doc)
     else:
-        merged = overlay_doc
+        merged = drop_nulls(overlay_doc)
     # Cold-start race fix (fleet incident 2026-07-06): stamp ``alwaysLoad:true``
     # onto the critical stdio MCP servers so Claude Code BLOCKS on startup until
     # they connect (capped at MCP_TIMEOUT) instead of racing the slow fastmcp

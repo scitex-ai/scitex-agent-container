@@ -13,11 +13,17 @@ import scitex_logging
 from rich.console import Console
 
 console = Console()
-logger = scitex_logging.getLogger("scitex_agent_container")
+# A program that embeds sac may send its own root logger to stdout. This channel
+# always writes to stderr. It does not propagate, so it gets the log files of the
+# root logger directly.
+logger = scitex_logging.getDiagnostic(__name__)
+for _handler in scitex_logging.getLogger().handlers:
+    if hasattr(_handler, "baseFilename"):
+        logger.addHandler(_handler)
 
 
 def system_msg(text: str, style: str = "info") -> None:
-    """Emit one lifecycle record through the canonical project logger.
+    """Emit one lifecycle record on stderr and in the log files.
 
     The shared logging backend owns format, stream and filtering. Helpers
     must not install an additional handler or render the same record again.

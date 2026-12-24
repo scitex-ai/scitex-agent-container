@@ -259,3 +259,67 @@ def test_successful_transport_resets_consecutive_failure_count() -> None:
         0,
         "pending",
     )
+
+
+def _tick_with_escalation_results(nows, results, *, deadline_s, delivered=None):
+    """Tick once per ``nows``; return the escalations tried and the final row."""
+    schedule_nudge, tick_nudges = _api()
+    repo = _Repo()
+    outcomes = iter(results)
+    tried: list[float] = []
+    schedule_nudge(
+        repo,
+        agent="alice",
+        dispatch_id="nonce",
+        target="bob",
+        now=0.0,
+        initial_delay_s=10.0,
+        deadline_s=deadline_s,
+    )
+    for now in nows:
+
+        def escalate(_row, now=now):
+            tried.append(now)
+            return next(outcomes)
+
+        tick_nudges(
+            repo,
+            agent="alice",
+            now=now,
+            status_of=lambda _: "delivered",
+            send_nudge=lambda _row: delivered,
+            escalate=escalate,
+            initial_delay_s=10.0,
+            max_delay_s=40.0,
+            max_transport_failures=1,
+        )
+    return tried, repo.rows[("alice", "nonce")]
+
+
+def test_a_failed_deadline_escalation_is_tried_again() -> None:
+    # Arrange
+    nows = (25.0, 65.0, 105.0)
+    # Act
+    tried, row = _tick_with_escalation_results(nows, (False, True), deadline_s=25.0)
+    # Assert
+    assert (tried, row.state, row.escalated_at) == ([25.0, 65.0], "escalated", 65.0)
+
+
+def test_a_failed_deadline_escalation_is_not_tried_on_every_poll() -> None:
+    # Arrange
+    nows = (25.0, 30.0, 64.0)
+    # Act
+    tried, row = _tick_with_escalation_results(nows, (False, False), deadline_s=25.0)
+    # Assert
+    assert (tried, row.state) == ([25.0], "pending")
+
+
+def test_a_failed_transport_escalation_is_tried_again() -> None:
+    # Arrange
+    nows = (10.0, 30.0, 70.0)
+    # Act
+    tried, row = _tick_with_escalation_results(
+        nows, (False, True), deadline_s=1000.0, delivered=False
+    )
+    # Assert
+    assert (tried, row.state) == ([10.0, 30.0], "transport_unreachable")

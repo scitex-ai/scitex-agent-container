@@ -1,13 +1,37 @@
 """Bound fresh restarts to confirmed quota events from official API probes."""
 
 import fcntl
-import hashlib
 import json
 import os
-from pathlib import Path
 import time
+from datetime import datetime
+from pathlib import Path
 
 from .._reconcile._budget import Budget
+from .provider_usage_projection import timestamp
+
+
+def _caps(row):
+    """The capped windows of one slot, as {window name: reset time or None}."""
+    windows = row.get("capped_windows") or [{}]
+    return {str(w.get("name") or ""): timestamp(w.get("resetAt")) for w in windows}
+
+
+def _forget_ended_caps(handled, slots, now):
+    """Drop a handled cap only when its slot is alive or its reset time passed.
+
+    An unknown probe or an absent agent says nothing about the cap.
+    """
+    for caps in handled.values():
+        for slot in list(caps):
+            alive = slots.get(slot, {}).get("verdict") == "alive"
+            for window, reset in list(caps[slot].items()):
+                if alive or (
+                    reset and datetime.fromisoformat(reset).timestamp() <= now
+                ):
+                    del caps[slot][window]
+            if not caps[slot]:
+                del caps[slot]
 
 
 def restart_capped_agents(document, *, state_path: Path, running_names, restart, now=None):
@@ -21,22 +45,27 @@ def restart_capped_agents(document, *, state_path: Path, running_names, restart,
     observed = document.get("checked_at")
     if not isinstance(observed, (int, float)) or not 0 <= stamp - observed <= 300:
         return [{"status": "unknown", "reason": "quota evidence is stale or missing"}]
+    slots = document.get("slots", {})
     candidates = {}
-    for alias, row in document.get("slots", {}).items():
+    for alias, row in slots.items():
         if row.get("verdict") != "exhausted":
             continue
         for name in row.get("agents", ()):
             if name in running_names:
-                candidates.setdefault(name, []).append((alias, row.get("reason"), row.get("capped_windows", [])))
+                candidates.setdefault(name, {})[alias] = _caps(row)
     state_path.parent.mkdir(parents=True, exist_ok=True)
     reports = []
     with state_path.with_suffix(".lock").open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         state = json.loads(state_path.read_text()) if state_path.exists() else {}
         history = state.setdefault("history", {})
-        seen = state.setdefault("seen", {})
-        # A recovered allowance re-arms a later, independently observed cap.
-        state["seen"] = seen = {name: value for name, value in seen.items() if name in candidates}
+        # {agent: {slot: {window: reset time or None}}}
+        handled = state.setdefault("handled", {})
+        # Up to 0.48.0 "seen" named the agents already restarted for their cap.
+        for name in state.pop("seen", {}):
+            if name in candidates:
+                handled[name] = candidates[name]
+        _forget_ended_caps(handled, slots, stamp)
         budget = Budget(history=history, pass_cap=2)
 
         def persist():
@@ -45,8 +74,11 @@ def restart_capped_agents(document, *, state_path: Path, running_names, restart,
             os.replace(temporary, state_path)
 
         for name, caps in sorted(candidates.items()):
-            fingerprint = hashlib.sha256(json.dumps(sorted(caps), sort_keys=True).encode()).hexdigest()
-            if seen.get(name) == fingerprint:
+            known = handled.get(name, {})
+            if all(
+                set(windows) <= set(known.get(slot, {}))
+                for slot, windows in caps.items()
+            ):
                 reports.append({"agent": name, "status": "already-restarted"})
                 continue
             admission = budget.check(name, stamp)
@@ -64,7 +96,8 @@ def restart_capped_agents(document, *, state_path: Path, running_names, restart,
                 reports.append({"agent": name, "status": "failed", "error_type": type(exc).__name__})
                 continue
             if completed:
-                seen[name] = fingerprint
+                for slot, windows in caps.items():
+                    handled.setdefault(name, {}).setdefault(slot, {}).update(windows)
             reports.append({"agent": name, "status": "restarted-fresh" if completed else "refused"})
         persist()
     return reports

@@ -48,12 +48,12 @@ _FETCH_TTL_S = 60
 # timeout as UNREACHABLE.
 _GIT_TIMEOUT_S = 15
 
-def _run_git(repo: Path, *args: str, timeout: int = _GIT_TIMEOUT_S):
+def _run_git(repo: Path, *args: str, timeout: float = _GIT_TIMEOUT_S):
     """Run ``git -C <repo> <args>``; return the CompletedProcess.
 
     Real subprocess (no mocks). Tests install a ``git`` shim on PATH or
-    operate on a real ``git init`` repo. Never raises — a missing git
-    binary or a timeout is surfaced via the return value.
+    operate on a real ``git init`` repo. A missing git binary or a
+    timeout is raised to the caller.
     """
     return subprocess.run(
         ["git", "-C", str(repo), *args],
@@ -64,14 +64,17 @@ def _run_git(repo: Path, *args: str, timeout: int = _GIT_TIMEOUT_S):
     )
 
 
-def spec_source_repo(spec_path: str | Path) -> Path | None:
+def spec_source_repo(
+    spec_path: str | Path, *, git_timeout_s: float = _GIT_TIMEOUT_S
+) -> Path | None:
     """Return the git working-tree root that contains ``spec_path``.
 
     Resolves the path first (so a symlinked
     ``~/.scitex/agent-container/agents`` is followed into the real
     ``~/.dotfiles/...`` checkout) and asks git for the toplevel. Returns
     ``None`` when the path is not inside a git working tree or git is
-    unavailable.
+    unavailable. Raises ``subprocess.TimeoutExpired`` when git is too slow
+    to answer: that says nothing about the path.
     """
     p = Path(spec_path)
     # Resolve through symlinks so ``git -C`` sees the real checkout, not
@@ -83,7 +86,9 @@ def spec_source_repo(spec_path: str | Path) -> Path | None:
         return None
     start = resolved if resolved.is_dir() else resolved.parent
     try:
-        proc = _run_git(start, "rev-parse", "--show-toplevel", timeout=5)
+        proc = _run_git(start, "rev-parse", "--show-toplevel", timeout=git_timeout_s)
+    except subprocess.TimeoutExpired:
+        raise
     except (
         FileNotFoundError,
         OSError,
@@ -96,12 +101,13 @@ def spec_source_repo(spec_path: str | Path) -> Path | None:
     return Path(top) if top else None
 
 
-def _upstream_ref(repo: Path) -> str | None:
+def _upstream_ref(repo: Path, *, git_timeout_s: float) -> str | None:
     """Return the upstream tracking ref of the current branch, or None.
 
     e.g. ``origin/develop``. ``None`` when no upstream is configured —
     a detached HEAD or a branch with no ``@{upstream}`` — in which case
-    drift is undefined and we report UNREACHABLE.
+    drift is undefined and we report UNREACHABLE. Raises
+    ``subprocess.TimeoutExpired`` when git is too slow to answer.
     """
     try:
         proc = _run_git(
@@ -110,8 +116,10 @@ def _upstream_ref(repo: Path) -> str | None:
             "--abbrev-ref",
             "--symbolic-full-name",
             "@{upstream}",
-            timeout=5,
+            timeout=git_timeout_s,
         )
+    except subprocess.TimeoutExpired:
+        raise
     except (
         FileNotFoundError,
         OSError,
@@ -192,10 +200,15 @@ def _maybe_fetch(repo: Path, *, now: float, ttl: int) -> bool:
     return True
 
 
-def _count_rev_list(repo: Path, range_spec: str) -> int | None:
-    """Return ``git rev-list --count <range_spec>`` as an int, or None."""
+def _count_rev_list(repo: Path, range_spec: str, *, git_timeout_s: float) -> int | None:
+    """Return ``git rev-list --count <range_spec>`` as an int, or None.
+
+    Raises ``subprocess.TimeoutExpired`` when git is too slow to answer.
+    """
     try:
-        proc = _run_git(repo, "rev-list", "--count", range_spec, timeout=5)
+        proc = _run_git(repo, "rev-list", "--count", range_spec, timeout=git_timeout_s)
+    except subprocess.TimeoutExpired:
+        raise
     except (
         FileNotFoundError,
         OSError,
@@ -217,6 +230,7 @@ def check_spec_source_drift(
     do_fetch: bool = True,
     ttl: int = _FETCH_TTL_S,
     now_fn=time.time,
+    git_timeout_s: float = _GIT_TIMEOUT_S,
 ) -> DriftStatus:
     """Compute the drift of the git repo that contains ``spec_path``.
 
@@ -230,18 +244,35 @@ def check_spec_source_drift(
         now_fn: Injectable clock (real ``time.time``); tests pass a
             real callable returning a fixed value to exercise the TTL
             without sleeping.
+        git_timeout_s: Seconds each local git call may take.
 
     Returns:
         A :class:`DriftStatus`. NEVER raises — every failure mode maps
         to NOT_A_REPO or UNREACHABLE so a launch is never crashed.
     """
-    repo = spec_source_repo(spec_path)
+    try:
+        return _compute_drift(
+            spec_path,
+            do_fetch=do_fetch,
+            ttl=ttl,
+            now_fn=now_fn,
+            git_timeout_s=git_timeout_s,
+        )
+    except subprocess.TimeoutExpired:  # stx-allow: fallback (reason: a loaded host makes git slow; that is "unknown", never a statement about the repo)
+        return DriftStatus(state=DriftState.UNREACHABLE, detail="drift check timed out")
+
+
+def _compute_drift(
+    spec_path: str | Path, *, do_fetch: bool, ttl: int, now_fn, git_timeout_s: float
+) -> DriftStatus:
+    """:func:`check_spec_source_drift` before a time-out is translated."""
+    repo = spec_source_repo(spec_path, git_timeout_s=git_timeout_s)
     if repo is None:
         return DriftStatus(
             state=DriftState.NOT_A_REPO,
             detail="spec source is not inside a git working tree",
         )
-    upstream = _upstream_ref(repo)
+    upstream = _upstream_ref(repo, git_timeout_s=git_timeout_s)
     if upstream is None:
         return DriftStatus(
             state=DriftState.UNREACHABLE,
@@ -255,8 +286,8 @@ def check_spec_source_drift(
             upstream=upstream,
             detail="git fetch failed (offline / auth / timeout)",
         )
-    behind = _count_rev_list(repo, f"HEAD..{upstream}")
-    ahead = _count_rev_list(repo, f"{upstream}..HEAD")
+    behind = _count_rev_list(repo, f"HEAD..{upstream}", git_timeout_s=git_timeout_s)
+    ahead = _count_rev_list(repo, f"{upstream}..HEAD", git_timeout_s=git_timeout_s)
     if behind is None or ahead is None:
         return DriftStatus(
             state=DriftState.UNREACHABLE,

@@ -79,6 +79,65 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- Commands print their result at every log level. With `SCITEX_LOGGING_LEVEL=warning`,
+  `sac agents list NAME`, `sac agents tail` and many others printed nothing and ended
+  with code 0, and an unknown agent gave code 1 without a word.
+- The check of our skill pages runs. It looked for them in `tests/` and was always
+  skipped. Twelve pages shared their number with another page and have the numbers 60
+  to 71 now; `sac dev skills get` still finds them by the old name. (#1737)
+- Removed the CI workflow `spartan-capacity-canary`. It asked for a runner on
+  Spartan, and there is none any more.
+- Agents never get the Cloudflare Global key, which may do anything on the account.
+  They get the scoped token instead. This holds for full scope too, where every
+  name in the secret files is passed on.
+- The fleet page sends a message only to the agent that is shown. After a click on
+  an agent of another host the message box kept the address of the agent before,
+  and an answer that arrived late could bring that agent back. The address now
+  changes with the selection, and the box is closed for agents of other hosts.
+- A test of the message stream that cannot stop now fails after 15 seconds with a
+  clear message. Before, it could hold up the whole test run without an end.
+- `sac agents health` and `sac agents start NAME --engine KEY` look only at the running
+  session to see which engine is in use. Before, a program left from an earlier
+  start was counted too, so they could report a wrong engine or refuse the start.
+- `sac agents status` no longer shows the Claude account and quota of the host for an
+  agent that runs Codex, Hermes or OpenCode. These fields are now empty for it.
+- `sac doctor` on a busy host says "drift check timed out" when git is too slow.
+  Before, it said that the folder is not a git repository or has no upstream
+  branch, which was not true. git now gets 15 seconds instead of 5.
+- `sac doctor --strict` also fails when it could not find out whether the local agent
+  files are up to date. Before, it reported success.
+- Closing a tmux session of an agent no longer kills a whole control group in which
+  other programs run too. Before, every pane in a shared group could be
+  killed. sac now kills the group only when each process in it is proven to belong
+  to the agent, and otherwise says why it did not.
+- When a message to another agent got no answer and sac could not tell the operator
+  about it, the report is now tried again later. Before, sac counted the failed
+  try as done, and nobody was told.
+- The documentation says what sac does with an agent's `.mcp.json` (merged with the
+  shared one, the agent's value wins) and with links in `to_home/` (replaced by
+  the real files). It still described the old behaviour.
+- Running the tests no longer writes a `.pth` file into the Python environment.
+  Coverage measures child processes by its own setting (`patch = ["subprocess"]`,
+  coverage 7.13 or later). You can delete the old file
+  `_scitex_agent_container_subprocess_coverage.pth` from site-packages.
+- Every row of `sac agents list --json` has `spec_uuid`, the fixed identity of the
+  agent. Before, the list did not show it, although two agents on two hosts can
+  have the same name. It is empty for an agent that was never started and has no
+  `uuid` in its spec.
+- `sac install-shell-completion` no longer writes into `~/.bashrc` or `~/.zshrc`.
+  It writes one file each for `sac` and `scitex-agent-container` into the folder
+  that the shell already searches, also where the rc file is kept in git. For zsh
+  it prints the line your configuration needs. Old lines that end in
+  `# sac-completion: ...` stay and do no harm; you can delete them.
+- `sac dev skills install` puts the skills where scitex-dev looks for them,
+  `~/.scitex/skills/agent-container/public/`. Before, they went to the deprecated
+  folder `~/.scitex/dev/skills`. It now also links them into `~/.agents/skills`
+  and `~/.claude/skills`. `--dest` still installs into a folder of your choice.
+- `sac dev skills install` no longer deletes a folder it did not make. Before, a
+  folder named `scitex-agent-container` at the destination was removed with
+  everything in it. Now the command stops and changes nothing. Copies made with
+  `--no-link` carry the file `.scitex-skills.json`, so sac knows them again; move
+  an older copy away once.
 - Claude Code no longer updates itself inside an agent. Each update put 312 MB
   into the agent's layer and was never used, because the image's version comes
   first. sac had set a variable name that Claude Code does not know.
@@ -241,6 +300,30 @@ versioning follows [SemVer](https://semver.org/).
   with the HTTP 202 receipt every sender requires, serves
   `GET /v1/exchanges/<id>` with the delivery status and the reply, and accepts
   `exchange_id` on a retry without running the turn twice.
+- `sac accounts probe-api-keys --restart-capped` restarts an agent once for one
+  used-up quota. Before, one probe without an answer made sac forget that it had
+  already restarted the agent, and the agent lost its conversation again and
+  again until the quota was reset.
+- `null` in an agent's `to_home/.mcp.json` removes a server, or a key such as
+  `env`, that the shared `.mcp.json` gives it. Before, the `null` itself was
+  written into the agent's file.
+- The warning that an agent overrides a shared MCP setting names the server and
+  the key only. Before, it also wrote the old and the new value to the log, and
+  such a value can be a token.
+- `sac ci explain` (and the old `sac ci why`) no longer says "no failures" for a
+  run that failed, was cancelled or is still going but has no failed job. It ends
+  with an error that shows the state and the link of the run.
+- Messages about starting and stopping agents go to stderr also when another
+  program uses sac as a library. Before, they went to stdout if that program
+  sent its own log there. They are still written to the log files.
+- The release workflow accepts only a `vX.Y.Z` tag as the typed version. Before,
+  it ran shell commands that were typed into that field.
+- Messages about environment variables and settings no longer show their values,
+  because a value can be a token or a password. This covers overridden fleet
+  defaults, a setting that two `to_home` layers define differently, a value with
+  an unexpanded `${VAR}`, and misplaced `raw_args`. They show the name only.
+- The log line about a stopped leftover MCP server names the program and its
+  module or script. Before, it showed all arguments, and one can be a token.
 
 
 ## [0.47.2] - 2026-12-24

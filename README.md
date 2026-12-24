@@ -47,7 +47,7 @@
 | 2 | **Rootless Apptainer isolation.** Runs where cloud sandboxes (E2B, Modal, etc.) can't — HPC login nodes, on-prem clusters, fully air-gapped boxes. No root, no daemon, no Docker socket. Hardened by default with `--containall` ([`isolation.md`](docs/isolation.md)). |
 | 3 | **Two independent axes, one spec.** sac owns the agent PROCESS; a *harness* owns only the TURN. **Which harness drives the turn** is `spec.harness:` — `anthropic` (default), `codex`, `hermes`, `opencode` or `openai`. **Which endpoint answers it** is the separate `spec.claude.provider:` knob — Anthropic OAuth (default), Codex/ChatGPT via scitex-genai, DeepSeek, MiMo/Xiaomi, or any Anthropic-compatible `base_url`. Swapping the endpoint does not change the harness, and vice versa. The clearest proof the axes are different: `codex` is a legal value of **both**, and it means different things — as a *harness* the Codex agent program runs the loop; as a *provider* Claude Code still drives and Codex only answers. **[What actually starts today →](#which-harnesses-actually-start)**: all except `openai`. [`spec-reference.md`](docs/spec-reference.md). |
 | 4 | **Fleet ops out of the box.** A2A push (`POST /v1/turn` per agent, native), health & heartbeat, restart policies, multi-account credential rotation with auto-quota-watch, MCP + CLI + Python surface, cross-host orchestration via `sac fleet`. |
-| 5 | **AGPL-3.0.** Research-freedom license — infrastructure stays open, modifications stay shareable. The [Four Freedoms for Research](#four-freedoms-for-research) below. |
+| 5 | **AGPL-3.0.** Research-freedom license — infrastructure stays open, modifications stay shareable. The [Four Freedoms for Scientific Research](#four-freedoms-for-scientific-research) below. |
 
 ## Installation
 
@@ -365,7 +365,7 @@ sac mcp show-tool agent_send --json       # one registered input schema
 sac mcp doctor                           # installation/registration checks
 sac mcp validate-connections --json       # Claude Code observation; no restart request
 sac skills list / get                     # bundled agent-facing skills
-sac dev skills install [--dry-run]        # → ~/.scitex/dev/skills/ (canonical store) + Hermes exposure
+sac dev skills install [--dry-run]        # → ~/.scitex/skills/agent-container/public/ + Hermes exposure
 
 # Federated scheduled jobs (delegates to scitex-dev ecosystem)
 sac dev service list / install / uninstall   # kind=service
@@ -396,17 +396,17 @@ immutable detached snapshot, with no stale-source bypass.
 ```bash
 sac dev skills list                        # bundled skill files
 sac dev skills get 01_installation         # print one skill
-sac dev skills install                     # canonical store + Hermes exposure
+sac dev skills install                     # skills layout + Hermes exposure
 sac dev skills install --dry-run           # preview without linking
-sac dev skills install --no-hermes-symlink # store only, skip Hermes exposure
-sac dev skills install --claude-symlink    # (legacy) also expose to Claude Code
+sac dev skills install --no-hermes-symlink # layout only, skip Hermes exposure
+sac dev skills install --dest /tmp/s       # flat symlink into /tmp/s/ instead
 ```
 
-- **Canonical store:** `~/.scitex/dev/skills/scitex-agent-container/` — `$SCITEX_DIR`-resolved,
-  the same store `scitex-dev dev skills install` manages (single source of truth, do not fork it).
-  `~/.local/state/scitex/dev/skills/` is a legacy XDG location: the pre-existing
-  `~/.claude/skills/scitex` symlink still points there, but current `scitex-dev` installs
-  land under `~/.scitex/dev/skills/`.
+- **Skills layout:** `~/.scitex/skills/agent-container/public/scitex-agent-container/` —
+  `$SCITEX_DIR`-resolved. `sac dev skills install` calls scitex-dev's layout install
+  (`scitex-dev dev skills install --package scitex-agent-container`). It links each skill
+  into `~/.agents/skills/` (Codex reads that folder), links `~/.claude/skills/` to that,
+  and removes its old links in `~/.codex/skills/`. `~/.scitex/dev/skills/` is deprecated.
 - **Hermes first:** install exposes the package at `~/.hermes/skills/scitex-agent-container/`
   by default (Hermes is the first-option harness; Claude Code is legacy). Opt out with
   `--no-hermes-symlink`.
@@ -460,9 +460,9 @@ spec:
 
 An external fleet hub can add cross-host message routing, a chatops UI, and a peer registry on top of `sac`. The dependency is one-way — the hub reads sac's on-disk state and published HTTP endpoints; sac never imports it. See **[docs/adr/0008-sac-node-transport-boundary.md](docs/adr/0008-sac-node-transport-boundary.md)** for the transport boundary sac guarantees.
 
-## Four Freedoms for Research
+## Four Freedoms for Scientific Research
 
-> Four Freedoms for Research
+> Four Freedoms for Scientific Research
 >
 > 0. The freedom to **run** your research anywhere — your machine, your terms.
 > 1. The freedom to **study** how every step works — from raw data to final manuscript.

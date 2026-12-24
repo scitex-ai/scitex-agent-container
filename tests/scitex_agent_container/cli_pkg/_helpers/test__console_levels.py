@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
+
 import scitex_logging
 
 from scitex_agent_container.cli_pkg._helpers._console import _STYLE_TO_LEVEL
@@ -69,3 +72,51 @@ def test_dim_is_hidden_below_debug_verbosity():
     actual = _STYLE_TO_LEVEL["dim"]
     # Assert
     assert actual == expected
+
+
+_EMBEDDING_PROGRAM = """
+import logging, sys
+logging.basicConfig(
+    level=logging.INFO,
+    handlers=[logging.StreamHandler(sys.stdout), logging.FileHandler(sys.argv[1])],
+)
+from scitex_agent_container.cli_pkg._helpers._console import system_msg
+system_msg("agent started")
+"""
+
+
+def _embedded(tmp_path):
+    """Run sac inside a program that logs to stdout and to a file."""
+    log_file = tmp_path / "program.log"
+    result = subprocess.run(
+        [sys.executable, "-c", _EMBEDDING_PROGRAM, str(log_file)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    return result, log_file.read_text()
+
+
+def test_embedded_message_stays_out_of_stdout(tmp_path):
+    # Arrange
+    # Act
+    result, _log = _embedded(tmp_path)
+    # Assert
+    assert result.stdout == ""
+
+
+def test_embedded_message_is_on_stderr_once(tmp_path):
+    # Arrange
+    # Act
+    result, _log = _embedded(tmp_path)
+    # Assert
+    assert result.stderr.count("agent started") == 1
+
+
+def test_embedded_message_is_still_in_the_log_file(tmp_path):
+    # Arrange
+    # Act
+    _result, log = _embedded(tmp_path)
+    # Assert
+    assert log.count("agent started") == 1

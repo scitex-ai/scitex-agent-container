@@ -23,7 +23,7 @@ The current and only accepted apiVersion. The v3 loader **rejects**:
     └── to_home/        # optional; auto-discovered next to spec.yaml; mirrors $HOME
         ├── AGENTS.md         # → $HOME/AGENTS.md   (exact projection)
         ├── CLAUDE.md         # → $HOME/CLAUDE.md   (marker-protected)
-        ├── .mcp.json         # → $HOME/.mcp.json   (full overwrite)
+        ├── .mcp.json         # → $HOME/.mcp.json   (merged with the shared layer)
         ├── .env              # → $HOME/.env        (mode 0600)
         ├── state.md          # → $HOME/state.md    (marker-protected)
         └── .claude/
@@ -144,7 +144,7 @@ container `$HOME` (= `runtime/<name>/home/`) at `sac agents start` time.
 Every path under `to_home/` lands at the same relative path under
 `$HOME`. `CLAUDE.md` / `state.md` get a marker-protected merge; `AGENTS.md` is
 an exact projection; `.env`
-gets mode 0600; everything else is a full overwrite. `${VAR}` and
+gets mode 0600; `.mcp.json` is merged; everything else is a full overwrite. `${VAR}` and
 `${metadata.name}` are interpolated in text files. A shared baseline
 `to_home/` (`<agents_dir>/_shared/to_home`, override `$SAC_TO_HOME_BASELINE`)
 is applied first; the per-agent `to_home/` overlays on top.
@@ -153,7 +153,7 @@ is applied first; the per-agent `to_home/` overlays on top.
 |---|---|---|---|
 | `to_home/CLAUDE.md` | `$HOME/CLAUDE.md` | 0644 | Marker-protected; preserves user tail past the End marker |
 | `to_home/AGENTS.md` | `$HOME/AGENTS.md` | 0644 | Neutral instruction projection; Hermes consumes its verified bytes through `agent.system_prompt` |
-| `to_home/.mcp.json` | `$HOME/.mcp.json` | 0644 | Full overwrite |
+| `to_home/.mcp.json` | `$HOME/.mcp.json` | 0644 | Merged with the shared layer; the agent's value wins, `null` removes it |
 | `to_home/.env` | `$HOME/.env` | **0600** | Full overwrite; sourceable by spawned shells |
 | `to_home/state.md` | `$HOME/state.md` | 0644 | Marker-protected (handover snapshot) |
 | `to_home/.claude/<x>/` | `$HOME/.claude/<x>/` | copy | `hooks/`, `skills/`, `commands/`, `agents/`, … |
@@ -162,7 +162,7 @@ The legacy `dot_claude/` layout was removed (ADR-0006). A spec that
 still ships a `dot_claude/` dir is rejected with an error pointing at
 `to_home/`.
 
-See `06_env-injection-ports.md` for the four distinct env-injection ports and when to use each.
+See `65_env-injection-ports.md` for the four distinct env-injection ports and when to use each.
 
 ## Migration from v2 → v3
 
@@ -176,4 +176,4 @@ If you have legacy YAMLs:
 ## See also
 
 - `08_templates.md` — six minimal pattern templates under `examples/agent-templates/`
-- `06_env-injection-ports.md` — yaml.env vs to_home/.mcp.json env vs to_home/.env vs hooks
+- `65_env-injection-ports.md` — yaml.env vs to_home/.mcp.json env vs to_home/.env vs hooks

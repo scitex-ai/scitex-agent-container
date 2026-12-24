@@ -89,6 +89,9 @@ _WHOLE_REF_RE = re.compile(r"^\$\{.*\}$", re.DOTALL)
 #: A substitution ref appears anywhere in the value: ``prefix-${VAR}-suffix``.
 _ANY_REF = "${"
 
+#: The variable name of each ref, without a ``:-default`` part.
+_REF_NAME_RE = re.compile(r"\$\{(\w*)")
+
 
 class UnexpandedEnvValueError(ValueError):
     """An env value still contains an unexpanded ``${VAR}`` substitution.
@@ -108,15 +111,17 @@ def assert_expanded(name: str, value: str) -> None:
     half-resolved identity on the board.
 
     The message names all three things a reader needs in order to act: the
-    variable being set, the value that is wrong, and the likeliest cause
-    (a renamed variable whose new name nobody exports).
+    variable being set, the reference that did not expand, and the likeliest
+    cause (a renamed variable whose new name nobody exports). The rest of the
+    value is left out: it can hold a password.
     """
     if not isinstance(value, str) or _ANY_REF not in value:
         return
     shape = "is" if _WHOLE_REF_RE.match(value) else "contains"
+    refs = ", ".join(f"${{{ref}}}" for ref in _REF_NAME_RE.findall(value))
     raise UnexpandedEnvValueError(
-        f"refusing to set {name}={value!r}: the value {shape} an UNEXPANDED "
-        f"shell substitution, which means the variable it refers to was not "
+        f"refusing to set {name}: the value {shape} an UNEXPANDED "
+        f"shell substitution ({refs}), which means the variable it refers to was not "
         f"set in the environment doing the expansion. Storing it would write "
         f"the variable NAME where a value belongs (INCIDENT 2026-07-19: cards "
         f"recorded created_by='${{{BOARD_ID_ENV}}}'). Likely cause: a "

@@ -30,7 +30,8 @@ layer overrides an earlier one"), not the ``to_home`` conflict-raise.
 
 An override is LOGGED (never silent to an operator reading the launch log), the
 same visibility :func:`._mcp_merge.merge_mcp_docs` gives a per-agent server
-entry that shadows the shared baseline.
+entry that shadows the shared baseline. The line names the variable only: a
+value can be a token.
 
 Neutrality
 ----------
@@ -294,11 +295,9 @@ def declared_fleet_defaults(config_path: Path | None = None) -> dict[str, str]:
     for key, val in _operator_overrides(config_path).items():
         if key in merged and merged[key] != val:
             logger.info(
-                "fleet_env: config.yaml spec.%s overrides sac default %s (%r -> %r)",
+                "fleet_env: config.yaml spec.%s overrides sac default %s",
                 CONFIG_SECTION,
                 key,
-                merged[key],
-                val,
             )
         merged[key] = val
     return merged
@@ -323,12 +322,7 @@ def merge_fleet_env(
     for key, val in (spec_env or {}).items():
         skey, sval = str(key), str(val)
         if skey in merged and merged[skey] != sval:
-            logger.info(
-                "fleet_env: spec.env overrides fleet default %s (%r -> %r)",
-                skey,
-                merged[skey],
-                sval,
-            )
+            logger.info("fleet_env: spec.env overrides fleet default %s", skey)
         merged[skey] = sval
     return merged
 

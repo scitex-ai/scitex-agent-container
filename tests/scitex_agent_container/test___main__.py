@@ -34,14 +34,14 @@ def _scrubbed_env(tmp_path: Path) -> dict[str, str]:
     ``pythonpath = ["src"]`` mutates only THIS process's ``sys.path`` —
     a child interpreter would otherwise import the installed copy, not
     the one these tests cover. Coverage keys pass through so the child
-    is counted (see tests/conftest.py's subprocess-coverage wiring).
+    is counted (`patch` under [tool.coverage.run] in pyproject.toml).
     """
     env = {
         "HOME": str(tmp_path),
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "PYTHONPATH": str(_PKG_DIR.parent),
     }
-    for key in ("COVERAGE_PROCESS_START", "COVERAGE_FILE"):
+    for key in ("COVERAGE_PROCESS_START", "COVERAGE_PROCESS_CONFIG", "COVERAGE_FILE"):
         if key in os.environ:
             env[key] = os.environ[key]
     return env
