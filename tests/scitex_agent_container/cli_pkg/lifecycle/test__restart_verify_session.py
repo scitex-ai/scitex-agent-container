@@ -61,6 +61,14 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _socket_file_is_removed():
+    # tmux leaves its socket file behind when the server ends; every run left one more.
+    yield
+    folder = Path(os.environ.get("TMUX_TMPDIR", "/tmp")) / f"tmux-{os.getuid()}"
+    (folder / SOCKET).unlink(missing_ok=True)
+
+
 def _tmux(*args: str) -> subprocess.CompletedProcess:
     # 30s: three CI legs share one node, so a `tmux` spawn competes for a
     # loaded box's CPU. A deadline tight enough to blow under load is a race,
