@@ -120,6 +120,10 @@ versioning follows [SemVer](https://semver.org/).
   `/opt/python-packages.txt`.
 
 ### Changed
+- **Upgrade step**: `node_comms_policy` has the new column `host_programs`. In a
+  database where sac may not change tables, add it before the first host gets this
+  release; otherwise no agent starts and no message is delivered there. The command
+  is in `docs/deploy-runbook.md`. sac 0.47.2 keeps working with the new column.
 - The pages about bring-your-own machines and WSL connectivity use example names and
   addresses.
 - The tests, the import check, the quality audit and the docs build of a pull request run
@@ -140,6 +144,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- When the database lacks a column or table, `sac agents start` says what is missing,
+  which command adds it and who may run it, instead of printing a traceback.
+- `sac agents restart` checks the policy table before it stops the agent. Before, an
+  agent was stopped and then not started again when a column was missing.
 - A spec that declares `SAC_LISTEN_BEARER` in `spec.env` (any placeholder) starts its agent without the host-wide key of `sac listen`. sac used to overwrite the declared value.
 - The lint rule STX-SAC004 no longer stops with a ValueError on Python 3.11 when a
   function holds an f-string with a full-width space or another character that needs

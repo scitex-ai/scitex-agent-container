@@ -13,10 +13,12 @@ remaining 49 agents).
 
 from __future__ import annotations
 
+import sys
 from typing import Callable
 
 from ..._lifecycle.lifecycle import agent_start
-from ..._logging import get_logger, render_rich
+from ..._logging import get_logger, render_rich, write_stream
+from ..._state._store_not_ready import not_ready_message
 from ...config import load_config
 from ...config._host import resolve_hostname
 from ._common import _local_host_names, _singleton_skip_reason
@@ -91,7 +93,12 @@ def run_bulk_path(
             # level="error": a FAILED line at the default info level is
             # filtered when SCITEX_LOGGING_LEVEL > INFO — a silent
             # non-zero bulk exit.
-            render_rich(f"[red]FAILED: {exc}[/red]", __name__, level="error")
+            store_message = not_ready_message(exc)
+            if store_message:
+                # Verbatim: Rich would wrap the command.
+                write_stream(f"FAILED: {store_message}", sys.stderr, flush=True)
+            else:
+                render_rich(f"[red]FAILED: {exc}[/red]", __name__, level="error")
 
 
 __all__ = ["run_bulk_path"]

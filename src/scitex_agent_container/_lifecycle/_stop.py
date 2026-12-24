@@ -581,6 +581,12 @@ def agent_restart(
             session_override=session_override,
         )
 
+    # The start leg writes this store and refuses when the database lacks a
+    # column. Open it now, so that refusal comes while the agent still runs.
+    from .._state.state_store_acl_policy_store import open_policy_store
+
+    open_policy_store().close()
+
     if prepared_hermes_route is not None:
         from ._hermes_restart_preflight import assert_prepared_source_current
 
