@@ -72,7 +72,7 @@ sac image rollback --layer base --yes
 | `sac accounts switch <name>` | Switch active credentials to a stored account. |
 | `sac accounts delete <name>` | Remove a stored account. |
 | `sac accounts status` | One-shot quota snapshot (5h%, 7d%, account email + tier). |
-| `sac accounts render-usage-page --out FILE` | Page: use, reset, model. |
+| `sac accounts render-usage-page --out FILE` | Page: quota, plan days. |
 | `sac accounts watch-quota` | Monitor quota and auto-rotate when threshold exceeded. |
 
 ## Network / peer / A2A

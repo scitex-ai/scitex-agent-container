@@ -8,9 +8,10 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Added
 - `sac accounts render-usage-page --out FILE [--lang en|ja] [--ledger CSV]` writes one
-  HTML page on all AI accounts: weekly use and what is left, reset time, forecast at
-  the present speed, extra credit, gift credit, paid API keys, models used in 7 days,
-  models you can use, and payments from a CSV file. `--json` prints the same data. A
+  HTML page on all AI accounts: what is left of the week, and on one time axis the
+  resets, the days without quota and the end of a cancelled plan; `--mark TIME=TEXT`
+  adds a line for a date of your own. Below: extra credit, gift credit, paid API keys,
+  models used in 7 days, models you can use, and payments from a CSV file. `--json` prints the same data. A
   vendor that does not answer is shown with its last value and the time of that value;
   what is not known is shown as unknown. Nothing is written if the page would hold an
   e-mail address or a login. Logins are read, never renewed.

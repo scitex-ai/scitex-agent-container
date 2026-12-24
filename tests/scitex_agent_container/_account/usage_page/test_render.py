@@ -23,12 +23,17 @@ ROW = {
     "gift": None,
     "asked_at": iso(NOW),
     "error": None,
+    "plan_state": "ends",
+    "plan_ends_at": iso(NOW + 10 * 86400),
+    "plan_renews_at": None,
+    "plan_asked_at": iso(NOW),
     "forecast": {"state": "spare", "full_at": None, "spare_pct": 15.6},
 }
 DATA = {
     "generated_at": iso(NOW),
     "host": "host-1",
     "accounts": [ROW],
+    "marks": [],
     "api_keys": [],
     "models_used": [
         {"model": "claude-a", "output_tokens": 5_000_000, "answers": 1200, "answers_24h": 3},
@@ -56,17 +61,17 @@ def show():
     ("lang", "text"),
     [
         ("en", "Accounts|weekly limit"),
-        ("en", "Reset (JST)"),
-        ("en", "Sat 7 Mar 21:00"),
-        ("en", "16% stays unused"),
         ("en", "Big limit: 90% left"),
+        ("en", "|52% left|"),
+        ("en", "|14 Mar|"),
+        ("en", "plan runs|"),
+        ("ja", "|残り 52%|"),
+        ("ja", "|3/14|"),
+        ("ja", "契約終了|"),
         ("en", "Extra credit |none|"),
         ("en", "Gift credit |unknown|"),
         ("en", "|5,000|"),
         ("ja", "アカウント|週の枠"),
-        ("ja", "リセット（JST）"),
-        ("ja", "3/7(土) 21:00"),
-        ("ja", "16% 余る"),
         ("ja", "Big 枠 残り 90%"),
         ("ja", "追加クレジット |なし|"),
         ("ja", "ギフト |不明|"),
@@ -88,17 +93,21 @@ def test_the_page_says_it_in_the_chosen_language(show, lang, text):
     [
         ({"state": "reached"}, "Limit reached, wait"),
         ({"state": "early"}, "Too early to say"),
-        ({"state": "unknown"}, "|unknown|"),
-        ({"state": "runs_out", "full_at": iso(NOW + 86400)}, "Limit on Thu 5 Mar 21:00"),
+        ({"state": "unknown"}, "No forecast"),
+        ({"state": "spare", "spare_pct": 15.6}, "16% stays unused"),
+        (
+            {"state": "runs_out", "full_at": iso(NOW + 86400)},
+            "Limit on Thu 5 Mar 21:00",
+        ),
     ],
 )
-def test_the_forecast_is_written_out(show, forecast, text):
+def test_the_forecast_is_in_the_tooltip_of_the_battery(forecast, text):
     # Arrange
-    row = {"forecast": forecast}
+    data = {**deepcopy(DATA), "accounts": [{**ROW, "forecast": forecast}]}
     # Act
-    page = show(row=row)
+    page = render_page(data, tz=ZoneInfo("Asia/Tokyo"))
     # Assert
-    assert text in page
+    assert f'title="52% left. {text}"' in page
 
 
 def test_an_account_without_any_value_shows_why(show):
@@ -107,7 +116,7 @@ def test_an_account_without_any_value_shows_why(show):
     # Act
     page = show(row=row)
     # Assert
-    assert "No value|login expired" in page
+    assert "unknown|login expired" in page
 
 
 def test_an_old_value_carries_its_time(show):
@@ -119,13 +128,14 @@ def test_an_old_value_carries_its_time(show):
     assert "value of Wed 4 Mar 19:00" in page
 
 
-def test_a_model_limit_without_a_number_is_unknown(show):
+@pytest.mark.parametrize("used", [None, 0, 0.3])
+def test_a_model_limit_that_is_not_used_is_not_shown(show, used):
     # Arrange
-    row = {"model_limits": [{"model": "Big", "used_pct": None}]}
+    row = {"model_limits": [{"model": "Big", "used_pct": used}]}
     # Act
     page = show(row=row)
     # Assert
-    assert "Big limit: unknown left" in page
+    assert "Big" not in page
 
 
 def test_names_from_outside_cannot_add_markup():

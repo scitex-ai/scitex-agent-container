@@ -84,6 +84,17 @@ def test_the_ledger_options_reach_the_data(sac, tmp_path):
     }
 
 
+def test_marks_reach_the_data(sac):
+    # Arrange
+    mark = "2026-01-05T09:00+09:00=Audit = 1"
+    # Act
+    result = sac("--json", "--mark", mark)
+    # Assert
+    assert json.loads(result.stdout)["marks"] == [
+        {"at": "2026-01-05T09:00:00+09:00", "text": "Audit = 1"}
+    ]
+
+
 def test_an_address_in_the_ledger_stops_the_page(sac, tmp_path):
     # Arrange
     ledger, out = tmp_path / "ledger.csv", tmp_path / "page.html"
@@ -100,6 +111,9 @@ def test_an_address_in_the_ledger_stops_the_page(sac, tmp_path):
         ([], "give --out FILE, --json or both"),
         (["--out", "missing/page.html"], "no folder"),
         (["--json", "--label", "work"], "is not NAME=VALUE"),
+        (["--json", "--mark", "2026-01-05T09:00=Audit"], "has no time zone"),
+        (["--json", "--mark", "soon=Audit"], "is not TIME=TEXT"),
+        (["--json", "--mark", "2026-01-05T09:00+09:00"], "is not TIME=TEXT"),
         (["--json", "--timezone", "Nowhere/Land"], "unknown time zone"),
         (["--json", "--ledger-column", "price=x"], "not price"),
     ],

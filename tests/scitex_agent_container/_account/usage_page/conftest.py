@@ -42,6 +42,31 @@ CODEX_USAGE = {
     "credits": {"has_credits": True},
     "promo": None,
 }
+ACCOUNT_ID = "codex-account-value"
+CODEX_PLAN = {
+    "accounts": {
+        key: {
+            "account": {"account_id": ACCOUNT_ID, "name": None},
+            "entitlement": {
+                "has_active_subscription": True,
+                "subscription_plan": "chatgptpro",
+                "expires_at": "2026-03-20T06:00:00+00:00",
+                "renews_at": "2026-03-20T00:00:00+00:00",
+                "cancels_at": "2026-03-20T00:00:00+00:00",
+            },
+            "last_active_subscription": {"will_renew": False},
+        }
+        for key in (ACCOUNT_ID, "default")
+    }
+}
+CLAUDE_PLAN = {
+    "account": {"uuid": "someone", "email": "person@example.com"},
+    "organization": {
+        "uuid": "some-organization",
+        "billing_type": "stripe_subscription",
+        "subscription_status": "active",
+    },
+}
 
 
 @pytest.fixture
@@ -51,6 +76,8 @@ def vendors():
         "/api/oauth/usage": (200, CLAUDE_USAGE),
         "/v1/models": (200, {"data": [{"id": "claude-a"}, {"id": "claude-b"}]}),
         "/backend-api/wham/usage": (200, CODEX_USAGE),
+        "/backend-api/accounts/check/v4-2023-04-27": (200, CODEX_PLAN),
+        "/api/oauth/profile": (200, CLAUDE_PLAN),
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -98,7 +125,7 @@ def home(tmp_path):
         "rateLimitTier": "default_claude_max_20x",
     }
     (claude / ".credentials.json").write_text(json.dumps({"claudeAiOauth": login}))
-    tokens = {"access_token": CODEX_TOKEN, "account_id": "codex-account-value"}
+    tokens = {"access_token": CODEX_TOKEN, "account_id": ACCOUNT_ID}
     (codex / "auth.json").write_text(
         json.dumps({"tokens": tokens, "last_refresh": "2026-03-01T00:00:00Z"})
     )

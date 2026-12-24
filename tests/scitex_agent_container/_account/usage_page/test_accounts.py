@@ -1,12 +1,13 @@
 """What each vendor answers, and what is shown when it does not."""
 
 import json
+from copy import deepcopy
 
 import pytest
 
 from scitex_agent_container._account.usage_page.accounts import collect
 
-from .conftest import CLAUDE_TOKEN, CODEX_TOKEN
+from .conftest import ACCOUNT_ID, CLAUDE_TOKEN, CODEX_PLAN, CODEX_TOKEN
 
 
 @pytest.fixture
@@ -109,7 +110,11 @@ def test_a_silent_vendor_keeps_its_last_answer_and_time(ask, home, vendors, numb
     # Act
     second = ask(later=7200)[0][number]
     # Assert
-    assert second == {**first, "error": error}
+    assert second == {
+        **first,
+        "error": error,
+        "plan_asked_at": second["plan_asked_at"],
+    }
 
 
 def test_the_last_model_list_outlives_a_silent_vendor(ask, vendors):
@@ -187,3 +192,72 @@ def test_a_key_keeps_its_last_known_state(ask, vendors):
     _, keys, _ = ask(env=env)
     # Assert
     assert (keys[0]["usable"], keys[0]["month_left_pct"]) == (True, 75)
+
+
+@pytest.mark.parametrize(
+    ("number", "expected"),
+    [(0, ("active", None)), (1, ("ends", "2026-03-20T00:00:00+00:00"))],
+)
+def test_the_plan_is_part_of_the_row(ask, number, expected):
+    # Arrange
+    rows, _, _ = ask()
+    # Act
+    row = rows[number]
+    # Assert
+    assert (row["plan_state"], row["plan_ends_at"]) == expected
+
+
+@pytest.fixture
+def no_plans(vendors):
+    def run():
+        vendors.replies["/api/oauth/profile"] = (500, {})
+        vendors.replies["/backend-api/accounts/check/v4-2023-04-27"] = (500, {})
+
+    return run
+
+
+def test_a_failed_plan_call_does_not_hide_the_usage(ask, no_plans):
+    # Arrange
+    no_plans()
+    # Act
+    rows, _, _ = ask()
+    # Assert
+    assert [(r["used_pct"], r["plan_state"], r["error"]) for r in rows] == [
+        (40.4, None, None),
+        (3.0, None, None),
+    ]
+
+
+def test_the_last_known_plan_is_kept(ask, no_plans):
+    # Arrange
+    first = ask()[0][1]
+    no_plans()
+    # Act
+    second = ask(later=60)[0][1]
+    # Assert
+    assert [second[f] for f in ("plan_ends_at", "plan_asked_at")] == [
+        first[f] for f in ("plan_ends_at", "plan_asked_at")
+    ]
+
+
+def test_a_new_plan_is_shown_while_the_usage_is_silent(ask, vendors):
+    # Arrange
+    ask()
+    vendors.replies["/backend-api/wham/usage"] = (500, {})
+    plan = deepcopy(CODEX_PLAN)
+    plan["accounts"][ACCOUNT_ID]["last_active_subscription"]["will_renew"] = True
+    vendors.replies["/backend-api/accounts/check/v4-2023-04-27"] = (200, plan)
+    # Act
+    row = ask()[0][1]
+    # Assert
+    assert (row["used_pct"], row["plan_state"]) == (3.0, "renews")
+
+
+@pytest.mark.parametrize("private", ["person@example.com", "some-organization"])
+def test_names_and_ids_of_the_plan_answer_stay_out_of_the_state(ask, state, private):
+    # Arrange
+    ask()
+    # Act
+    text = (state / "last.json").read_text()
+    # Assert
+    assert private not in text

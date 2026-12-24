@@ -18,6 +18,27 @@ def _pairs(ctx, param, values: tuple[str, ...]) -> dict[str, str]:
     return out
 
 
+def _marks(ctx, param, values: tuple[str, ...]) -> list[dict]:
+    """Read repeated ``TIME=TEXT`` options; a time must say its zone."""
+    from datetime import datetime
+
+    out = []
+    for value in values:
+        time, _, text = value.partition("=")
+        try:
+            at = datetime.fromisoformat(time.strip())
+        except ValueError:
+            at = None
+        if at is None or not text.strip():
+            raise click.BadParameter(f"{value!r} is not TIME=TEXT", ctx, param)
+        if at.tzinfo is None:
+            raise click.BadParameter(
+                f"{time!r} has no time zone, for example +09:00", ctx, param
+            )
+        out.append({"at": at.isoformat(), "text": text.strip()})
+    return out
+
+
 def _zone(ctx, param, value: str | None):
     from zoneinfo import ZoneInfo
 
@@ -55,6 +76,15 @@ def _zone(ctx, param, value: str | None):
     callback=_pairs,
     metavar="NAME=TEXT",
     help="Show TEXT for the account, host or payee NAME. Repeatable.",
+)
+@click.option(
+    "--mark",
+    "marks",
+    multiple=True,
+    callback=_marks,
+    metavar="TIME=TEXT",
+    help="Draw a line through all accounts at TIME, for example "
+    "2026-01-05T09:00+09:00=Audit. TIME needs its zone. Repeatable.",
 )
 @click.option(
     "--home",
@@ -107,6 +137,7 @@ def render_usage_page_cmd(
     lang,
     zone,
     labels,
+    marks,
     home_globs,
     max_login_age,
     ledger,
@@ -119,8 +150,9 @@ def render_usage_page_cmd(
 ) -> None:
     """Write one HTML page: what is left on each AI account, and what was used.
 
-    It shows the weekly limit of every stored Claude and Codex account with its
-    reset time and a forecast, extra credit, paid API keys, the models used in
+    It shows for every stored Claude and Codex account what is left of the week
+    and, on one time axis, resets, days without quota and the end of a cancelled
+    plan. Below: extra credit, paid API keys, the models used in
     the last 7 days, the models you can use and, with --ledger, payments. Logins
     are only read, never renewed. A vendor that does not answer is shown with
     its last value and the time of that value. The page is not written if it
@@ -174,6 +206,7 @@ def render_usage_page_cmd(
             homes=homes,
             labels=labels,
             payments=payments,
+            marks=marks,
             max_age_days=max_login_age,
             # As at launch, so that a timer without the shell's keys finds them.
             env=read_pool().env,

@@ -6,6 +6,8 @@ import html
 from datetime import datetime, tzinfo
 
 from .files import epoch
+from .timeline import STYLE as TIMELINE_STYLE
+from .timeline import Timeline
 from .words import WORDS
 
 STYLE = """
@@ -15,8 +17,8 @@ main{max-width:1080px;margin:0 auto;padding:20px 20px 60px}h1{font-size:24px;mar
 h2{font-size:17px;margin:34px 0 8px}h2 small{font-size:13px;font-weight:400;color:var(--sub);margin-left:8px}
 table{border-collapse:collapse;width:100%}th{font-size:12.5px;font-weight:400;color:var(--sub);text-align:left;padding:4px 10px 4px 0;border-bottom:1px solid var(--rule)}
 td{padding:9px 10px 9px 0;border-bottom:1px solid var(--rule);white-space:nowrap}td small{color:var(--sub);margin-left:6px}.n{text-align:right;font-variant-numeric:tabular-nums}
-.bar{height:18px;background:var(--band);border-radius:3px;min-width:160px;width:100%;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}.bar.full i{background:var(--full)}
-.w{width:36%}.full{color:var(--full);font-weight:700}.lost{color:#C2410C;font-weight:700}.wrap{overflow-x:auto}
+.bar{height:18px;background:var(--band);border-radius:3px;min-width:160px;width:100%;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}
+.w{width:36%}.wrap{overflow-x:auto}
 .line{margin:10px 0 0;font-size:14px}
 @media(max-width:640px){main{padding:14px 14px 50px}td,th{padding-right:8px;font-size:13px}td small{display:block;margin:0}.w{width:auto}.w .bar{width:64px;min-width:64px}}
 .chips span{display:inline-block;border:1px solid var(--rule);border-radius:4px;padding:1px 8px;margin:0 6px 6px 0;font-size:13px;color:var(--sub)}.chips .on{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -35,9 +37,9 @@ def e(text) -> str:
     return html.escape(str(text))
 
 
-def _bar(percent: float, full: bool = False) -> str:
+def _bar(percent: float) -> str:
     width = min(100, max(0, percent))
-    return f'<div class="bar{" full" if full else ""}"><i style="width:{width:.1f}%"></i></div>'
+    return f'<div class="bar"><i style="width:{width:.1f}%"></i></div>'
 
 
 def _numbers(cells, tag: str = "td") -> str:
@@ -58,7 +60,7 @@ class _Page:
         body = [
             f"<h1>{w['title']}<small>"
             f"{w['updated'].format(time=f'{now:%Y-%m-%d %H:%M}')}</small></h1>",
-            self._accounts(now.strftime("%Z")),
+            self._accounts(),
             self._holders(),
             *self._keys(),
             self._used(),
@@ -69,7 +71,7 @@ class _Page:
             f'<!DOCTYPE html><html lang="{self.lang}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta http-equiv="refresh" content="300"><title>{w["title"]}</title>'
-            f"<style>{STYLE}</style></head><body><main>{''.join(body)}</main></body></html>"
+            f"<style>{STYLE}{TIMELINE_STYLE}</style></head><body><main>{''.join(body)}</main></body></html>"
         )
 
     # --- small parts ---------------------------------------------------------
@@ -108,41 +110,48 @@ class _Page:
 
     # --- accounts --------------------------------------------------------------
 
-    def _accounts(self, zone: str) -> str:
-        w = self.words
-        head = (
-            f'<th>{w["account"]}</th><th>{w["used"]}</th><th class="n">{w["left"]}</th>'
-            f"<th>{w['reset'].format(zone=e(zone))}</th><th>{w['at_this_speed']}</th><th></th>"
-        )
+    def _accounts(self) -> str:
+        """One row per account: name, battery, days."""
+        heading = self._heading("accounts", self.words["accounts_note"])
         rows = sorted(
             self.data["accounts"], key=lambda r: (r["vendor"], r["used_pct"] or 0)
         )
-        body = "".join(map(self._account, rows))
-        body = body or f'<tr><td colspan="6">{w["no_accounts"]}</td></tr>'
-        return self._heading("accounts", w["accounts_note"]) + self._table(head, body)
+        if not rows:
+            return f'{heading}<p class="line">{self.words["no_accounts"]}</p>'
+        days = Timeline(rows, self.data["marks"], self.now, self.words, self._local)
+        body = "".join(self._account(row, days) for row in rows)
+        return f'{heading}<div class="days">{days.head()}{body}</div>{days.legend()}'
 
-    def _account(self, row: dict) -> str:
+    def _account(self, row: dict, days: Timeline) -> str:
+        name = f"{row['vendor']} {row['label']}"
+        who = f"{e(row['vendor'])} <b>{e(row['label'])}</b><small>{e(row['plan'] or '')}</small>"
+        for limit in row["model_limits"] or []:
+            # A trace of use would read "100% left".
+            if round(limit["used_pct"] or 0) > 0:
+                text = self.words["model_limit"].format(
+                    model=e(limit["model"]), percent=f"{100 - limit['used_pct']:.0f}%"
+                )
+                who += f'<small class="more">{text}</small>'
+        return (
+            f'<div class="acc"><div class="who">{who}</div>'
+            f"{self._battery(row)}{days.strip(row, name)}</div>"
+        )
+
+    def _battery(self, row: dict) -> str:
         w, used = self.words, row["used_pct"]
-        name = f"{e(row['vendor'])} <b>{e(row['label'])}</b><small>{e(row['plan'] or '')}</small>"
         if used is None:
             why = self._error(row["error"])
-            return f'<tr><td>{name}</td><td colspan="5">{w["no_value"]}<small>{why}</small></td></tr>'
-        limits = "".join(
-            "<small>"
-            + w["model_limit"].format(
-                model=e(limit["model"]),
-                percent=w["unknown"]
-                if limit["used_pct"] is None
-                else f"{100 - limit['used_pct']:.0f}%",
+            return (
+                f'<div class="left"><span class="cell"></span>{w["unknown"]}'
+                f"<small>{why}</small></div>"
             )
-            + "</small>"
-            for limit in row["model_limits"] or []
-        )
+        left = f"{100 - used:.0f}%"
+        speed = e(f"{w['left'].format(percent=left)}. {self._forecast(row['forecast'])}")
+        low = " low" if used >= 90 else ""
         return (
-            f'<tr><td>{name}</td><td class="w">{_bar(used, used >= 90)}</td>'
-            f'<td class="n"><b>{100 - used:.0f}</b></td>'
-            f"<td>{self._time(row['resets_at'])}{self._age(row)}</td>"
-            f"<td>{self._forecast(row['forecast'])}</td><td>{limits}</td></tr>"
+            f'<div class="left" title="{speed}"><span class="cell{low}" role="img" '
+            f'aria-label="{speed}"><i style="width:{100 - used:.1f}%"></i></span>'
+            f"<b>{w['left'].format(percent=left)}</b>{self._age(row)}</div>"
         )
 
     def _error(self, code: str | None) -> str:
@@ -154,16 +163,12 @@ class _Page:
 
     def _forecast(self, forecast: dict) -> str:
         w, state = self.words, forecast["state"]
-        if state == "reached":
-            return f'<span class="full">{w["limit_reached"]}</span>'
         if state == "runs_out":
-            time = self._time(forecast["full_at"])
-            return f'<span class="full">{w["full_at"].format(time=time)}</span>'
+            return w["full_at"].format(time=self._time(forecast["full_at"]))
         if state == "spare":
-            percent = forecast["spare_pct"]
-            lost = "lost" if percent > 30 else ""
-            return f'<span class="{lost}">{w["spare"].format(percent=percent)}</span>'
-        return w["too_early"] if state == "early" else w["unknown"]
+            return w["spare"].format(percent=forecast["spare_pct"])
+        texts = {"reached": w["limit_reached"], "early": w["too_early"]}
+        return texts.get(state) or w["no_forecast"]
 
     def _holders(self) -> str:
         """Accounts with extra credit, and with a gift."""

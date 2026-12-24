@@ -18,6 +18,8 @@ from pathlib import Path
 import scitex_logging as slogging
 
 from .files import epoch, iso, write_file
+from .plans import FIELDS as PLAN_FIELDS
+from .plans import claude_plan, codex_plan
 
 logger = slogging.getLogger(__name__)
 
@@ -85,6 +87,7 @@ def _claude_row(name, path, now, opener):
     got = fetch_usage_for_credentials(path, opener=opener, allow_refresh=False)
     plan = read_account_plan(name, store_dir=path.parent.parent)
     row = _row("Claude", name, plan["plan_label"] or plan["rate_limit_tier"])
+    row.update(claude_plan(path, now=now, timeout=TIMEOUT, opener=opener))
     row["error"] = _claude_error(got.get("error"))
     if row["error"]:
         return row
@@ -190,6 +193,7 @@ def _codex_row(name, path, now, opener):
 
     got = _fetch(UsageTarget("openai", name, [name], auth_path=path), now, opener)
     row = _row("Codex", name, (got.get("plan") or "").capitalize() or None)
+    row.update(codex_plan(path, now=now, timeout=TIMEOUT, opener=opener))
     row["error"] = got.get("error")
     if row["error"]:
         return row
@@ -223,15 +227,19 @@ def _key_row(target, now, opener):
     }
 
 
+_USAGE_FIELDS = (
+    *("used_pct", "resets_at", "used_pct_5h", "model_limits"),
+    *("credit", "gift", "asked_at"),
+)
+
+
 def _row(vendor, name, plan):
-    unknown = (
-        "used_pct resets_at used_pct_5h model_limits credit gift models asked_at error"
-    )
     return {
         "vendor": vendor,
         "name": name,
         "plan": plan,
-        **dict.fromkeys(unknown.split()),
+        **dict.fromkeys((*_USAGE_FIELDS, "models", "error")),
+        **dict.fromkeys(PLAN_FIELDS),
     }
 
 
@@ -250,13 +258,13 @@ class _Last:
         self.rows = data if isinstance(data, dict) else {}
 
     def account(self, row):
-        old = self.rows.get(f"{row['vendor']}:{row['name']}")
-        if old and row["used_pct"] is None:
-            return {**row, **old, "error": row["error"]}
-        if old and row["models"] is None:
-            row = {**row, "models": old.get("models")}
-        if row["used_pct"] is not None:
-            self.rows[f"{row['vendor']}:{row['name']}"] = row
+        """Fill each part that got no answer now with the last one."""
+        key = f"{row['vendor']}:{row['name']}"
+        old = self.rows.get(key) or {}
+        for part in (("plan",), _USAGE_FIELDS, ("models",), PLAN_FIELDS):
+            if row[part[0]] is None:
+                row = {**row, **{field: old.get(field) for field in part}}
+        self.rows[key] = row
         return row
 
     def key(self, row):

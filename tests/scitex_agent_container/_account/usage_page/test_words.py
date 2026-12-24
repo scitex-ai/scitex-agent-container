@@ -2,6 +2,8 @@
 
 import re
 
+import pytest
+
 from scitex_agent_container._account.usage_page.words import WORDS
 
 
@@ -22,10 +24,11 @@ def test_both_languages_have_the_same_words_and_fields():
     assert fields[0] == fields[1]
 
 
-def test_both_languages_explain_the_same_errors():
+@pytest.mark.parametrize("group", ["errors", "legend", "plans"])
+def test_both_languages_have_the_same_groups_of_words(group):
     # Arrange
     english, japanese = WORDS["en"], WORDS["ja"]
     # Act
-    errors = [set(english["errors"]), set(japanese["errors"])]
+    fields = [_fields(english[group]), _fields(japanese[group])]
     # Assert
-    assert errors[0] == errors[1]
+    assert fields[0] == fields[1]
