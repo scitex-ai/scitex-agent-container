@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from scitex_agent_container._skill_pages import find_page
+from scitex_agent_container.cli_pkg._helpers._skill_pages import find_page
 
 PAGES = [
     Path("01_installation.md"),

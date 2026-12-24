@@ -79,6 +79,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- Commands print their result at every log level. With `SCITEX_LOGGING_LEVEL=warning`,
+  `sac agents list NAME`, `sac agents tail` and many others printed nothing and ended
+  with code 0, and an unknown agent gave code 1 without a word.
 - The check of our skill pages runs. It looked for them in `tests/` and was always
   skipped. Twelve pages shared their number with another page and have the numbers 60
   to 71 now; `sac dev skills get` still finds them by the old name. (#1737)

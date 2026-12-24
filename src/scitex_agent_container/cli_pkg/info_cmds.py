@@ -20,7 +20,9 @@ from ..config import load_config
 from ._api_tree import get_api_tree
 from ._helpers import _json_flag, agent_name_complete
 
-_console_out = slogging.getConsole(__name__)
+# The transcript lines are the result of `sac agents tail`: shown at every log level.
+_console_out = slogging.getConsole(__name__, level=slogging.INFO)
+
 
 @click.command()
 @click.argument("capability")

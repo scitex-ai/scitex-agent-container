@@ -149,7 +149,7 @@ def skills_get(name: str, as_json: bool) -> None:
       $ sac dev skills get 01_installation
       $ sac dev skills get 02_quick-start --json
     """
-    from .._skill_pages import find_page
+    from ._helpers._skill_pages import find_page
 
     root = _skills_root()
     target_stem = name[:-3] if name.endswith(".md") else name

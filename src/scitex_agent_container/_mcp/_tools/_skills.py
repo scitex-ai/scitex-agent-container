@@ -61,7 +61,7 @@ def skills_get(name: str) -> dict[str, Any]:
     Returns ``{"name", "path", "content"}`` when found,
     or ``{"error", "name", "available"}`` when not.
     """
-    from ..._skill_pages import find_page
+    from ...cli_pkg._helpers._skill_pages import find_page
 
     files = _skill_files()
     target = find_page(name, files)
