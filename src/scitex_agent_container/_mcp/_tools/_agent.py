@@ -387,7 +387,9 @@ def host_exec_local(
 
     POSTs to ``{SAC_LISTEN_BASE_URL}/v1/host_exec``. The listen daemon
     enforces the group gate (403 unless caller is in developer/researcher)
-    and appends one JSONL audit line per invocation.
+    and appends one JSONL audit line per invocation. An agent whose spec has
+    ``host_programs`` may start only those programs, without ``cwd`` or
+    ``env``; the 403 names them.
 
     Args:
         argv: The command to run — a non-empty list of strings. No shell form;

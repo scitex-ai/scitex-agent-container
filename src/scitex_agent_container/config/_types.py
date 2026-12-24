@@ -24,7 +24,6 @@ from ._hermes_compression import HermesCompressionSpec
 from ._hermes_failover import HermesFailoverSpec
 from ._hermes_goals import HermesGoalSpec
 from ._hermes_run_budget import DEFAULT_HERMES_RUN_BUDGET_SECONDS
-from ._worktree import WorktreeSpec  # noqa: E402,F401 (AgentConfig field default)
 from ._opencode_approval import DEFAULT_OPENCODE_APPROVAL_POLICY
 from ._opencode_run_budget import DEFAULT_OPENCODE_RUN_BUDGET_SECONDS
 from ._opencode_serve import DEFAULT_OPENCODE_SERVE_PORT
@@ -34,6 +33,7 @@ from ._opencode_serve import DEFAULT_OPENCODE_SERVE_PORT
 from ._provider_types import ProviderSpec  # noqa: E402,F401
 from ._residency_types import DEFAULT_AGENT_RESIDENCY, AgentResidency
 from ._secret_scope_types import DEFAULT_AGENT_SECRET_SCOPE, AgentSecretScope
+from ._worktree import WorktreeSpec  # noqa: E402,F401 (AgentConfig field default)
 
 
 @dataclass
@@ -429,6 +429,9 @@ class AgentConfig:
     # Defaults preserve pre-Phase-3 behaviour (everything allow / true).
     comms: CommsSpec = field(default_factory=CommsSpec)
     lineage: LineageSpec = field(default_factory=LineageSpec)
+    # The host programs this agent may start through ``host_exec``. None = the
+    # field is absent = no restriction; [] = none. See ``_host_programs``.
+    host_programs: "list[list[str]] | None" = None
     delegation: DelegationSpec = field(default_factory=DelegationSpec)
     # v3 ``kind`` discriminator: "Agent" (SDK runner) or "AgentProxy"
     # (HTTP forwarder — see :class:`ProxySpec`). Validator rejects any

@@ -8,6 +8,7 @@ interpolate_metadata, _parse_command_list) live in ``_helpers.py``.
 
 from __future__ import annotations
 
+from .._host_programs import parse_host_programs
 from ._a2a import parse_a2a
 from ._apptainer import parse_apptainer
 from ._autonomous import parse_autonomous
@@ -54,6 +55,7 @@ __all__ = [
     "parse_extensions",
     "parse_health",
     "parse_hooks",
+    "parse_host_programs",
     "parse_hosts_spec",
     "parse_lineage",
     "parse_listen",

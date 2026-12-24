@@ -81,6 +81,26 @@ This works for ssh aliases that aren't DNS-resolvable from the caller (e.g., `mb
 
 `/v1/turn` is the **per-agent** wire (one HTTP server per long-lived runner, bound to `spec.a2a.port`). The **host-wide control plane** is a separate process: `sac listen` exposes `/v1/sac/{health,agents,agents/<name>/{status,send,card}}` for orchestrators to reach every agent on the host through one bearer-authenticated endpoint. `POST /agents/<name>/send` forwards turns into the live runner's `/v1/turn` when `spec.a2a.port` is set; otherwise it falls back to `claude --resume <sid> -p`. With `Accept: text/event-stream` it streams claude's stream-json output as SSE frames. See `10_cli.md` for the full route table.
 
+## Host commands — `POST /v1/host_exec`
+
+Groups `developer`, `researcher` and `privileged` may run host commands (MCP
+tool `host_exec_local`). `spec.host_programs` narrows one agent to named programs:
+
+```yaml
+spec:
+  host_programs:                      # absent = no limit, [] = no host command
+    - [bash, /home/me/bin/send.sh]    # argv must begin with exactly these
+```
+
+- With a list, `cwd` and `env` are refused; pass absolute paths in `argv`.
+- A shell or interpreter needs an absolute script path next; `env`, `ssh`,
+  `sudo`, `xargs`, `systemd-run` and the like are refused in the spec.
+- 403 names the permitted programs. Do not look for a way around it: ask for
+  the program to be added to the spec.
+- It prevents mistakes and is no wall: an agent that can write its spec or a
+  permitted script can change what runs. Starting other agents is not covered.
+  Full list: `docs/spec-reference.md`.
+
 ## See also
 
 - [10_cli.md](10_cli.md) — `sac listen` + `sac agents send` + `sac peer post-turn`

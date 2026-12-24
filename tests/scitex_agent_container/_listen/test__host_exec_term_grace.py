@@ -45,6 +45,11 @@ class _FakeRequest:
         return self._body
 
 
+def _no_list(*, name: str) -> None:
+    """The caller's spec has no ``host_programs``."""
+    return None
+
+
 def _run(coro):
     loop = asyncio.new_event_loop()
     try:
@@ -73,6 +78,7 @@ def _exec(body: dict, *, node: str = "dev"):
         _FakeRequest(body, authenticated_node=node),
         group_resolver=_dev_resolver,
         audit_writer=_noop_audit,
+        program_resolver=_no_list,
     )
 
 
