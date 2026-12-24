@@ -59,6 +59,20 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
     mkdir -p "$TMPDIR"
     chmod 1777 "$TMPDIR"
     trap 'rm -rf /opt/.sac-build-tmp' EXIT
+    # One dropped connection must not throw away the whole build: downloads are
+    # tried again. cargo does not retry a TLS error of git, hence the function.
+    printf 'retry = 5\nretry-connrefused\n' > "$TMPDIR/.curlrc"
+    export CURL_HOME="$TMPDIR"
+    echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-sac-retries
+    try_again() {
+        attempt=1
+        until "$@"; do
+            [ "$attempt" -lt 5 ] || return 1
+            echo "attempt $attempt failed, trying again: $*" >&2
+            sleep $((attempt * ${SAC_RETRY_WAIT:-15}))
+            attempt=$((attempt + 1))
+        done
+    }
 
     # ---- 1. apt: system packages ---------------------------------------
     # Dev-CLIs ship from apt where Ubuntu 24.04 carries them — faster
@@ -363,7 +377,7 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
         "https://github.com/cargo-bins/cargo-binstall/releases/download/v${CARGO_BINSTALL_VERSION}/cargo-binstall-x86_64-unknown-linux-musl.tgz" \
         | tar xz -C /opt/cargo/bin/
     chmod +x /opt/cargo/bin/cargo-binstall
-    cargo binstall --no-confirm --force sd du-dust
+    try_again cargo binstall --no-confirm --force sd du-dust
     rm -rf /opt/cargo/registry /opt/cargo/git
 
     # ---- 4a. yq — pulled as a static binary from mikefarah/yq --------
@@ -1067,7 +1081,7 @@ EOF
     # the bundled sac source (never a moving @main). `--git` targets the
     # operator's repo, avoiding the unrelated crates.io `rtk`
     # (name collision: reachingforthejack/rtk).
-    cargo install --git https://github.com/rtk-ai/rtk --tag v0.38.0 rtk
+    try_again cargo install --git https://github.com/rtk-ai/rtk --tag v0.38.0 rtk
     rm -rf /opt/cargo/registry /opt/cargo/git
     # Fail loud if the build did not produce a working binary.
     /opt/cargo/bin/rtk --version

@@ -11,6 +11,8 @@ versioning follows [SemVer](https://semver.org/).
   `texlive-lang-chinese`, `fonts-noto-cjk` and `poppler-utils` are part of it, and
   scitex-writer is at least 2.59.0. The build turns one English and one Japanese paper
   into a PDF, reads the text back, and stops when that fails.
+- The image build tries a failed download again, up to five times. Before, one dropped
+  connection threw away the whole build.
 - `sac sandbox exec-agent NAME --input DIR --prompt-file FILE --expect FILE --out DIR
   --timeout SECONDS [--json]` gives one task to a sealed Claude Code or Codex agent and waits
   for the result. The input is read-only; the new folder `--out` holds what the
