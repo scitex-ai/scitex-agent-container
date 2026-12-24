@@ -60,10 +60,8 @@ pytestmark = pytest.mark.skipif(
 SOCKET = f"sac-probe-tests-{os.getpid()}-{uuid.uuid4().hex[:8]}"
 
 
-@pytest.fixture(scope="module", autouse=True)
-def _socket_file_is_removed():
-    # tmux leaves its socket file behind when the server ends; every run left one more.
-    yield
+def teardown_module():
+    """Remove the socket file: tmux leaves it behind when the server ends."""
     folder = Path(os.environ.get("TMUX_TMPDIR", "/tmp")) / f"tmux-{os.getuid()}"
     (folder / SOCKET).unlink(missing_ok=True)
 
