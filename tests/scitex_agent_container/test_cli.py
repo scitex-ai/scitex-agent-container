@@ -457,23 +457,18 @@ class _HangingRuntime:
     """Fake runtime that simulates a hung probe (todo#254 regression).
 
     ``release`` is set by the caller once the measurement window closes. The
-    probe still blocks far past the 1s budget while it is being timed -- that
-    is the point -- but a worker thread cannot outlive the test that started
+    probe still blocks far past the 1s budget until then -- that is the
+    point -- but a worker thread cannot outlive the test that started
     it. ``pool.shutdown(wait=False)`` deliberately does not join these
-    threads, so an unconditional ``sleep(10)`` leaves them running inside the
+    threads, so an unconditional sleep leaves them running inside the
     xdist worker long after the test returned.
     """
 
-    def __init__(self, release=None):
+    def __init__(self, release):
         self._release = release
 
     def is_running(self, cfg):
-        import time
-
-        if self._release is not None:
-            self._release.wait(10)  # longer than the probe timeout
-        else:
-            time.sleep(10)
+        self._release.wait(60)  # far longer than the probe timeout
         return True
 
 
@@ -544,9 +539,7 @@ spec:
 """
 
     @staticmethod
-    def _run_probe(tmp_path, probe_factory, release=None):
-        import time
-
+    def _run_probe(tmp_path, probe_factory, release):
         from scitex_agent_container.cli_pkg import _helpers
 
         # v3 dir-as-SSoT: name comes from parent dir.
@@ -560,32 +553,33 @@ spec:
         local_cfg_path.write_text(explicitize_yaml(TestListJsonTimeoutBudget._SPEC))
 
         calls = []
+        finished = []
 
         def _counting_probe(cfg):
             calls.append(cfg)
-            return probe_factory(cfg)
+            detail = probe_factory(cfg)
+            finished.append(cfg)
+            return detail
 
         # PA-306: hand-rolled fake injection with explicit restore.
         saved_probe = getattr(_helpers, "probe_local_detail", None)
         _helpers.probe_local_detail = _counting_probe
         try:
-            t0 = time.monotonic()
             rows = _helpers.get_agent_list_data(
                 _FakeRegistryTwoAgents(remote_cfg_path, local_cfg_path),
                 remote_probe_timeout_s=1.0,
             )
-            elapsed = time.monotonic() - t0
+            waited_for = len(finished)
         finally:
-            # Measurement window is closed: let any probe thread the pool
-            # abandoned return NOW rather than sleep out its full hang.
-            if release is not None:
-                release.set()
+            # The list has returned: let any probe thread the pool abandoned
+            # end NOW rather than sleep out its full hang.
+            release.set()
             if saved_probe is None:
                 if hasattr(_helpers, "probe_local_detail"):
                     delattr(_helpers, "probe_local_detail")
             else:
                 _helpers.probe_local_detail = saved_probe
-        return elapsed, rows, len(calls)
+        return waited_for, rows, len(calls)
 
     @classmethod
     def _run_hanging_probe(cls, tmp_path):
@@ -603,14 +597,6 @@ spec:
             release=release,
         )
 
-    @classmethod
-    def _run_instant_probe(cls, tmp_path):
-        """Baseline arm: identical call, only the hang removed."""
-        return cls._run_probe(
-            tmp_path,
-            lambda cfg: _LocalProbe(running=True, runtime="InstantRuntime", error=None),
-        )
-
     def test_hanging_probe_actually_reaches_the_probe_path(self, tmp_path):
         """Positive control for the whole hanging-probe suite.
 
@@ -621,7 +607,7 @@ spec:
         # Arrange
         probe = self._run_hanging_probe
         # Act
-        _elapsed, _rows, calls = probe(tmp_path)
+        _waited_for, _rows, calls = probe(tmp_path)
         # Assert
         assert calls > 0, (
             "the hanging probe was never invoked — get_agent_list_data "
@@ -629,31 +615,21 @@ spec:
             "fixture spec), so the todo#254 timeout guards are VACUOUS"
         )
 
-    def test_hanging_remote_probe_respects_timeout_budget(self, tmp_path):
-        """A hanging remote probe must not exceed the per-probe timeout."""
-        # Arrange: baseline arm measures the same call WITHOUT the hang, so
-        # the assertion charges the budget only for the hang. Asserting raw
-        # wall clock instead made this flaky — the non-probe work (config
-        # load, auth states, row build) reached 8.4s on a loaded CI runner
-        # and was charged to the 1s probe timeout, failing and passing on
-        # the SAME commit (1ebfb71f, 2026-08-06).
-        base_dir = tmp_path / "base"
-        base_dir.mkdir()
-        hang_dir = tmp_path / "hang"
-        hang_dir.mkdir()
-        baseline, _rows, _base_calls = self._run_instant_probe(base_dir)
+    def test_the_list_returns_while_the_probes_still_hang(self, tmp_path):
+        """A hanging remote probe must not hold up the list.
+
+        No clock: a probe hangs until the list has returned (60 s at most), so
+        a probe that finished earlier means that the list waited for it. The
+        time taken, even against a baseline, failed on busy runners.
+        """
+        # Arrange
+        probe = self._run_hanging_probe
         # Act
-        elapsed, _rows, _calls = self._run_hanging_probe(hang_dir)
+        waited_for, _rows, _calls = probe(tmp_path)
         # Assert
-        # (that both arms reached the probe path is asserted separately by
-        # test_hanging_probe_actually_reaches_the_probe_path — the positive
-        # control that makes this comparison meaningful.)
-        overshoot = elapsed - baseline
-        # The 10s hang must cost no more than its 1s budget (+ pool overhead).
-        assert overshoot < 2.5, (
-            f"a hung probe added {overshoot:.1f}s over the {baseline:.1f}s "
-            f"baseline despite a 1s probe timeout — todo#254 regression "
-            f"re-introduced"
+        assert waited_for == 0, (
+            f"the list waited until {waited_for} hung probe(s) ended despite a "
+            f"1s probe timeout — todo#254 regression re-introduced"
         )
 
     def test_hanging_remote_probe_marks_status_unknown(self, tmp_path):
@@ -661,7 +637,7 @@ spec:
         # Arrange
         probe = self._run_hanging_probe
         # Act
-        _elapsed, rows, _calls = probe(tmp_path)
+        _waited_for, rows, _calls = probe(tmp_path)
         # Assert
         remote_row = next(r for r in rows if r["name"] == "test-remote")
         assert remote_row["status"] == "unknown"
@@ -671,7 +647,7 @@ spec:
         # Arrange
         probe = self._run_hanging_probe
         # Act
-        _elapsed, rows, _calls = probe(tmp_path)
+        _waited_for, rows, _calls = probe(tmp_path)
         # Assert
         remote_row = next(r for r in rows if r["name"] == "test-remote")
         assert remote_row.get("liveness_unknown") is True
