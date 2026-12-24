@@ -781,7 +781,13 @@ def test_to_home_dir_materializes_without_error(tmp_path):
     to_home = agent_dir / "to_home"
     to_home.mkdir(parents=True)
     (to_home / ".mcp.json").write_text('{"mcpServers": {}}\n')
-    config = AgentConfig(name="modern", config_path=str(agent_dir / "spec.yaml"))
+    # Its own layer only: without this the settings of the host's _shared
+    # layer are merged in, and the test depends on the machine it runs on.
+    config = AgentConfig(
+        name="modern",
+        config_path=str(agent_dir / "spec.yaml"),
+        to_home_layers=["per-agent"],
+    )
     home_dir = tmp_path / "home"
     # Act
     _materialize_home_layouts(config, str(home_dir))
