@@ -18,6 +18,40 @@ from typing import Any
 from ..._account.claude_usage import fetch_usage
 
 
+def _empty_quota() -> dict[str, Any]:
+    return {
+        "quota_5h_used_pct": None,
+        "quota_7d_used_pct": None,
+        "quota_5h_reset_at": None,
+        "quota_7d_reset_at": None,
+        "quota_from_cache": False,
+        "quota_error": None,
+    }
+
+
+def _empty_account() -> dict[str, Any]:
+    return {
+        "account_email": None,
+        "account_plan_label": None,
+        "account_subscription_type": None,
+        "account_rate_limit_tier": None,
+        "account_organization_name": None,
+        "account_uuid": None,
+        "oauth_expires_at": None,
+        "installed_plugins": [],
+        "status_line_command": None,
+    }
+
+
+def empty_quota_and_account() -> dict[str, Any]:
+    """The keys of :func:`collect_quota_and_account`, all without a value.
+
+    For an agent that does not run Claude Code: the Claude account of the host
+    is not its account, so nothing is read and nothing is logged.
+    """
+    return {**_empty_quota(), **_empty_account()}
+
+
 def _quota_from_statusline(sl: dict) -> dict[str, Any]:
     """Pull the exact rate-limit values out of the persisted statusline JSON.
 
@@ -68,17 +102,7 @@ def _read_account_identity() -> dict[str, Any]:
     missing fields) so the output dict shape is stable on agents
     without credentials.json yet.
     """
-    out: dict[str, Any] = {
-        "account_email": None,
-        "account_plan_label": None,
-        "account_subscription_type": None,
-        "account_rate_limit_tier": None,
-        "account_organization_name": None,
-        "account_uuid": None,
-        "oauth_expires_at": None,
-        "installed_plugins": [],
-        "status_line_command": None,
-    }
+    out = _empty_account()
     # stx-allow: fallback (reason: credentials file absent on freshly
     # provisioned agents — account_email stays None until auth completes)
     try:
@@ -164,14 +188,7 @@ def collect_quota_and_account(sl: dict) -> dict[str, Any]:
     Output dict has stable keys (defaults to ``None`` / ``False`` / ``[]``
     when underlying source missing) so callers can splat unconditionally.
     """
-    quota: dict[str, Any] = {
-        "quota_5h_used_pct": None,
-        "quota_7d_used_pct": None,
-        "quota_5h_reset_at": None,
-        "quota_7d_reset_at": None,
-        "quota_from_cache": False,
-        "quota_error": None,
-    }
+    quota = _empty_quota()
     # Prefer statusline JSON rate-limits over fetch_usage scrape.
     sl_quota = _quota_from_statusline(sl)
     quota.update(sl_quota)

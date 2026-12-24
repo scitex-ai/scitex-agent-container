@@ -78,6 +78,8 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac agents status` no longer shows the Claude account and quota of the host for an
+  agent that runs Codex, Hermes or OpenCode. These fields are now empty for it.
 - `sac doctor` on a busy host says "drift check timed out" when git is too slow.
   Before, it said that the folder is not a git repository or has no upstream
   branch, which was not true. git now gets 15 seconds instead of 5.

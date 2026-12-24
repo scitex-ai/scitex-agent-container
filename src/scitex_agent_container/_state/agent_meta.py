@@ -80,7 +80,7 @@ from ._meta.pane import (  # noqa: F401
     _subagent_count_from_pane,
     parse_subagent_count_from_pane_text,
 )
-from ._meta.quota import collect_quota_and_account
+from ._meta.quota import collect_quota_and_account, empty_quota_and_account
 from ._meta.resources import _collect_host_metrics, _pids_from_session  # noqa: F401
 from ._meta.secrets import _SECRET_PATTERNS, _redact_secrets  # noqa: F401
 from ._meta.skills import _parse_skills  # noqa: F401
@@ -96,6 +96,7 @@ def collect_rich(
     name: str,
     workdir: str,
     session: str,
+    claude_harness: bool = True,
 ) -> dict[str, Any]:
     """Collect the rich metadata payload for one agent.
 
@@ -108,6 +109,9 @@ def collect_rich(
         and the Claude Code transcript JSONL files).
     session:
         Multiplexer session name (what ``tmux has-session -t`` checks).
+    claude_harness:
+        Whether the agent runs Claude Code. When false, the quota and
+        account keys stay empty: the host's Claude account is not its own.
     """
     multiplexer = detect_multiplexer(session)
 
@@ -327,7 +331,9 @@ def collect_rich(
     # 512-line hook ceiling. Returns a dict with stable keys (quota_*,
     # account_*, oauth_expires_at, installed_plugins, status_line_command)
     # that is splatted into the result below — wire-format unchanged.
-    _qa = collect_quota_and_account(_sl)
+    _qa = (
+        collect_quota_and_account(_sl) if claude_harness else empty_quota_and_account()
+    )
 
     # ---- Machine resource metrics (psutil, optional) -----------------------
     # Body lives in ``_meta/resources.py`` so this module stays under
