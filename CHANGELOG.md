@@ -7,6 +7,8 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Skill page `36_agent-names.md`: an agent that works on a schedule has its rhythm as the
+  first word of its name (`daily-scitex-tester`).
 - The agent image can compile Japanese and Chinese papers: `texlive-lang-cjk`,
   `texlive-lang-chinese`, `fonts-noto-cjk` and `poppler-utils` are part of it, and
   scitex-writer is at least 2.59.0. The build turns one English and one Japanese paper
