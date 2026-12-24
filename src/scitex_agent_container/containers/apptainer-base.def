@@ -658,12 +658,12 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
     # is the NORM and ``-U`` is the whole mechanism. ``-U`` does not
     # weaken ``--reinstall-package``: that stays the stronger lever for
     # sac's own rebuild-from-staged-source.
-    # Cards 0.52.1 is pinned to its exact, verified release commit and exported
+    # Cards 0.56.26 is pinned to its exact, verified release commit and exported
     # by the build frontend. This is not a moving branch ref and the local path
     # is explicit in the resolver transaction. Filesystem
     # requirements cannot carry a PEP 440 comparator; SAC's project metadata
     # honestly declares the supported floor (scitex-cards>=0.53.4), while the
-    # local candidate reports 0.53.4 and the commit marker proves its content.
+    # local candidate reports 0.56.26 and the commit marker proves its content.
     # Keep both runtime extras explicit even though that source currently
     # promotes their dependencies to core: the aliases are the install-time
     # contract that fastmcp and psycopg must remain resolvable.
@@ -707,7 +707,7 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
 
     test "$(cat "$HERMES_ROOT/SAC_UPSTREAM_COMMIT")" = "e9533b0e43c2f2d8b1f6a4606db52f86481fc083"
     test "$(cat "$HERMES_ROOT/SAC_UPSTREAM_REPOSITORY")" = "https://github.com/scitex-ai/hermes-agent.git"
-    test "$(cat /opt/scitex-cards-src/SAC_UPSTREAM_COMMIT)" = "1a3815aac3b4162cf3adea29344deea280d3aab8"
+    test "$(cat /opt/scitex-cards-src/SAC_UPSTREAM_COMMIT)" = "881d8f9d43253b72bee121ef9973d6e387b371ab"
     test -x "$HERMES_ROOT/.venv/bin/hermes"
     "$HERMES_ROOT/.venv/bin/python" -c 'import hermes_cli; assert hermes_cli.__version__'
     test -s "$HERMES_ROOT/ui-tui/dist/entry.js"
@@ -1134,7 +1134,7 @@ EOF
     org.scitex.hermes.version 0.21.2
     org.scitex.hermes.repository https://github.com/scitex-ai/hermes-agent.git
     org.scitex.hermes.commit e9533b0e43c2f2d8b1f6a4606db52f86481fc083
-    org.scitex.cards.commit 1a3815aac3b4162cf3adea29344deea280d3aab8
+    org.scitex.cards.commit 881d8f9d43253b72bee121ef9973d6e387b371ab
 
 %help
     scitex-agent-container :base layer.
