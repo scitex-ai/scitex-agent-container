@@ -159,7 +159,8 @@ From: ./sac-base.sif
             claude-agent-sdk "openai-agents>=0.19.0" xarray \
             "scitex-dev>=0.56.8" "scitex-writer>=2.59.0" \
             "scitex-audio>=0.3.0" "scitex-cv>=0.2.0" \
-            "scitex-storage>=0.3.0" "figrecipe>=0.54.1"
+            "scitex-storage>=0.3.0" "figrecipe>=0.54.1" \
+            "scitex-stats>=1.4.2"
     else
         /opt/venv-sac/bin/pip install --no-cache-dir --upgrade \
             pip setuptools wheel
@@ -173,7 +174,8 @@ From: ./sac-base.sif
             claude-agent-sdk "openai-agents>=0.19.0" xarray \
             "scitex-dev>=0.56.8" "scitex-writer>=2.59.0" \
             "scitex-audio>=0.3.0" "scitex-cv>=0.2.0" \
-            "scitex-storage>=0.3.0" "figrecipe>=0.54.1"
+            "scitex-storage>=0.3.0" "figrecipe>=0.54.1" \
+            "scitex-stats>=1.4.2"
     fi
     # A successful installer is insufficient evidence of a coherent inherited
     # environment. Refuse the image before symbol checks or system provisioning
