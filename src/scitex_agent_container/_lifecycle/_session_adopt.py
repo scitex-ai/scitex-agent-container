@@ -27,10 +27,9 @@ def adopt_host_transcript(
     """Copy the transcript of ``session_id`` in; return its new path.
 
     ``None`` when the agent already has it, or when the host user has none.
-    Raises ``SessionOwnerError`` when it belongs to another Claude account.
     """
     from .._runners._session_candidates import encode_claude_project
-    from ._session_owner import check_session_owner
+    from ._session_owner import report_session_owner
     from ._twin import _container_home_dir, _find_transcript
 
     home = _container_home_dir(config, state_dir, existing=False)
@@ -45,7 +44,7 @@ def adopt_host_transcript(
             session_id,
         )
         return None
-    check_session_owner(config, source, host_home or Path.home())
+    report_session_owner(config, source, host_home or Path.home())
     # The container opens at spec.workdir, and Claude names the folder after it.
     folder = encode_claude_project(str(Path(config.workdir).expanduser()))
     target = home / ".claude" / "projects" / folder / source.name

@@ -21,6 +21,9 @@ from .._runners._tmux._account_prompt import (
     OTHER_ACCOUNT,
     is_menu,
     session_of_other_account,
+    wants_confirm,
+    wants_row_above,
+    wants_row_below,
 )
 from ._autocompact_prompt import autocompact_notice
 from ._trust_prompt import trust_cursor_on_no, trust_cursor_on_yes
@@ -500,10 +503,29 @@ def _detect_done(content: str) -> bool:
 # Detection uses numbered options + prompt text for reliability.
 # To add a new prompt, append a PromptHandler or call register_prompt().
 PROMPT_HANDLERS: list[PromptHandler] = [
+    # Another account's session: carry it over; see _account_prompt.
+    PromptHandler(
+        name="session-other-account-down",
+        detect=wants_row_below,
+        keys=["Down"],
+        priority=0,
+    ),
+    PromptHandler(
+        name="session-other-account-up",
+        detect=wants_row_above,
+        keys=["Up"],
+        priority=0,
+    ),
+    PromptHandler(
+        name="session-other-account-confirm",
+        detect=wants_confirm,
+        keys=["Enter"],
+        priority=0,
+    ),
     PromptHandler(
         name=OTHER_ACCOUNT,
         detect=session_of_other_account,
-        keys=[],  # a person must choose; see _account_prompt
+        keys=[],  # a row sac does not know
         priority=0,
     ),
     PromptHandler(

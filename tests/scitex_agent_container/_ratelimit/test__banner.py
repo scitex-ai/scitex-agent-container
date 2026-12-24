@@ -252,3 +252,21 @@ def test_midnight_meridiem_is_not_read_as_noon() -> None:
     )
     # Assert
     assert instant.hour == 0
+
+
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [
+        pytest.param((2026, 12, 23, 21), (2026, 12, 27, 13), id="days ahead"),
+        pytest.param((2027, 1, 2, 9), (2026, 12, 27, 13), id="in the last year"),
+    ],
+)
+def test_a_reset_with_a_date_is_that_day(now, expected) -> None:
+    # Arrange -- the text Claude Code 2.1.355 showed on 2026-12-23.
+    text = "You've hit your weekly limit · resets Dec 27, 1pm (UTC) · out of credits"
+    # Act
+    instant, _raw = parse_reset_at(
+        text, now=datetime(*now, tzinfo=timezone.utc), default_tz=timezone.utc
+    )
+    # Assert
+    assert instant == datetime(*expected, tzinfo=timezone.utc)

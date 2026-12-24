@@ -1,9 +1,11 @@
-"""Refuse to continue a Claude session under another account than its own.
+"""Say so when an agent continues a Claude session of another account.
 
 Claude Code writes the owner into the transcript (``session-owner`` lines) and
-the login's account into the ``.claude.json`` of the login's folder. A terminal
-agent gets a menu on a mismatch; a headless one says nothing and carries on, so
-the conversation would move to the other account unnoticed.
+the login's account into the ``.claude.json`` of the login's folder. The spec
+chose the login, so the conversation goes with it: a terminal agent answers
+Claude's question (:mod:`.._runners._tmux._account_prompt`), a headless one is
+not asked. This line in the log is then the only trace that the other account
+now sees the history.
 """
 
 from __future__ import annotations
@@ -16,11 +18,7 @@ import scitex_logging as slogging
 
 logger = slogging.getLogger(__name__)
 
-__all__ = ["SessionOwnerError", "check_session_owner"]
-
-
-class SessionOwnerError(RuntimeError):
-    """The session belongs to another Claude account than the agent's login."""
+__all__ = ["report_session_owner"]
 
 
 def _session_owner(transcript: Path) -> str:
@@ -56,29 +54,26 @@ def _login_record(config: Any, host_home: Path) -> Path:
     return host_home / ".claude.json"
 
 
-def check_session_owner(config: Any, transcript: Path, host_home: Path) -> None:
-    """Raise :class:`SessionOwnerError` when the two accounts differ.
+def report_session_owner(config: Any, transcript: Path, host_home: Path) -> bool:
+    """Log a warning and return True when the two accounts differ.
 
-    An account that is not recorded on either side is only warned about.
+    An account that is not recorded on either side counts as no difference.
     """
     owner = _session_owner(transcript)
     if not owner:
-        return
+        return False
     record = _login_record(config, host_home)
     try:
         login = json.loads(record.read_text())["oauthAccount"]["accountUuid"]
     except (OSError, ValueError, KeyError, TypeError):
-        logger.warning(
-            "%s: cannot tell whether the session it continues belongs to its "
-            "Claude account; %s does not name one",
-            config.name,
-            record,
-        )
-        return
-    if login != owner:
-        raise SessionOwnerError(
-            f"{config.name}: the session in {transcript} belongs to another "
-            f"Claude account than the agent's login ({record.parent}). Select "
-            "the account that owns the session (spec.claude.account or "
-            "credentials_file) and start again."
-        )
+        return False
+    if login == owner:
+        return False
+    logger.warning(
+        "%s: the session in %s was started under another Claude account; its "
+        "history goes to the account of the login in %s",
+        config.name,
+        transcript,
+        record.parent,
+    )
+    return True

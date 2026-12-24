@@ -217,7 +217,10 @@ def _tui_runner_argv(
         # malformed id, and an empty one means "not pinned".
         resume_id = str(getattr(claude_spec, "resume_id", "") or "").strip()
         if resume_id:
-            argv += ["--resume", resume_id]
+            from .._lifecycle._carried_session import follow_carried_session
+
+            homes = _candidate_transcript_homes(config)
+            argv += ["--resume", follow_carried_session(homes, resume_id)]
     # One ``--mcp-config`` per value (P0 fix 2026-06-15, operator-reported):
     # ``claude --help`` documents ``--mcp-config <configs...>`` as accepting
     # multiple space-separated values after a single flag, but the real

@@ -45,6 +45,8 @@ _STYLE = {
     Verdict.OVER_BUDGET: ("red", "OVER-BUDGET"),
     Verdict.FAILED: ("red", "FAILED"),
     Verdict.SWITCH_FAILED: ("red", "SWITCH-FAILED"),
+    Verdict.ONE_ACCOUNT: ("red", "ONE-ACCOUNT"),
+    Verdict.NO_FREE_ACCOUNT: ("red", "NO-FREE-ACCOUNT"),
     Verdict.RESET_UNKNOWN: ("magenta", "RESET-UNKNOWN"),
     Verdict.SWITCH_UNVERIFIED: ("magenta", "SWITCH-UNVERIFIED"),
     Verdict.UNREADABLE: ("magenta", "UNREADABLE"),
@@ -122,7 +124,15 @@ def _print_report(report) -> None:
     "several_accounts_only",
     is_flag=True,
     default=False,
-    help="Leave every agent alone whose spec does not name several accounts.",
+    help="Never touch an agent whose spec does not name several accounts; one "
+    "that is at its limit is only reported.",
+)
+@click.option(
+    "--alarm-command",
+    default="",
+    metavar="COMMAND",
+    help="Run COMMAND once for agents that newly stand still at their limit, with "
+    "the agents as JSON on its standard input. Needs --apply/--yes.",
 )
 @click.option(
     "--dry-run",
@@ -141,6 +151,7 @@ def resume_rate_limited(
     switch_model: bool,
     switch_account: bool,
     several_accounts_only: bool,
+    alarm_command: str,
     as_json: bool,
 ) -> None:
     """Resume LIVE agents parked behind a provider rate wall that has RESET.
@@ -198,6 +209,8 @@ def resume_rate_limited(
     SEVERAL ACCOUNTS (--switch-account, OFF by default):
       $ sac agents resume-rate-limited --switch-account
       $ sac agents resume-rate-limited --apply --switch-account
+      $ sac agents resume-rate-limited --apply --switch-account \\
+            --alarm-command /path/to/tell-me
 
     Without these two switches the agent is CONTINUED, never restarted: its session, context and
     conversation all survived the wall. Rate-limited exactly like its siblings
@@ -225,6 +238,7 @@ def resume_rate_limited(
             switch_model=switch_model,
             switch_account=switch_account,
             several_accounts_only=several_accounts_only,
+            **({"alarm_command": alarm_command} if alarm_command else {}),
         )
         return
 
@@ -237,6 +251,10 @@ def resume_rate_limited(
         several_accounts_only=several_accounts_only,
     )
     code = outcome.exit_code()
+    if alarm_command and apply:
+        from .._ratelimit._tell import tell_once
+
+        tell_once(outcome.reports, alarm_command)
 
     if _json_flag(ctx, as_json):
         click.echo(

@@ -103,6 +103,10 @@ spec:
   A running agent keeps its account until its next restart.
   `sac agents resume-rate-limited --apply --switch-account` restarts agents that
   are at their limit on an account with quota left. They keep their conversation.
+- After an account change the agent continues its conversation, also with browser
+  logins: Claude Code then asks whether to copy the session to the new account,
+  and sac answers yes. The new account can read the whole history, so name only
+  logins that may see it.
 - Codex works the same way. Its logins renew themselves and are shared by all
   agents through one file per account:
 

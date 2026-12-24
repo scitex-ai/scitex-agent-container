@@ -21,6 +21,7 @@ import re
 #: * ``ingest-hook-event`` — its renamed-away predecessor.
 #: * ``dev hooks decide-stop`` — the current Stop-event relay.
 #: * ``never-stop-when-task-remains`` — its retained protocol predecessor.
+#: * ``.claude/sac/`` — the check for host commands.
 #: * ``take-next-item`` — the actuator's FIRST released spelling. Retained
 #:   purely as a migration path, and it must not be dropped until no
 #:   deployed agent's ``settings.json`` still carries it.
@@ -50,6 +51,7 @@ _SAC_OWNED_RE = re.compile(
     r"|never-stop-when-task-remains|take-next-item)\b"
     r"|(?<![^\s/])(?:scitex-agent-container|sac)\s+"
     r"dev\s+hooks\s+decide-stop(?=\s|$)"
+    r"|/\.claude/sac/check_host_command\.py"
 )
 
 

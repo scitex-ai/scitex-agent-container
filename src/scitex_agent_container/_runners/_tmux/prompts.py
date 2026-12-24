@@ -341,7 +341,7 @@ PROMPT_HANDLERS: list[PromptHandler] = [
     PromptHandler(
         name=OTHER_ACCOUNT,
         detect=session_of_other_account,
-        keys=[],  # a person must choose; see _account_prompt
+        keys=[],  # this path cannot follow the copied session; see _account_prompt
         priority=0,
     ),
     PromptHandler(
