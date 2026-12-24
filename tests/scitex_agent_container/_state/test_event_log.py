@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -390,6 +391,23 @@ class TestRotation:
         events = read_recent("agent-rot", limit=1, root=tmp_root)
         # Assert
         assert events[0]["input_preview"] == f"/{n - 1}"
+
+    def test_parallel_writers_lose_no_event_while_the_file_is_trimmed(
+        self, tmp_root: Path
+    ):
+        # Arrange: a full log, so that every further event trims it
+        tmp_root.mkdir()
+        (tmp_root / "agent-par.jsonl").write_text("{}\n" * DEFAULT_CAP_LINES)
+        prompts = [f"event {i}" for i in range(DEFAULT_CAP_LINES - 100)]
+        # Act
+        with ThreadPoolExecutor(8) as pool:
+            for prompt in prompts:
+                pool.submit(
+                    append_event, "agent-par", "prompt", {"prompt": prompt}, root=tmp_root
+                )
+        events = read_recent("agent-par", limit=len(prompts), root=tmp_root)
+        # Assert
+        assert sorted(e["prompt_preview"] for e in events) == sorted(prompts)
 
 
 # ---------------------------------------------------------------------------

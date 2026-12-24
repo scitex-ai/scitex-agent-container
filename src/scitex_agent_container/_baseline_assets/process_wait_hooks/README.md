@@ -18,6 +18,11 @@ command text. Standalone probes, exact-name/PID probes, anchored patterns that
 do not match the waiter, and the conventional `[w]orker-name` self-exclusion
 remain allowed.
 
+The hook runs on every Bash call, so the shell script leaves by itself when the
+input holds no `pgrep` or no `while`/`until`, also with quotes or backslashes
+between the letters. In any doubt (no JSON object, `\u` escapes, more than 1 MiB,
+bash before 5) the Python file decides.
+
 Prefer retaining `$!` and using `wait "$pid"`. When the process was launched
 elsewhere, use a self-excluding pattern and inspect `pgrep -af` once before
 polling.
