@@ -354,6 +354,39 @@ def test_nested_skill_is_excluded_by_its_declared_name(tmp_path):
     assert _copied(home) == {"mine"}
 
 
+@pytest.mark.parametrize(
+    ("folder", "declared"),
+    [
+        ("govproc-private", "govproc-private"),
+        ("govproc", "govproc-private"),
+        ("mine/private", "secret-page"),
+        ("mine/billing-private", "billing"),
+    ],
+)
+def test_private_skill_is_never_copied(tmp_path, folder, declared):
+    # Arrange
+    root = make_layer(tmp_path / "shared", skills=("mine",))
+    _skill(root / "skills" / folder, declared)
+    home = tmp_path / "home"
+    # Act
+    materialize_neutral_skills(SimpleNamespace(), load_layer(root), [home])
+    # Assert
+    assert not (home / SKILLS_DIR / folder).exists()
+
+
+def test_folder_of_private_notes_is_never_copied(tmp_path):
+    # Arrange
+    root = make_layer(tmp_path / "shared", skills=("mine",))
+    notes = root / "skills" / "mine" / "private"
+    notes.mkdir()
+    (notes / "hosts.md").write_text("internal\n")
+    home = tmp_path / "home"
+    # Act
+    materialize_neutral_skills(SimpleNamespace(), load_layer(root), [home])
+    # Assert
+    assert not (home / SKILLS_DIR / "mine" / "private").exists()
+
+
 def test_external_skill_is_not_copied(tmp_path):
     # Arrange
     root = make_layer(

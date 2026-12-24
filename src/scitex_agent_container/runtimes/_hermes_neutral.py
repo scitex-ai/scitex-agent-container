@@ -5,6 +5,10 @@
 * MCP servers: the lowest layer under the agent's own ``.mcp.json``, merged by
   the rules of :mod:`._mcp_merge` (the agent wins per key, ``null`` removes).
 
+A private skill (its folder or its declared name is ``private`` or ends in
+``-private``) is never copied: a Hermes agent may run on any engine, also one that
+must not see internal pages. Such an agent gets it through its own files.
+
 ``AGENTS.md`` and hooks are not projected: each agent has its own role prompt,
 and hook scripts are written for Claude's tool names and payloads.
 
@@ -66,10 +70,16 @@ def _skill_names(directory: Path) -> set[str]:
     return {directory.name, *(declared.groups() if declared else ())}
 
 
+def _is_private(names: set[str]) -> bool:
+    return any(name == "private" or name.endswith("-private") for name in names)
+
+
 def _is_dropped(
     directory: Path, rel: Path, excluded: list[str], installed: set[str]
 ) -> bool:
     names = _skill_names(directory)
+    if _is_private({directory.name, *names}):
+        return True
     # Hermes refuses to load a name that exists twice; the package's copy wins.
     return bool(names & installed) or any(
         pattern in text for pattern in excluded for text in (str(rel), *names)

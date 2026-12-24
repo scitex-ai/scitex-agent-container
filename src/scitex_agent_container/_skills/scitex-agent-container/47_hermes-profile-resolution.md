@@ -123,7 +123,8 @@ without requiring the host package source path to be mounted into the image.
 `.scitex/agent-container/.agents` on top: skills are copied into
 `neutral-skills/`, and `mcp.yaml` servers go under the agent's own `.mcp.json`
 (the agent wins, `null` removes). `exclude_skills` applies, an installed
-package's skill of the same name wins, and a sealed agent gets none of it.
+package's skill of the same name wins, private skills (`private`, `…-private`)
+are never handed over, and a sealed agent gets none of it.
 
 Load the owning package's leaf on demand:
 

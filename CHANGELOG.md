@@ -10,7 +10,8 @@ versioning follows [SemVer](https://semver.org/).
 - Hermes agents get the skills and MCP servers of the shared agent folder
   (`~/.scitex/agent-container/.agents`, and the same folder in the project). The
   agent's own `.mcp.json` wins, `null` removes a server or a key, and
-  `exclude_skills` works for shared skills too. A sealed agent (`spec.sandbox`)
+  `exclude_skills` works for shared skills too. Private skills (`private` or
+  `…-private`) are never handed over. A sealed agent (`spec.sandbox`)
   gets nothing from it. A broken file there stops the start; the error names the
   file and never shows a value.
 - `sac sandbox exec-agent NAME --input DIR --prompt-file FILE --expect FILE --out DIR

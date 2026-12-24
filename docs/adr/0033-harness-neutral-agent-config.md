@@ -107,7 +107,7 @@ layer and the project layer of the agent's workdir go into that profile
 
 | Neutral | Hermes | How |
 |---|---|---|
-| `skills/` | `skills.external_dirs` | copied into `<profile>/neutral-skills`. Left out: `external_skills`, the spec's `exclude_skills` (part of a name or path), and every skill, also a nested one, that an installed package already gives (Hermes refuses a name that exists twice). |
+| `skills/` | `skills.external_dirs` | copied into `<profile>/neutral-skills`. Left out: private skills (folder or name `private` or `…-private`; the engine may be an outside one), `external_skills`, the spec's `exclude_skills` (part of a name or path), and every skill, also a nested one, that an installed package already gives (Hermes refuses a name that exists twice). |
 | `mcp.yaml` | `mcp_servers` | the lowest layer under the agent's `.mcp.json`, merged like the shared `to_home` one: the agent wins per key, `null` removes a server or a key, `spec.mcp_servers` replaces the whole entry. Loaded at start. `${VAR}` stays a reference. |
 | `AGENTS.md` | not projected | each agent has its own role prompt; the operator's personal file must not enter every prompt. |
 | `hooks.yaml` | not projected | the scripts expect Claude's tool names and payloads, and Hermes asks consent for each hook command. |
