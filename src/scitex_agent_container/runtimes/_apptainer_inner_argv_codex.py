@@ -182,7 +182,9 @@ def codex_config_overrides(config: AgentConfig) -> list[str]:
     effort = str(getattr(config, "reasoning_effort", "") or "").strip()
     if effort:
         flags += _override("model_reasoning_effort", effort)
-    return flags
+    from .._sandbox._tools import sealed_codex_flags
+
+    return flags + sealed_codex_flags(config)
 
 
 def _session_args(config: AgentConfig) -> list[str]:

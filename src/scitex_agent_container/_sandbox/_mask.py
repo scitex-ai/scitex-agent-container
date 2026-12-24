@@ -4,13 +4,12 @@ Every sealed TUI pane starts what the agent can drive — its
 ``startup_commands`` and the harness, and therefore every tool child —
 through :mod:`._hide`, with :func:`control_plane_paths` covered:
 
-* Claude Code and Codex panes run the harness directly, so the mask is the
-  pane's inner command itself: ``python3 -I /run/sac-sandbox/bin/hide.py
+* Claude Code panes run the harness directly, so the mask is the pane's inner command itself: ``python3 -I /run/sac-sandbox/bin/hide.py
   --hide ... -- /bin/bash -lc "<startup_commands>; exec <harness>"`` —
   the mask exists before the first startup command runs, and the startup
   shell's exports still reach the harness.
-* Hermes and OpenCode panes have an in-container SAC owner that must keep
-  ``/state/<name>``; it starts the harness processes under the mask itself
+* Hermes, OpenCode and Codex panes have an in-container SAC owner that needs
+  SAC (Codex: ``runtimes/_apptainer_codex_exec``); it starts the harness processes under the mask itself
   (``--hide``). Their ``startup_commands`` run first, in their OWN masked
   shell (filesystem effects persist; exported variables do not reach the
   harness), and the owner is started only when that shell succeeded.
