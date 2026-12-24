@@ -265,6 +265,7 @@ _HELP_IMPORT_CLOSURE = frozenset((
     "scitex_agent_container.config._harness_registry",
     "scitex_agent_container.config._harness_types",
     "scitex_agent_container.config._hermes_background_review",
+    "scitex_agent_container.config._host_programs",
     "scitex_agent_container.config._hermes_compression",
     "scitex_agent_container.config._hermes_context_budget",
     "scitex_agent_container.config._hermes_failover",
