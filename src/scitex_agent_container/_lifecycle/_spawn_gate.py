@@ -67,9 +67,9 @@ def persist_acl_policy(config: Any) -> None:
     ``agent_start`` after :func:`enforce_spawn_gate` runs so a re-start
     after a spec edit re-publishes the policy. ``config`` is the
     :class:`scitex_agent_container.config._types.AgentConfig` produced
-    by ``load_config`` — only ``name``, ``comms``, and ``lineage`` are
-    touched. ``AgentProxy`` kinds (no SDK, no inbound) are written too
-    so ``read_comms_policy`` always finds a row for any started agent.
+    by ``load_config`` — only ``name``, ``labels``, ``comms``,
+    ``lineage`` and ``host_programs`` are touched. ``AgentProxy`` kinds
+    (no SDK, no inbound) are written too so ``read_comms_policy`` always finds a row for any started agent.
     """
     from .._state.state_store_nodes import record_comms_policy
     from ..config._group_resolver import all_named_groups, group_from_labels
@@ -99,6 +99,7 @@ def persist_acl_policy(config: Any) -> None:
         may_spawn=lineage.may_spawn,
         group_name=group_name,
         group_names=group_names,
+        host_programs=config.host_programs,
     )
 
 

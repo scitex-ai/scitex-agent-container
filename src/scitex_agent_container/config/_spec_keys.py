@@ -107,6 +107,9 @@ _KNOWN_SPEC_KEYS = frozenset(
         "to_home_layers",
         "comms",  # Phase-3 ACL: outbound/inbound + a2a listen toggle
         "lineage",  # Phase-3 ACL: group=solitary + may_spawn
+        # Host programs the agent may start through host_exec. OPTIONAL:
+        # absent = no restriction. See ``config._host_programs``.
+        "host_programs",
         "delegation",  # harness-neutral child concurrency/isolation policy
         # Per-project worktree controls (``authority_branch`` override).
         # OPTIONAL, deliberately: absent/empty keeps the manifest default

@@ -49,6 +49,7 @@ from ._parsers import (
     parse_extensions,
     parse_health,
     parse_hooks,
+    parse_host_programs,
     parse_hosts_spec,
     parse_lineage,
     parse_listen,
@@ -62,9 +63,9 @@ from ._parsers import (
 from ._python_venv import resolve_python_venv as _resolve_python_venv
 from ._residency_types import resolve_spec_residency
 from ._secret_scope_types import resolve_spec_secret_scope
-from ._worktree import parse_spec_worktree
 from ._types import AgentConfig, HostsSpec
 from ._workdir_hook import mapped_workdir_mkdir_hook
+from ._worktree import parse_spec_worktree
 
 # Default workdir layout: sac's own state root. Per-agent runtime state
 # (CLAUDE.md, .mcp.json, .claude/) lives at
@@ -451,6 +452,7 @@ def load_v3(raw: dict, path: Path) -> AgentConfig:
         a2a=a2a_spec,
         comms=comms_spec,
         lineage=lineage_spec,
+        host_programs=parse_host_programs(spec),
         delegation=delegation_spec,
         kind=kind,
         proxy=proxy_spec,

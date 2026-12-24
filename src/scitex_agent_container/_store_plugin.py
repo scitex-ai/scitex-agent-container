@@ -413,6 +413,7 @@ NODE_COMMS_POLICY = Schema.build(
         # through it.
         "group_name": _data(FieldKind.TEXT, MergeRule.LAST_WRITER_WINS, required=True),
         "group_names": _data(FieldKind.TEXT, MergeRule.LAST_WRITER_WINS, required=True),
+        "host_programs": _data(FieldKind.TEXT, MergeRule.LAST_WRITER_WINS),
         "updated_at": _data(FieldKind.REAL, MergeRule.LAST_WRITER_WINS, required=True),
     },
 )

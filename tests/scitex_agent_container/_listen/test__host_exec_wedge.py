@@ -43,6 +43,11 @@ class _FakeRequest:
         return self._body
 
 
+def _no_list(*, name: str) -> None:
+    """The caller's spec has no ``host_programs``."""
+    return None
+
+
 def _run(coro):
     loop = asyncio.new_event_loop()
     try:
@@ -68,6 +73,7 @@ def _exec(body: dict, *, node: str = "dev"):
         _FakeRequest(body, authenticated_node=node),
         group_resolver=_dev_resolver,
         audit_writer=_noop_audit,
+        program_resolver=_no_list,
     )
 
 
@@ -198,7 +204,7 @@ def test_timeout_kills_the_whole_process_group_not_just_the_direct_child():
         {"argv": ["bash", "-c", script], "timeout_s": 1.0}, authenticated_node="dev"
     )
     # Act
-    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit))
+    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit, program_resolver=_no_list))
     payload = _resp_json(resp)
     grandchild_pid = int(payload["stdout"].strip())
     time.sleep(0.3)  # let the SIGKILL land
@@ -213,7 +219,7 @@ def test_timeout_reports_that_it_killed_the_process_group():
         {"argv": ["sleep", "30"], "timeout_s": 1.0}, authenticated_node="dev"
     )
     # Act
-    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit))
+    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit, program_resolver=_no_list))
     # Assert
     assert _resp_json(resp)["killed_process_group"] is True
 
@@ -230,7 +236,7 @@ def test_a_stdin_reading_child_gets_eof_instead_of_blocking_forever():
     # Arrange — `cat` with no redirect; only DEVNULL makes this terminate.
     req = _FakeRequest({"argv": ["cat"], "timeout_s": 10.0}, authenticated_node="dev")
     # Act
-    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit))
+    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit, program_resolver=_no_list))
     # Assert — exited cleanly on EOF, did NOT hit the timeout.
     assert (_resp_json(resp)["exit_code"], _resp_json(resp)["timed_out"]) == (0, False)
 
@@ -248,7 +254,7 @@ def test_stdin_devnull_does_not_break_the_b64_pipe_delivery_path():
         authenticated_node="dev",
     )
     # Act
-    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit))
+    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit, program_resolver=_no_list))
     # Assert
     assert _resp_json(resp)["stdout"].strip() == "DELIVERED-OK"
 
@@ -265,7 +271,7 @@ def test_timeout_response_is_typed_and_names_the_argv():
     )
     # Act
     payload = _resp_json(
-        _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit))
+        _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit, program_resolver=_no_list))
     )
     # Assert — timed_out is explicit, never an empty body the caller must guess at.
     assert payload["timed_out"] is True
@@ -278,7 +284,7 @@ def test_timeout_audit_entry_records_the_process_group_kill():
         {"argv": ["sleep", "30"], "timeout_s": 1.0}, authenticated_node="dev"
     )
     # Act
-    _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=entries.append))
+    _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=entries.append, program_resolver=_no_list))
     # Assert
     assert entries[0]["killed_process_group"] is True
 

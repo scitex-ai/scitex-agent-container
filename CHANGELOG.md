@@ -7,6 +7,14 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `spec.host_programs` limits an agent to named host programs, for example
+  `[bash, /home/me/bin/send.sh]`. Until now an agent of the group developer,
+  researcher or privileged could start any host command through
+  `host_exec_local`. Without the field nothing changes; `[]` permits none. With a
+  list, a request may not set `cwd` or `env`. A refusal names the permitted
+  programs; a policy that cannot be read refuses. Starting other agents is not
+  covered, and an agent that can write its own spec or scripts can get around it:
+  `docs/spec-reference.md` says what is not protected.
 - `sac image list-outdated [IMAGE ...] [--json]` shows which images hold old
   SciTeX packages and which agents use them. It reads the versions inside each
   image and compares them with PyPI. A running agent that was started with

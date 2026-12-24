@@ -638,6 +638,77 @@ cannot multiply the configured width. Worktree isolation does not create a new
 container or isolate databases, credentials, and other shared services.
 Parallel writers must own distinct Cards and branches/worktrees.
 
+### `spec.host_programs` — which host programs the agent may start
+
+An agent in the group `developer`, `researcher` or `privileged` can start any
+host command through `host_exec_local` (`POST /v1/host_exec`). This optional
+list narrows that to named programs:
+
+```yaml
+spec:
+  host_programs:
+    - [bash, /home/me/bin/send.sh]
+    - [python3, /home/me/bin/anywhere.py]
+```
+
+| Written | Meaning |
+|---------|---------|
+| field absent | no narrowing: the group alone decides |
+| `host_programs: []` | no host command at all |
+| a list | only these programs; an agent without an eligible group still gets nothing |
+| `host_programs:` without a value | an error |
+
+**Matching.** A request is permitted when its `argv` begins with exactly the
+elements of one entry; what follows are the program's own arguments. `bash
+/home/me/bin/../bin/send.sh` or `/bin/bash /home/me/bin/send.sh` do not match
+the first entry above. Links are not resolved.
+
+**With a list in force `cwd` and `env` are refused**, whatever they contain:
+both can change what a permitted program does (`PATH`, `BASH_ENV`,
+`PYTHONPATH`, a `.git/config` in the start folder). Use absolute paths in
+`argv`, or set the environment inside the script.
+
+**What an entry may look like.** `sac agents check` and every start refuse:
+
+- a shell or interpreter (`bash`, `python3`, `node`, `awk` …) unless the next
+  element is the absolute path of one script; so no `-c`, `-m` or other option;
+- programs that run any command given to them (`env`, `ssh`, `sudo`, `xargs`,
+  `systemd-run`, `timeout`, `docker`, `uv` …), with any arguments; put such a
+  call into a script and name the script;
+- an empty entry, relative paths, `~`, `..`, and paths not in plain form.
+
+These name lists catch mistakes and are not complete. `git`, `make`, `find`,
+`tar` or `sac` can start other programs too; name a script instead.
+
+**From spec to listener.** The list takes the way of the groups: the listener
+reads `spec.yaml` in the fleet's agent folders at each request, so an edit
+counts at once. Where it has no such file it uses the policy row written at
+agent start or by `sac agents refresh-acl`. If the spec cannot be read, the
+list is invalid, or there is neither spec nor row, the call is refused.
+
+**A refusal** is HTTP 403, names the field and the permitted programs, and
+leaves one line with `refused` in `runtime/logs/host_exec.log`.
+
+**What it does not protect against.** It prevents mistakes; it is no wall
+against an attacker.
+
+- An agent that can write its own `spec.yaml`, a permitted script, or a folder
+  or link on the script's path can change what runs. An agent with the user's
+  home folder mounted writable can do all of that. Mount them read-only.
+- The listener believes a `caller` name sent without an agent token. An agent
+  that leaves its token out can give another agent's name. Set
+  `SAC_HOST_EXEC_REQUIRE_AGENT_TOKEN=1` for `sac listen` to refuse that.
+- Only `POST /v1/host_exec` is covered, and so the MCP tool `host_exec_local`
+  and sac's own commands that use it (`sac agents relocate`, the time limit of
+  `sac agents fork --ttl`), which are refused for such an agent. NOT covered:
+  - starting, restarting, stopping or deleting agents (`/agents…`). The spec of
+    a new agent can name host commands in `hooks` and need not have a list.
+    `lineage.may_spawn: false` closes this only for requests that name the caller;
+  - messages to other agents, which may run host commands themselves;
+  - `sac host exec` and `ssh` from inside the container, if it has SSH keys;
+  - `sac` started on the host itself, where nobody is asked.
+- Arguments after the listed elements are not checked.
+
 ### `~/.scitex/agent-container/config.yaml`
 
 Host-wide sac configuration. All keys optional; defaults shown.
