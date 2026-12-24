@@ -68,7 +68,7 @@ SAC and no key.
 | `workspace/requirements.txt` | Python packages, with the lowest version allowed |
 | `workspace/left-out.txt` | Packages that must never be in it, with the reason |
 | `workspace/check_image.py` | Stops the build when one of the two is not met |
-| `workspace/try-image.sh` | Stops the build when a t-test or Tukey's test gives another p-value than scipy, or an entry point of the Hub is missing |
+| `workspace/try-image.sh` | Stops the build when a t-test or Tukey's test gives another p-value than scipy, an entry point of the Hub is missing, or scitex-writer cannot make a PDF of a new paper |
 | `parts/` | TeX, Japanese fonts and repeated downloads, shared with the agent images |
 
 Beside `scitex-workspace-<version>.sif` the build writes
