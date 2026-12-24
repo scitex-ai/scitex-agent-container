@@ -330,6 +330,7 @@ sac image create-sandbox SOURCE --yes                  # SIF → writable sandbo
 sac image update  SANDBOX [-p PKG] --yes        # pip install --upgrade
 sac image freeze  SANDBOX OUT.sif         # sandbox → SIF
 sac image list                            # installed versions
+sac image list-outdated [IMAGE ...]       # old packages, and which agents use them
 sac image switch VERSION [--layer base] --yes   # atomic dual-link flip
 sac image rollback [--layer base] --yes         # restore previous layer image
 sac image status                          # unified dashboard

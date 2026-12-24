@@ -79,6 +79,33 @@ image. Remove only the exact previously deployed override after verifying that
 the new image contains the tested fix; retain backups and receipts. Do not
 remove unrelated overlay contents or change the active home backing.
 
+## When to rebuild
+
+An image keeps the package versions of its build day. Check regularly, on each
+host that runs agents:
+
+```bash
+sac image list-outdated          # every image named by an agent definition
+sac image list-outdated base     # one layer, or the path of an image file
+sac image list-outdated --json   # for scripts
+```
+
+The command reads the SciTeX packages inside each image and compares them with
+PyPI. It changes nothing. Exit status: 0 all current, 1 something is old, 2
+wrong use, 3 nothing old found but an image, a definition or PyPI could not be
+read. Status 3 is not "current". `ahead` means newer than PyPI, as for a build
+from source.
+
+- Rebuild when the check reports old packages.
+- An agent takes a new image only at its next start. The check looks at the
+  image that the definition names now, so a running agent can still use an
+  older one until it is restarted.
+- Name the dated image file in `spec.apptainer.image`, not a moving link.
+  Exception: for images in SAC's own store the spec must hold the logical name
+  (`sac-base`); a file path there is refused (ADR-0028). That name follows a
+  link, which `sac image switch` moves, so look up the dated file with
+  `sac image status`.
+
 ## When builds are unavailable
 
 Check actual Apptainer/user-namespace capabilities. A missing build privilege
