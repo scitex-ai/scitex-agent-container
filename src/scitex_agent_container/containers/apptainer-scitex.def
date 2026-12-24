@@ -157,7 +157,7 @@ From: ./sac-base.sif
             "pytest>=7.0.0,<9.0.0" pytest-cov \
             "build>=1.0" "hatchling>=1.20" \
             claude-agent-sdk "openai-agents>=0.19.0" xarray \
-            "scitex-dev>=0.56.8" "scitex-writer>=2.29.0" \
+            "scitex-dev>=0.56.8" "scitex-writer>=2.59.0" \
             "scitex-audio>=0.3.0" "scitex-cv>=0.2.0" \
             "scitex-storage>=0.3.0" "figrecipe>=0.54.1"
     else
@@ -171,7 +171,7 @@ From: ./sac-base.sif
             "pytest>=7.0.0,<9.0.0" pytest-cov \
             "build>=1.0" "hatchling>=1.20" \
             claude-agent-sdk "openai-agents>=0.19.0" xarray \
-            "scitex-dev>=0.56.8" "scitex-writer>=2.29.0" \
+            "scitex-dev>=0.56.8" "scitex-writer>=2.59.0" \
             "scitex-audio>=0.3.0" "scitex-cv>=0.2.0" \
             "scitex-storage>=0.3.0" "figrecipe>=0.54.1"
     fi
@@ -424,7 +424,7 @@ EOF
     # installed, so a leaf accidentally dropping a declaration fails the
     # BUILD here rather than silently shipping a SIF missing pdflatex /
     # cv2's libs / ffmpeg (which would re-park paper + ripple-wm lanes).
-    # The 17-name baseline is the audio + LaTeX set the two deleted apt blocks
+    # The baseline is the audio + LaTeX set the two deleted apt blocks
     # carried; cv's old X-libs (libxcb1/libgl1/libglib2.0-0) are intentionally
     # ABSENT — scitex-cv went opencv-python-headless (cv2 libs bundled, zero
     # apt deps), so the federated set no longer carries them and the guard
@@ -447,6 +447,10 @@ texlive-science
 texlive-publishers
 texlive-luatex
 texlive-xetex
+texlive-lang-cjk
+texlive-lang-chinese
+fonts-noto-cjk
+poppler-utils
 latexmk
 EOF
     # Superset guard via the keystone's OWN verb (scitex-dev #256, shipped in
@@ -472,6 +476,35 @@ EOF
     # the real proof the headless wheel works with zero apt X-libs.
     pdflatex --version
     latexmk --version
+    # One English and one Japanese paper to PDF, and the text read back. A
+    # program that prints its version can still lack a style file or a font:
+    # until 2026-12-25 xelatex was here, xeCJK.sty was not, and no Japanese
+    # paper could be compiled.
+    PAPERS=$(mktemp -d)
+    cat > "$PAPERS/english.tex" <<'EOF'
+\documentclass{article}
+\usepackage{natbib,siunitx,tikz}
+\begin{document}
+The quick brown fox
+\end{document}
+EOF
+    cat > "$PAPERS/japanese.tex" <<'EOF'
+\documentclass{article}
+\usepackage{xeCJK}
+\setCJKmainfont{Noto Serif CJK JP}
+\begin{document}
+日本語の論文
+\end{document}
+EOF
+    (
+        cd "$PAPERS"
+        latexmk -pdf -interaction=nonstopmode -halt-on-error english.tex
+        latexmk -xelatex -interaction=nonstopmode -halt-on-error japanese.tex
+        pdftotext english.pdf - | grep -q "quick brown fox"
+        pdftotext japanese.pdf - | grep -q "日本語の論文"
+    ) > "$PAPERS/log" 2>&1 \
+        || { tail -40 "$PAPERS/log"; echo "FATAL: this image cannot turn a paper into a PDF (see above)" >&2; exit 1; }
+    rm -rf "$PAPERS"
     ffmpeg -version
     /opt/venv-sac/bin/python -c 'import cv2; print(cv2.__version__)'
 
