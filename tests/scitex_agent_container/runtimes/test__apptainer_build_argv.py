@@ -1432,6 +1432,17 @@ def test_the_runtime_dir_env_is_passed_into_the_container(tui_config, tmp_path):
     assert expected in argv
 
 
+def test_claude_does_not_update_itself_in_the_container(tui_config, tmp_path):
+    # Arrange
+    flag = "DISABLE_AUTOUPDATER=1"
+    # Act
+    argv = build_run_argv(
+        tui_config, state_dir=tmp_path / "state", sif_path=tmp_path / "img.sif"
+    )
+    # Assert
+    assert argv[argv.index(flag) - 1] == "--env"
+
+
 def test_the_runtime_dir_env_carries_a_usable_path(tui_config, tmp_path):
     """CONTROL on the VALUE, not just the key.
 

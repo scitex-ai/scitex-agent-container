@@ -242,7 +242,8 @@ def build_inner_argv(
             alias_steps=_GIT_ENV_ALIAS_STEPS,
             startup_steps=_format_shell_steps(startup_cmds),
             runner_tail=runner_tail,
-            owner_masks_harness=harness_key in {HERMES_TUI, OPENCODE_TUI},
+            owner_masks_harness=harness_key in {HERMES_TUI, OPENCODE_TUI}
+            or codex_harness_active(config),
         )
     # Alias step is unconditional (every agent gets it); startup_cmds steps
     # follow it when present. This means shell_steps is NEVER empty, so the

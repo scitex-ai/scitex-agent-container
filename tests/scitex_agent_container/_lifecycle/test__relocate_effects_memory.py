@@ -149,6 +149,20 @@ def test_the_memory_lands_beside_the_main_checkout_of_the_target(hosts) -> None:
     assert memory.read_text(encoding="utf-8") == "a rule\n"
 
 
+def test_the_subagents_of_the_conversation_arrive(hosts, env_save_restore) -> None:
+    # Arrange
+    transcript = next((hosts.src / "home/.claude/projects").glob(f"*/{SESSION}.jsonl"))
+    folder = transcript.with_suffix("") / "subagents"
+    folder.mkdir(parents=True)
+    (folder / "agent-a1.jsonl").write_text('{"i":2}\n', encoding="utf-8")
+    hosts.adapters.transport()
+    # Act
+    cwd = _start(hosts.tgt_repo, hosts.tgt / "rt", env_save_restore)
+    # Assert
+    arrived = hosts.store(hosts.tgt, cwd) / SESSION / "subagents/agent-a1.jsonl"
+    assert arrived.read_text(encoding="utf-8") == '{"i":2}\n'
+
+
 def test_an_older_memory_on_the_target_is_moved_aside(hosts) -> None:
     # Arrange
     folder = hosts.store(hosts.tgt, hosts.tgt_repo)

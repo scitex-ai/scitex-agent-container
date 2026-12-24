@@ -275,6 +275,10 @@ def build_run_argv(
         # can make the answer better and cannot make it worse.
         "--env",
         f"SCITEX_AGENT_CONTAINER_RUNTIME_DIR={runtime_base_dir()}",
+        # The image decides the version. Claude Code's updater installs under
+        # /usr in the agent's layer (312 MB) and /opt still wins on PATH.
+        "--env",
+        "DISABLE_AUTOUPDATER=1",
         "--pwd",
         str(Path(config.workdir).expanduser()),
     ]
