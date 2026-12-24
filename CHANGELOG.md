@@ -94,6 +94,11 @@ versioning follows [SemVer](https://semver.org/).
   an agent of another host the message box kept the address of the agent before,
   and an answer that arrived late could bring that agent back. The address now
   changes with the selection, and the box is closed for agents of other hosts.
+- The fleet page shows what became of a message. Before, it said "completion is
+  pending" for ever. Now it asks again for up to 15 minutes and shows that the
+  agent has finished, has failed, or has given no result yet. An agent in a
+  terminal can only report that it has received the message. The page stops
+  asking when you choose another agent or leave the page.
 - A test of the message stream that cannot stop now fails after 15 seconds with a
   clear message. Before, it could hold up the whole test run without an end.
 - `sac agents health` and `sac agents start NAME --engine KEY` look only at the running

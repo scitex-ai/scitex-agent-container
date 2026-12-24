@@ -99,6 +99,7 @@ class _Listener(BaseHTTPRequestHandler):
 
     request_paths: list[str] = []
     request_bodies: list[dict[str, Any]] = []
+    exchanges: dict[str, dict[str, Any]] = {}
 
     def log_message(self, *args: Any) -> None:
         return  # silence request logging in tests
@@ -132,6 +133,12 @@ class _Listener(BaseHTTPRequestHandler):
                 self._send(200, json.dumps(STATUS[name]).encode())
             else:
                 self._send(404, b'{"error": "unknown agent", "kind": "unknown_agent"}')
+        elif "/exchanges/" in path:
+            exchange = type(self).exchanges.get(path.rsplit("/", 1)[-1])
+            if exchange is None:
+                self._send(404, b'{"error": "unknown exchange"}')
+            else:
+                self._send(200, json.dumps(exchange).encode())
         elif path.endswith("/tail"):
             name = path.rsplit("/tail", 1)[0].rsplit("/", 1)[-1]
             if name == "alpha":
@@ -222,6 +229,13 @@ def listener_posts(loopback):
     """POST/DELETE bodies observed by the loopback listener, in order."""
     _Listener.request_bodies.clear()
     return _Listener.request_bodies
+
+
+@pytest.fixture
+def listener_exchanges(loopback):
+    """What the loopback listener answers per exchange id."""
+    _Listener.exchanges.clear()
+    return _Listener.exchanges
 
 
 @pytest.fixture
