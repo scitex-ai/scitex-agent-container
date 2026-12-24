@@ -37,8 +37,9 @@ def image_build(
     """Build an agent container SIF. Mirrors ``sac image build``.
 
     ``layer``: which recipe to build — ``base`` (default; OS + dev tools)
-    or ``scitex`` (FROM :base + scitex[all]). Unknown layers are rejected
-    by the CLI, which owns the layer list.
+    or ``scitex`` (FROM :base + scitex[all]), or ``workspace`` (the image
+    for customers of SciTeX Hub, without agents). Unknown layers are
+    rejected by the CLI, which owns the layer list.
 
     ``sandbox``: build a writable sandbox directory instead of a SIF.
     ``dry_run``: print what would build, build nothing.

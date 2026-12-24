@@ -28,7 +28,16 @@ def _commands(name: str) -> str:
         ("apptainer-base.def", "fc-list :lang=ja"),
         ("apptainer-scitex.def", "python -m compileall -q -j 0 /opt/venv-sac/lib"),
         ("apptainer-scitex.def", "/opt/python-packages.txt"),
-        ("apptainer-scitex.def", "font.family: DejaVu Sans, Noto Sans CJK JP"),
+        ("apptainer-scitex.def", '"$PARTS/tex-packages.txt"'),
+        ("apptainer-scitex.def", 'sh "$PARTS/japanese-papers.sh"'),
+        ("apptainer-scitex.def", 'sh "$PARTS/japanese-figures.sh" /opt/venv-sac'),
+        ("apptainer-workspace.def", '"$PARTS/tex-packages.txt"'),
+        ("apptainer-workspace.def", 'sh "$PARTS/japanese-papers.sh"'),
+        ("apptainer-workspace.def", 'sh "$PARTS/japanese-figures.sh" /usr/local'),
+        ("apptainer-workspace.def", "python -m compileall -q -j 0 /usr/local/lib"),
+        ("parts/japanese-figures.sh", "font.family: DejaVu Sans, Noto Sans CJK JP"),
+        ("parts/japanese-papers.sh", "setCJKmainfont{Noto Serif CJK JP}"),
+        ("parts/tex-packages.txt", "texlive-lang-cjk"),
         ("apptainer-scitex.def", "from scitex._mcp import get_server"),
     ],
 )
@@ -41,9 +50,10 @@ def test_recipe_runs_the_command(recipe: str, command: str) -> None:
     assert present
 
 
-def test_precompile_runs_after_the_last_install() -> None:
+@pytest.mark.parametrize("recipe", ["apptainer-scitex.def", "apptainer-workspace.def"])
+def test_precompile_runs_after_the_last_install(recipe: str) -> None:
     # Arrange
-    commands = _commands("apptainer-scitex.def")
+    commands = _commands(recipe)
     # Act
     last_install = max(commands.rfind("pip install"), commands.rfind("system-deps install"))
     # Assert

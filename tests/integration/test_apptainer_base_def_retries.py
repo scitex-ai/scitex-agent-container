@@ -4,19 +4,19 @@ import re
 import subprocess
 from pathlib import Path
 
-RECIPE = (
-    Path(__file__).resolve().parents[2]
-    / "src"
-    / "scitex_agent_container"
-    / "containers"
-    / "apptainer-base.def"
+import pytest
+
+CONTAINERS = (
+    Path(__file__).resolve().parents[2] / "src/scitex_agent_container/containers"
 )
+RECIPE = CONTAINERS / "apptainer-base.def"
+DOWNLOADS = CONTAINERS / "parts" / "downloads.sh"
 
 
 def _run_with_recipe_function(tmp_path: Path, failures: int) -> tuple[int, int]:
     """Run a command that fails ``failures`` times; return (exit code, calls)."""
     function = re.search(
-        r"^    try_again\(\) \{\n.*?^    \}\n", RECIPE.read_text(), re.M | re.S
+        r"^try_again\(\) \{\n.*?^\}\n", DOWNLOADS.read_text(), re.M | re.S
     ).group(0)
     calls = tmp_path / "calls"
     command = tmp_path / "download"
@@ -48,6 +48,16 @@ def test_a_download_that_never_works_still_stops_the_build(tmp_path):
     outcome = _run_with_recipe_function(tmp_path, failures)
     # Assert
     assert outcome == (1, 5)
+
+
+@pytest.mark.parametrize("name", ["apptainer-base.def", "apptainer-workspace.def"])
+def test_the_recipe_uses_the_shared_function(name):
+    # Arrange
+    lines = (CONTAINERS / name).read_text().splitlines()
+    # Act
+    sourced = [line for line in lines if line.strip().startswith(". ")]
+    # Assert
+    assert [line.rstrip('"').rsplit("/", 1)[-1] for line in sourced] == ["downloads.sh"]
 
 
 def test_every_cargo_download_is_tried_again():

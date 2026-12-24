@@ -56,6 +56,55 @@ or symlinks.
 and compares environment identity. This is not a claim of byte-identical SIF
 files. `--skip-verify` captures inputs without proving the second build.
 
+## Workspace image for SciTeX Hub
+
+`sac image build workspace` builds `scitex-workspace`, the image that customers
+of SciTeX Hub get in the Workspace console. It is not an agent image: it starts
+from the official Python image, not from `:base`, and holds no agent program, no
+SAC and no key.
+
+| File in `containers/` | What it decides |
+|-----------------------|-----------------|
+| `workspace/requirements.txt` | Python packages, with the lowest version allowed |
+| `workspace/left-out.txt` | Packages that must never be in it, with the reason |
+| `workspace/check_image.py` | Stops the build when one of the two is not met |
+| `workspace/try-image.sh` | Stops the build when a t-test or Tukey's test gives another p-value than scipy, or an entry point of the Hub is missing |
+| `parts/` | TeX, Japanese fonts and repeated downloads, shared with the agent images |
+
+Beside `scitex-workspace-<version>.sif` the build writes
+`scitex-workspace-<version>.packages.json` (Python and Debian packages with
+versions, to show to the customer) and `scitex-workspace-<version>.sif.sha256`.
+
+A package that is not on PyPI yet can be tried with
+`--trial-source 'NAME @ git+https://...@TAG'`. The lowest versions still apply,
+the image is named `scitex-workspace-trial` and never replaces the real one.
+
+## Check an image before giving it to others
+
+```bash
+sac image verify-no-secrets scitex-workspace.sif          # or a sandbox folder
+sac image verify-no-secrets scitex-workspace.sif --json
+```
+
+It reads every file, also those only root may open, and runs nothing of the
+image. It looks for keys and tokens, files that usually hold them, git
+histories, secrets in the environment, private packages and own addresses, and
+prints paths, never the text it found. Exit status: 0 clean, 1 found, 3 could not
+check everything. Status 3 is not "clean".
+
+Names of private packages and own addresses are not in this public package. The
+command reads them from `~/.scitex/agent-container/image-own-names.yaml`
+(`--own-list` for another file) and gives status 3 without it, unless
+`--no-own-list` says that only keys and tokens matter:
+
+```yaml
+private_packages: [name-of-a-package]
+private_text: ['db\.example\.org']   # regular expressions
+```
+
+Test keys and examples inside packages of other projects are counted apart, each
+with the reason; `--json` lists them.
+
 ## Verify and distribute
 
 1. Verify the built SAC version and expected Hermes source inside the actual

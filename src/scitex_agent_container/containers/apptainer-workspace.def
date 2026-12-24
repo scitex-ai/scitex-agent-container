@@ -1,0 +1,121 @@
+# scitex-workspace: Apptainer recipe of the image that customers of SciTeX Hub
+# get in the Workspace console (JupyterLab and terminals).
+#
+# Build:  sac image build workspace --yes
+#
+# Everything in it is public: Debian packages, and Python packages from PyPI as
+# they are on the day of the build. No agent program, no sac, no key, no
+# configuration of ours. What is in it: workspace/requirements.txt. What must
+# never be: workspace/left-out.txt. workspace/check_image.py enforces both.
+#
+# It does not build on :base or :scitex, which carry agent programs. What the
+# images have in common (TeX, fonts, repeated downloads) is in parts/, used by
+# the recipes of all of them.
+#
+# Python is in /usr/local, not in a virtual environment: SciTeX Hub sets PATH
+# itself, a login shell resets it, and `pip install` falls back to the user's
+# home, which is kept between sessions.
+
+Bootstrap: docker
+# python:3.12-slim-trixie (Debian 13), pinned by digest; bump it deliberately.
+From: python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+
+%files
+    parts /opt/.scitex-build/parts
+    workspace /opt/.scitex-build/workspace
+
+%post
+    set -e
+    export DEBIAN_FRONTEND=noninteractive
+    # In an unprivileged build /tmp is the host's: use a folder of the image.
+    export TMPDIR=/opt/.sac-build-tmp
+    mkdir -p "$TMPDIR"
+    chmod 1777 "$TMPDIR"
+    trap 'rm -rf /opt/.sac-build-tmp /opt/.scitex-build' EXIT
+    PARTS=/opt/.scitex-build/parts
+    WORKSPACE=/opt/.scitex-build/workspace
+    . "$PARTS/downloads.sh"
+
+    # ---- 1. Command line tools and fonts --------------------------------
+    apt-get update
+    apt-get install -y --no-install-recommends \
+        bash-completion ca-certificates curl wget git git-lfs openssh-client \
+        rsync build-essential pkg-config \
+        vim nano less file tree screen tmux htop procps parallel \
+        zip unzip bzip2 xz-utils jq ripgrep fd-find sqlite3 \
+        ghostscript graphviz pandoc \
+        locales tzdata libglib2.0-0t64 \
+        fontconfig fonts-dejavu-core fonts-liberation
+    ln -sf "$(command -v fdfind)" /usr/local/bin/fd
+    sed -i -E 's/^# ((en_US|ja_JP)\.UTF-8 UTF-8)/\1/' /etc/locale.gen
+    locale-gen
+
+    # ---- 2. Python packages ---------------------------------------------
+    # The names in left-out.txt get a condition that is never true, so they
+    # are not installed even when another package asks for them.
+    python -m pip install --no-cache-dir --root-user-action=ignore --upgrade pip uv
+    sed -E 's/[[:space:]]*#.*//; /^$/d; s/$/ ; sys_platform == "never"/' \
+        "$WORKSPACE/left-out.txt" > "$TMPDIR/overrides.txt"
+    # trial-sources.txt is empty in a real build. In a trial build it names
+    # another source for a package that is not on PyPI yet; the versions in
+    # requirements.txt still apply.
+    cat "$WORKSPACE/trial-sources.txt" >> "$TMPDIR/overrides.txt"
+    export UV_HTTP_TIMEOUT=600
+    try_again uv pip install --system --no-cache \
+        -r "$WORKSPACE/requirements.txt" \
+        --overrides "$TMPDIR/overrides.txt"
+
+    # ---- 3. TeX, declared by scitex-writer ------------------------------
+    scitex-dev ecosystem system-deps validate-superset \
+        --baseline "$PARTS/tex-packages.txt" \
+        || { echo "FATAL: scitex-writer no longer asks for all of TeX (see above)" >&2; exit 1; }
+    scitex-dev ecosystem system-deps install --yes
+    fc-cache -f
+    sh "$PARTS/japanese-papers.sh"
+    sh "$PARTS/japanese-figures.sh" /usr/local/bin/python
+
+    # ---- 4. Is it what was promised? ------------------------------------
+    python "$WORKSPACE/check_image.py" \
+        "$WORKSPACE/requirements.txt" "$WORKSPACE/left-out.txt"
+    sh "$WORKSPACE/try-image.sh"
+
+    # ---- 5. Where SciTeX Hub mounts things ------------------------------
+    mkdir -p /project /datasets /job /run/jupyter /home/jovyan \
+        /workspace /work /scratch /logs /opt/dev
+    cp -f "$WORKSPACE/profile.sh" /etc/profile.d/scitex-workspace.sh
+    if [ -s "$WORKSPACE/trial-sources.txt" ]; then
+        cp -f "$WORKSPACE/trial-sources.txt" /TRIAL-NOT-FOR-CUSTOMERS
+    fi
+
+    # ---- 6. Compile once ------------------------------------------------
+    # The image is read-only: without this every session compiles all imports.
+    python -m compileall -q -j 0 /usr/local/lib/python3.12/site-packages \
+        || echo "WARN: some files could not be compiled (listed above)" >&2
+
+    # ---- 7. Clean up ----------------------------------------------------
+    # No program may give a customer more rights than they have.
+    find / -xdev \( -perm -4000 -o -perm -2000 \) -type f -exec chmod ug-s {} +
+    rm -rf /var/lib/apt/lists/* /root/.cache /root/.scitex /root/.config
+
+%environment
+    export LANG=en_US.UTF-8
+    export LC_ALL=en_US.UTF-8
+    export PATH=/usr/local/bin:$PATH
+
+%test
+    set -e
+    python --version
+    jupyter lab --version
+    git --version
+
+%runscript
+    if [ $# -eq 0 ]; then exec /bin/bash -l; fi
+    exec "$@"
+
+%labels
+    org.scitex.image scitex-workspace
+    org.scitex.recipe https://github.com/scitex-ai/scitex-agent-container
+
+%help
+    SciTeX Workspace: Python 3.12, JupyterLab, the SciTeX packages, scientific
+    Python packages, git and TeX with Japanese fonts.

@@ -41,7 +41,8 @@ Delegates the heavy lifting to [`scitex-container`](https://github.com/ywatanabe
 
 | Command | Purpose |
 |---|---|
-| `sac image build [base\|scitex] [--sandbox]` | Build a layered Apptainer image. Default target: `base`. `--sandbox` builds a writable rootfs directory instead of an immutable SIF. Sac is apptainer-only since 2026-05-13 — no `--runtime` flag. |
+| `sac image build [base\|scitex\|workspace] [--sandbox]` | Build an Apptainer image. Default: `base`. `workspace`: for SciTeX Hub customers, no agents. `--sandbox`: writable directory. |
+| `sac image verify-no-secrets IMAGE` | Look for keys and own names. |
 | `sac image create-sandbox SOURCE --yes` | Create sandbox; `--dry-run` previews arguments. |
 | `sac image update SANDBOX [-p PKG] --yes` | Upgrade sandbox packages (default `scitex[all]`); `--dry-run` previews arguments offline. |
 | `sac image freeze SANDBOX OUT.sif` | Bake a sandbox back into an immutable SIF. |

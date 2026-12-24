@@ -28,6 +28,7 @@ Built artifacts live under `~/.scitex/agent-container/containers/`, never in git
 ```bash
 sac image build           # :base SIF (default; OS + dev tools, ~15-25 min)
 sac image build scitex    # :scitex SIF (FROM :base + scitex[all], ~10-20 min)
+sac image build workspace # image for customers of SciTeX Hub: no agent, no SAC
 sac image build --sandbox # writable sandbox dir instead of frozen SIF
 ```
 

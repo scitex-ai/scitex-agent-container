@@ -7,6 +7,14 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `sac image build workspace` builds `scitex-workspace`, the image that customers of
+  SciTeX Hub get in the Workspace console: JupyterLab, the SciTeX packages, TeX with
+  Japanese fonts, and no agent program. The build stops when a package is older than
+  promised (scitex-stats 1.4.2: older ones compute wrong p-values) or when a package
+  of an agent is in it. A package list and a sha256 are written beside the image.
+- `sac image verify-no-secrets IMAGE [--json]` reads every file of an image and reports
+  keys, tokens, git histories, private packages and own addresses by path, never by
+  value. Exit status 0 clean, 1 found, 3 could not check.
 - Skill page `36_agent-names.md`: an agent that works on a schedule has its rhythm as the
   first word of its name (`daily-scitex-tester`).
 - The agent image can compile Japanese and Chinese papers: `texlive-lang-cjk`,

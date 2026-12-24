@@ -59,20 +59,9 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
     mkdir -p "$TMPDIR"
     chmod 1777 "$TMPDIR"
     trap 'rm -rf /opt/.sac-build-tmp' EXIT
-    # One dropped connection must not throw away the whole build: downloads are
-    # tried again. cargo does not retry a TLS error of git, hence the function.
-    printf 'retry = 5\nretry-connrefused\n' > "$TMPDIR/.curlrc"
-    export CURL_HOME="$TMPDIR"
-    echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-sac-retries
-    try_again() {
-        attempt=1
-        until "$@"; do
-            [ "$attempt" -lt 5 ] || return 1
-            echo "attempt $attempt failed, trying again: $*" >&2
-            sleep $((attempt * ${SAC_RETRY_WAIT:-15}))
-            attempt=$((attempt + 1))
-        done
-    }
+    # What the images have in common is in containers/parts. This one gives
+    # try_again() and makes curl and apt try again.
+    . /opt/scitex-agent-container-src/src/scitex_agent_container/containers/parts/downloads.sh
 
     # ---- 1. apt: system packages ---------------------------------------
     # Dev-CLIs ship from apt where Ubuntu 24.04 carries them — faster
