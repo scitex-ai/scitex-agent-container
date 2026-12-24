@@ -140,6 +140,7 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A spec that declares `SAC_LISTEN_BEARER` in `spec.env` (any placeholder) starts its agent without the host-wide key of `sac listen`. sac used to overwrite the declared value.
 - The lint rule STX-SAC004 no longer stops with a ValueError on Python 3.11 when a
   function holds an f-string with a full-width space or another character that needs
   an escape.
