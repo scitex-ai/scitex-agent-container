@@ -6,8 +6,9 @@
 The agent definition names no paper, no folder and no task, so one committed
 definition serves many tasks, also at the same time. Each call derives a
 one-time instance of it (:func:`task_config`): its own name, ``/task`` as the
-working directory, and Claude Code in print mode with the task on stdin. The
-program ends by itself when the task is done, so nobody watches a screen.
+working directory, and the harness in the mode that reads one task on stdin
+(:mod:`._one_task`). The program ends by itself when the task is done, so
+nobody watches a screen.
 
 The agent sees::
 
@@ -27,7 +28,6 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import json
 import os
 import secrets
 import shutil
@@ -37,6 +37,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from ._layout import RunPaths, run_link
+from ._one_task import closing_record, conversation_dir, harness_of, set_one_task
 from ._outcome import atomic_write_json, atomic_write_text, read_json
 
 __all__ = [
@@ -60,8 +61,8 @@ EXIT_CODES = {
     "could-not-start": 96,
     "timeout": 124,
 }
-#: Claude Code: answer one prompt (from stdin), print one JSON record, end.
-_PRINT_FLAGS = ("--print", "--output-format=json")
+#: The harnesses that can work on one task and end.
+_HARNESSES = ("anthropic", "codex")
 
 
 @dataclass(frozen=True)
@@ -144,9 +145,11 @@ def build_task(
     name = getattr(config, "name", "?")
     if getattr(config, "sandbox", None) is None:
         raise _bad(f"{name} is not a sealed agent (its spec has no `sandbox:`)")
-    harness = str(getattr(config, "harness", "") or "")
-    if harness != "anthropic":
-        raise _bad(f"{name} uses {harness!r}; only Claude Code can run one task")
+    if harness_of(config) not in _HARNESSES:
+        raise _bad(
+            f"{name} uses {harness_of(config)!r}; only Claude Code and Codex agents "
+            "can run one task"
+        )
     source = Path(input_dir).expanduser().resolve()
     if not source.is_dir():
         raise _bad(f"--input {str(input_dir)!r} is not a folder")
@@ -207,8 +210,6 @@ def _named(config: Any, name: str) -> Any:
 
 def task_config(config: Any, name: str, task_dir: Path, input_dir: Path) -> Any:
     """The one-time instance of ``config`` that runs a single task."""
-    from ..config._types import StartupCommand
-
     one = _named(config, name)
     one.workdir = C_TASK
     one.apptainer.binds = [
@@ -218,13 +219,7 @@ def task_config(config: Any, name: str, task_dir: Path, input_dir: Path) -> Any:
         f"{input_dir}:{C_TASK}/inputs:ro",
         f"{task_dir / 'outputs'}:{C_TASK}/outputs:rw",
     ]
-    one.claude.session = "fresh"
-    one.claude.flags = [*(one.claude.flags or []), *_PRINT_FLAGS]
-    # The last startup step: the harness that follows reads the task on stdin.
-    one.startup_commands = [
-        *(one.startup_commands or []),
-        StartupCommand(command=f"exec < {C_TASK}/task.md"),
-    ]
+    set_one_task(one, f"{C_TASK}/task.md")
     return one
 
 
@@ -240,19 +235,11 @@ def _definition(config: Any) -> dict:
     return {"folder": str(folder), "commit": done.stdout.strip() or None}
 
 
-def _answer(rp: RunPaths) -> dict:
-    """The JSON record Claude Code printed at its end; ``{}`` when it did not."""
+def _answer(config: Any, rp: RunPaths) -> dict:
+    """The closing record of the harness; ``{}`` when it printed none."""
     log = rp.out / "stdout.log"
     text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
-    for line in reversed(text.splitlines()):
-        # stx-allow: fallback (reason: a startup command may print other lines)
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(record, dict) and record.get("type") == "result":
-            return record
-    return {}
+    return closing_record(config, text)
 
 
 def _judge(status: int, answer: dict, missing: list[str]) -> tuple[str, str]:
@@ -270,7 +257,7 @@ def _judge(status: int, answer: dict, missing: list[str]) -> tuple[str, str]:
 
 
 def _usage(answer: dict) -> dict:
-    """Working time and token counts, as Claude Code reported them."""
+    """Working time and token counts, as the harness reported them."""
     return {
         "duration_ms": answer.get("duration_ms"),
         "duration_api_ms": answer.get("duration_api_ms"),
@@ -291,7 +278,7 @@ def _missing(outputs: Path, expect: tuple[str, ...]) -> list[str]:
     return missing
 
 
-def _collect(rp: RunPaths, outputs: Path, part: Path) -> None:
+def _collect(rp: RunPaths, outputs: Path, talk: Path, part: Path) -> None:
     """Copy results and evidence into ``part``; links are not followed."""
     for path in _files(outputs):
         target = part / "outputs" / path.relative_to(outputs)
@@ -306,10 +293,9 @@ def _collect(rp: RunPaths, outputs: Path, part: Path) -> None:
     ]:
         if path.is_file():
             shutil.copyfile(path, evidence / path.name)
-    projects = rp.home / ".claude" / "projects"
-    if projects.is_dir() and not projects.is_symlink():
-        for path in _files(projects):
-            target = evidence / "conversation" / path.relative_to(projects)
+    if talk.is_dir() and not talk.is_symlink():
+        for path in _files(talk):
+            target = evidence / "conversation" / path.relative_to(talk)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
 
@@ -372,11 +358,11 @@ def run_agent_task(task: AgentTask, *, launch: Any = _supervise) -> TaskResult:
         config = task_config(task.config, name, task_dir, task.input_dir)
         materialize_workspace(config, state_dir_for_config=state_dir_for_config)
         status = launch(config, state_dir, task.timeout_s)
-        answer = _answer(rp)
+        answer = _answer(config, rp)
         verdict, reason = _judge(status, answer, _missing(outputs, task.expect))
         left_out = [str(p.relative_to(outputs)) for p in _links(outputs)]
         part.mkdir(mode=0o700)
-        _collect(rp, outputs, part)
+        _collect(rp, outputs, conversation_dir(config, rp.home, state_dir), part)
         shutil.rmtree(task_dir)
         outcome = end_run(config, state_dir) or {}
     finally:

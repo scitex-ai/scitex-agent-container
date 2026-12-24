@@ -180,12 +180,13 @@ sac sandbox exec-agent reviewer --input ./paper --prompt-file task.md \
 The agent is defined as usual, with `spec.sandbox`. Every call starts a new
 instance with an empty conversation, so several calls can run at the same time.
 The start passes the same checks as `sac agents start`, including a committed
-definition and the choice of a free account. Only Claude Code agents are supported.
+definition and the choice of a free account. Claude Code and Codex agents are
+supported, so a second reader can come from another model.
 
 | In the agent | Content |
 |---|---|
-| `/task/inputs` | copy of `--input`, read-only; symbolic links are left out and listed in `result.json` |
-| `/task/outputs` | the only place for results; it counts towards `spec.sandbox.run.size` |
+| `/task/inputs` | the `--input` folder, read-only; a symbolic link in it is refused |
+| `/task/outputs` | the only place for results; it counts towards `spec.sandbox.run.size`. Symbolic links are left out and listed in `result.json` |
 
 `--out` must not exist. It appears complete, as the last step:
 
@@ -193,7 +194,7 @@ definition and the choice of a free account. Only Claude Code agents are support
 |---|---|
 | `outputs/` | what the agent wrote |
 | `evidence/` | conversation, network log, `outcome.json`, `inputs.sha256`, the task, its output |
-| `result.json` | status, exit code, reason, working time, tokens per model, commit of the definition, sha256 of the image |
+| `result.json` | status, exit code, reason, working time, tokens per model (Codex reports no working time), commit of the definition, sha256 of the image |
 
 | Exit status | `status` | Meaning |
 |---|---|---|
@@ -205,6 +206,10 @@ definition and the choice of a free account. Only Claude Code agents are support
 | 124 | `timeout` | stopped at `--timeout` |
 
 `finished` says that the files exist. sac does not judge what is in them.
+
+A Codex agent needs an image whose own sac knows this command; an older one ends
+with `agent-failed`. Two readers agree more easily when they are the same model, so
+read a disagreement between Claude Code and Codex, not only their agreement.
 
 ## Limits
 

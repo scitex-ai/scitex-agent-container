@@ -1,12 +1,16 @@
 """Tests for ``runtimes/_apptainer_codex_exec`` — the in-container codex shim.
 
 Only the pure half is exercised here (the MCP translation and the binary
-resolution); ``execv`` replaces the process and is not called by a test.
+resolution). ``execv`` replaces the process, so the one test that needs it
+starts the shim as a program of its own, with ``cat`` in the place of Codex.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 from scitex_agent_container.runtimes._apptainer_codex_exec import (
@@ -339,3 +343,22 @@ def test_every_path_to_hide_reaches_the_mask(tmp_path):
     argv = _hidden_argv([str(program), "resume"], ["/state/a", "/opt/venv-sac"])
     # Assert
     assert argv[3:8] == ["--hide", "/state/a", "--hide", "/opt/venv-sac", "--"]
+
+
+def test_the_task_file_becomes_the_input_of_codex(tmp_path):
+    # Arrange
+    task = tmp_path / "task.md"
+    task.write_text("Count the files.")
+    module = "scitex_agent_container.runtimes._apptainer_codex_exec"
+    argv = [sys.executable, "-m", module, "--stdin", str(task), "--"]
+    # Act
+    done = subprocess.run(
+        argv,
+        env={**os.environ, CODEX_BIN_ENV: "/bin/cat"},
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # Assert
+    assert done.stdout == "Count the files."

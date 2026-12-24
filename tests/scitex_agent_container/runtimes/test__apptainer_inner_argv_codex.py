@@ -496,3 +496,21 @@ def test_a_sealed_start_imports_nothing_from_the_working_folder():
     starter = _sealed_starter()
     # Assert
     assert starter[:2] == [python, "-I"]
+
+
+def test_one_task_runs_without_a_screen_and_without_an_old_session():
+    # Arrange
+    config = _config(session="continue")
+    setattr(config, "_one_task", "/task/task.md")
+    # Act
+    argv = codex_tui_argv(config)
+    # Assert
+    start = argv.index("--stdin")
+    assert argv[start : start + 6] == [
+        "--stdin",
+        "/task/task.md",
+        "--",
+        "exec",
+        "--json",
+        "--skip-git-repo-check",
+    ]

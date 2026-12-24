@@ -131,10 +131,10 @@ def test_an_agent_that_is_not_sealed_is_refused(folder):
 
 def test_another_harness_is_refused(folder):
     # Arrange
-    config = _config(harness="codex")
+    config = _config(harness="hermes")
     # Act
     # Assert
-    with pytest.raises(ValueError, match="only Claude Code"):
+    with pytest.raises(ValueError, match="only Claude Code and Codex"):
         _task(folder, config)
 
 
@@ -216,7 +216,7 @@ def test_the_closing_record_is_found_behind_other_output(tmp_path):
     rp.out.mkdir()
     (rp.out / "stdout.log").write_text(f"bootstrap\n[1]\n{json.dumps(DONE)}\n")
     # Act
-    answer = _answer(rp)
+    answer = _answer(_config(), rp)
     # Assert
     assert answer == DONE
 
@@ -258,7 +258,7 @@ def collected(tmp_path) -> Path:
     (rp.home / ".claude/projects/-task/a.jsonl").write_text("{}\n")
     part = tmp_path / "part"
     part.mkdir()
-    _collect(rp, outputs, part)
+    _collect(rp, outputs, rp.home / ".claude/projects", part)
     return part
 
 
