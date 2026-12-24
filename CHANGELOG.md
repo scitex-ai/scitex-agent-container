@@ -67,6 +67,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- Claude Code no longer updates itself inside an agent. Each update put 312 MB
+  into the agent's layer and was never used, because the image's version comes
+  first. sac had set a variable name that Claude Code does not know.
 - `sac agents relocate` takes the sub-agents and long tool results of a
   conversation to the other host. Before, they stayed behind and an earlier
   sub-agent could not be continued.

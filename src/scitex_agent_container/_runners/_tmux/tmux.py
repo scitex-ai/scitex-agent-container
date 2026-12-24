@@ -162,7 +162,7 @@ class TmuxManager:
             f"cd '{workdir}' || exit 1\n"
             f"{venv_activate}"
             f"{env_exports}\n"
-            f"export CLAUDE_DISABLE_AUTO_UPDATE=1\n"
+            f"export DISABLE_AUTOUPDATER=1\n"
             f"{env_snapshot_shell_line(session_name)}"
             f"exec {f'{launch_prefix} ' if launch_prefix else ''}{command}\n"
         )

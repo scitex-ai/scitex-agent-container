@@ -59,7 +59,9 @@ class TuiSessionStartMixin:
         """
         del no_preflight, foreground, one_shot
         name = session_name_for(config)
-        live_now = [c for c in candidate_session_names_for(config) if self._mux.exists(c)]
+        live_now = [
+            c for c in candidate_session_names_for(config) if self._mux.exists(c)
+        ]
         # Duplicate-session guard: no-op idempotently (outside --force/--dry-run)
         # instead of relaunching over a live session, and say so LOUDLY.
         # BOTH names are checked: a legacy ``tui-<name>`` session from before
@@ -87,9 +89,7 @@ class TuiSessionStartMixin:
         if not dry_run:
             from ._native_tui_admission import preflight_native_tui
 
-            preflight_native_tui(
-                config, production=self._production_command_builder
-            )
+            preflight_native_tui(config, production=self._production_command_builder)
         if force:
             for stale in live_now:
                 self._mux.stop(stale)
@@ -186,7 +186,7 @@ class TuiSessionStartMixin:
                 command=command,
                 workdir=str(workdir),
                 session_env={
-                    "CLAUDE_DISABLE_AUTO_UPDATE": "1",
+                    "DISABLE_AUTOUPDATER": "1",
                     "SAC_TMUX_BOOT_STDERR_PATH": str(boot_stderr_log),
                     "SAC_TMUX_START_DIAGNOSTICS_PATH": str(
                         state_dir_for_config(config) / "tmux.start.json"
