@@ -56,6 +56,21 @@ def agent_token_env_flags(state_dir) -> list[str]:
     return ["--env", f"{AGENT_TOKEN_ENV}={stage_agent_token(state_dir)}"]
 
 
+def sends_to_nobody(config) -> bool:
+    """True when the spec denies every outgoing message.
+
+    The listener key is host-wide: whoever holds it can call every route of
+    ``sac listen``. An agent with ``comms.outbound`` ``siblings: deny`` and
+    ``parent: deny`` addresses nobody, so it is launched without the key.
+    Its inbound turns do not need it (the host's turn bridge delivers them).
+    """
+    outbound = getattr(getattr(config, "comms", None), "outbound", None)
+    return (
+        getattr(outbound, "siblings", "allow") == "deny"
+        and getattr(outbound, "parent", "allow") == "deny"
+    )
+
+
 def listen_env_flags(
     config, *, include_listener: bool = True, state_dir=None
 ) -> list[str]:
@@ -217,6 +232,8 @@ def listen_env_flags(
     channels = list(getattr(claude_spec, "channels", None) or [])
     wants_bus = any(str(c).strip() == "server:sac" for c in channels)
 
+    if include_listener and not wants_bus and sends_to_nobody(config):
+        return flags
     if include_listener:
         bearer = _read_listen_bearer()
         if bearer:
@@ -245,4 +262,4 @@ def listen_env_flags(
     return flags
 
 
-__all__ = ["agent_token_env_flags", "listen_env_flags"]
+__all__ = ["agent_token_env_flags", "listen_env_flags", "sends_to_nobody"]

@@ -269,3 +269,44 @@ def test_listen_env_flags_uv_project_environment_follows_an_env_token(
     idx = flags.index("UV_PROJECT_ENVIRONMENT=/uvwork/venv-agent")
     # Assert
     assert flags[idx - 1] == "--env"
+
+
+def _with_outbound(siblings: str, parent: str) -> SimpleNamespace:
+    outbound = SimpleNamespace(siblings=siblings, parent=parent)
+    return SimpleNamespace(
+        claude=SimpleNamespace(channels=[]), comms=SimpleNamespace(outbound=outbound)
+    )
+
+
+@pytest.fixture
+def listener_key(sandboxed_home: Path) -> str:
+    """A real key file of ``sac listen`` below the sandboxed ``$HOME``."""
+    from scitex_agent_container.runtimes._apptainer_build import _listen_token_path
+
+    path = Path(_listen_token_path())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("key-of-the-listener", encoding="utf-8")
+    return "key-of-the-listener"
+
+
+def test_agent_that_may_send_to_nobody_gets_no_listener_key(listener_key: str) -> None:
+    # Arrange
+    config = _with_outbound("deny", "deny")
+    # Act
+    flags = listen_env_flags(config)
+    # Assert
+    assert not [f for f in flags if listener_key in f]
+
+
+@pytest.mark.parametrize(
+    "siblings,parent", [("allow", "allow"), ("deny", "allow"), ("allow", "deny")]
+)
+def test_agent_that_may_send_to_somebody_gets_the_listener_key(
+    listener_key: str, siblings: str, parent: str
+) -> None:
+    # Arrange
+    config = _with_outbound(siblings, parent)
+    # Act
+    flags = listen_env_flags(config)
+    # Assert
+    assert [f for f in flags if listener_key in f]
