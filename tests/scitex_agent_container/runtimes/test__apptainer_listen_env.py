@@ -297,6 +297,18 @@ def test_spec_that_declares_the_listener_key_keeps_its_own_value(
     assert not [f for f in flags if listener_key in f]
 
 
+def test_declared_listener_key_wins_with_the_sac_channel_too(
+    listener_key: str,
+) -> None:
+    # Arrange
+    config = _with_env({"SAC_LISTEN_BEARER": "withheld"})
+    config.claude.channels.append("server:sac")
+    # Act
+    flags = listen_env_flags(config)
+    # Assert
+    assert not [f for f in flags if listener_key in f]
+
+
 def test_spec_that_does_not_declare_it_gets_the_listener_key(listener_key: str) -> None:
     # Arrange
     config = _with_env({"PGUSER": "somebody"})

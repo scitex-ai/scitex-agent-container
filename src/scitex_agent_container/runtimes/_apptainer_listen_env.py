@@ -63,6 +63,8 @@ def spec_replaces_listener_key(config) -> bool:
     ``sac listen``. ``spec.env`` wins over what sac injects, so a spec that
     declares the variable (any placeholder) starts its agent without the key.
     Inbound turns do not need it; the turn bridge on the host delivers them.
+    Without it the agent cannot send to other agents. This holds with the
+    ``server:sac`` channel too, which every Claude agent has by default.
     """
     return "SAC_LISTEN_BEARER" in (getattr(config, "env", None) or {})
 
@@ -228,7 +230,7 @@ def listen_env_flags(
     channels = list(getattr(claude_spec, "channels", None) or [])
     wants_bus = any(str(c).strip() == "server:sac" for c in channels)
 
-    if include_listener and not wants_bus and spec_replaces_listener_key(config):
+    if include_listener and spec_replaces_listener_key(config):
         return flags
     if include_listener:
         bearer = _read_listen_bearer()
