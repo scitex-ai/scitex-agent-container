@@ -576,7 +576,9 @@ def agent_restart(
             config_path, engine_override=engine_override
         )
         preflight_workspace_from_config_path(
-            config_path, engine_override=engine_override
+            config_path,
+            engine_override=engine_override,
+            session_override=session_override,
         )
 
     if prepared_hermes_route is not None:

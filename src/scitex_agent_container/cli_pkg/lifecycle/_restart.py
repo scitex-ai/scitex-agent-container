@@ -272,7 +272,8 @@ def _restart_one(
         "provider, unset auth env var, unknown harness), FAILS the restart "
         "naming what could not be honoured; sac never falls back to "
         "another engine. Reachability is not probed unless "
-        "SAC_ENGINE_PROBE=1. Single-agent, local-leg only: a batch "
+        "SAC_ENGINE_PROBE=1. Between Claude Code and Codex the conversation "
+        "goes along (see convert-history). Single-agent, local-leg only: a batch "
         "selection, or an agent that lives on a peer or must be brokered "
         "to the host, fails loud with the command to run there."
     ),

@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import tempfile
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -102,6 +103,11 @@ def _place(short: Shortened, name: str, home: Path) -> None:
     (folder / name).write_text("\n".join(short.lines) + "\n", encoding="utf-8")
 
 
+def _id_taken(out: Path, session_id: str) -> bool:
+    """Whether ``out`` holds this session, in whatever folder."""
+    return any(session_id in path.name for path in out.rglob("*.jsonl"))
+
+
 def convert_history(
     session: Path,
     target: str,
@@ -110,12 +116,14 @@ def convert_history(
     workdir: Path | None = None,
     converter: Path | None = None,
     sha256: str = CONVERTER_SHA256,
+    new_id_if_taken: bool = False,
 ) -> Converted:
     """Write ``session`` as a ``target`` session under ``out``.
 
     ``out`` is the folder the target harness reads: ``~/.claude/projects`` for
     Claude Code, ``$CODEX_HOME/sessions`` for Codex. An existing file is not
-    replaced.
+    replaced: the conversion fails, or with ``new_id_if_taken`` the copy gets a
+    new session id.
 
     Claude Code finds a session only from the folder it was held in. Give
     ``workdir`` when the new agent works in another folder than the old one.
@@ -158,6 +166,12 @@ def convert_history(
         if workdir is not None and target == "claude":
             folder = encode_claude_project(str(workdir.expanduser().resolve()))
             destination = out.expanduser() / folder / files[0].name
+        session_id, content = short.session_id, files[0].read_bytes()
+        if new_id_if_taken and _id_taken(out.expanduser(), session_id):
+            session_id = str(uuid.uuid4())
+            content = content.replace(short.session_id.encode(), session_id.encode())
+            name = destination.name.replace(short.session_id, session_id)
+            destination = destination.with_name(name)
         destination.parent.mkdir(parents=True, exist_ok=True)
         try:
             handle = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -166,5 +180,5 @@ def convert_history(
                 f"{destination} exists already and is not replaced"
             ) from exc
         with os.fdopen(handle, "wb") as stream:
-            stream.write(files[0].read_bytes())
-    return Converted(destination, short.session_id, short.source, short.summary)
+            stream.write(content)
+    return Converted(destination, session_id, short.source, short.summary)

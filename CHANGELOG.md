@@ -14,6 +14,11 @@ versioning follows [SemVer](https://semver.org/).
   may use; the start is refused without the list. Before, it was offered tools
   that publish pages or message other sessions through the model's own host, past
   the network seal. Connectors of the account are off as well.
+- An agent keeps its conversation when it changes between Claude Code and Codex:
+  `sac agents restart NAME --engine KEY` converts the newest conversation and goes
+  on with it, and the same on the way back. The older session is never changed.
+  If it cannot be converted, a restart is refused while the agent still runs;
+  `--fresh` begins empty. Needs `txcript`, see `sac agents convert-history --help`.
 - `sac agents convert-history` writes a Claude Code session as a Codex session,
   or the reverse, so an agent can change its harness and keep its conversation.
   It keeps the session id, shortens the copy to what fits a context window and
