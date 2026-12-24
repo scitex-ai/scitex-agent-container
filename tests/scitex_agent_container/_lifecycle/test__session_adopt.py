@@ -61,12 +61,24 @@ def test_a_transcript_the_agent_already_has_is_kept(
     assert own.read_bytes() == _LINE * 3
 
 
-def test_an_unknown_session_copies_nothing(
-    tmp_path: Path, config: AgentConfig
-) -> None:
+def test_an_unknown_session_copies_nothing(tmp_path: Path, config: AgentConfig) -> None:
     # Arrange
     empty = tmp_path / "nobody"
     # Act
     target = adopt_host_transcript(config, tmp_path / "state", _ID, empty)
     # Assert
     assert target is None
+
+
+def test_the_subagents_of_the_session_come_along(
+    tmp_path: Path, config: AgentConfig, host: Path
+) -> None:
+    # Arrange
+    folder = host / f".claude/projects/-home-me-elsewhere/{_ID}/subagents"
+    folder.mkdir(parents=True)
+    (folder / "agent-a1.jsonl").write_bytes(_LINE)
+    # Act
+    target = adopt_host_transcript(config, tmp_path / "state", _ID, host)
+    # Assert
+    copied = target.with_suffix("") / "subagents/agent-a1.jsonl"
+    assert copied.read_bytes() == _LINE
