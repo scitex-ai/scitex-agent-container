@@ -20,7 +20,8 @@ FLOW:
    ``resolve_group_name`` and refuse with 403 unless it is one of
    ``ELIGIBLE_GROUPS`` (developer, researcher, privileged). The operator
    explicitly scoped arbitrary host-exec to developer + researcher
-   (2026-07-01 Q1a) and added ``privileged`` on 2026-07-02.
+   (2026-07-01 Q1a) and added ``privileged`` on 2026-07-02. A caller whose spec
+   has ``host_programs`` is then held to that list (:mod:`._host_exec_programs`).
 4. Execute the child — no shell, argv list only. Capture stdout/stderr, honour
    an optional timeout, return exit_code + duration. See "WHY THIS ENDPOINT
    WEDGED" below for the three guards that bound it.
@@ -103,6 +104,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
+from dataclasses import replace
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -132,6 +134,7 @@ from ._host_exec_inflight import (
     register_inflight,
     unregister_inflight,
 )
+from ._host_exec_programs import program_refusal, resolve_host_programs
 from ._plane_restart_detach import (
     PLANE_RESTART_DELAY_S,
     plane_restart_log_path,
@@ -170,6 +173,7 @@ async def host_exec(
     group_resolver=resolve_group_names,
     registration_probe=comms_policy_row_exists,
     audit_writer=_append_audit,
+    program_resolver=resolve_host_programs,
     require_agent_token: bool | None = None,
 ) -> JSONResponse:
     """``POST /v1/host_exec`` — see module docstring for the full contract.
@@ -312,6 +316,13 @@ async def host_exec(
                 f"{cause}. Store consulted: {store.locator}"
             )
         )
+
+    # The caller's own list of permitted programs; it only narrows the gate above.
+    refusal = program_refusal(caller, argv, cwd_raw, extra_env, program_resolver)
+    if refusal is not None:
+        resolved = replace(resolved, refusal=refusal)
+        audit_writer(refusal_audit_entry(resolved, claimed_caller, argv, cwd_raw))
+        return deny_response(reason=refusal)
 
     # ---- 3. Execute --------------------------------------------------------
     merged_env: dict[str, str] | None

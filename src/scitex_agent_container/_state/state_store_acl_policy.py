@@ -91,6 +91,7 @@ __all__ = [
     "apply_may_spawn_gate",
     "comms_policy_row_exists",
     "read_comms_policy",
+    "read_host_programs",
     "record_comms_policy",
     "rename_comms_policy",
     "retire_comms_policy",
@@ -162,6 +163,7 @@ def record_comms_policy(
     may_spawn: bool = True,
     group_name: str = "",
     group_names=None,
+    host_programs: list[list[str]] | None = None,
 ) -> None:
     """Upsert the Phase-3 per-spec ACL policy for ``name``.
 
@@ -184,6 +186,9 @@ def record_comms_policy(
     together — that is what keeps them from disagreeing. ``group_names``
     defaults to ``None``, which stores the PRIMARY alone, so an existing
     caller that passes only ``group_name`` keeps its exact old meaning.
+
+    ``host_programs`` is ``spec.host_programs``: ``None`` = the spec has no
+    such list, ``[]`` = no host command. Read by :func:`read_host_programs`.
 
     A record RETIRED by :func:`retire_comms_policy` (or by a rename) is
     un-hidden here: re-publishing a policy for a name is exactly the
@@ -217,6 +222,10 @@ def record_comms_policy(
     else:
         encoded_groups = join_group_names([*group_names, primary])
 
+    from ..config._host_programs import encode_host_programs
+
+    encoded_programs = encode_host_programs(host_programs)
+
     from scitex_dev.store import ANY_REVISION
 
     store = _open()
@@ -235,6 +244,7 @@ def record_comms_policy(
                 "may_spawn": bool(may_spawn),
                 "group_name": primary,
                 "group_names": encoded_groups,
+                "host_programs": encoded_programs,
                 "updated_at": time.time(),
             },
             # ANY_REVISION, not NEW_RECORD: this verb is an UPSERT by
@@ -276,6 +286,21 @@ def read_comms_policy(*, name: str) -> dict[str, Any]:
     if row is None:
         return dict(DEFAULT_COMMS_POLICY)
     return decode_policy(row.values)
+
+
+def read_host_programs(*, name: str) -> str | None:
+    """The stored text of ``name``'s ``spec.host_programs``.
+
+    ``None`` = no live record, ``""`` = the spec has no such list. Kept out of
+    :func:`read_comms_policy`, which answers a missing record with all-allow
+    defaults: here a missing record must stay visible so the caller refuses.
+    """
+    store = _open()
+    try:
+        row = store.get({"name": name})
+    finally:
+        store.close()
+    return None if row is None else str(row.values.get("host_programs") or "")
 
 
 def comms_policy_row_exists(*, name: str) -> bool:

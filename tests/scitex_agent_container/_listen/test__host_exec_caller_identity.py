@@ -41,6 +41,11 @@ class _FakeRequest:
         return self._body
 
 
+def _no_list(*, name: str) -> None:
+    """The caller's spec has no ``host_programs``."""
+    return None
+
+
 def _run(coro):
     loop = asyncio.new_event_loop()
     try:
@@ -63,6 +68,7 @@ def _call(req: _FakeRequest, *, require_agent_token: bool = False):
             req,
             group_resolver=_groups,
             audit_writer=audit.append,
+            program_resolver=_no_list,
             require_agent_token=require_agent_token,
         )
     )

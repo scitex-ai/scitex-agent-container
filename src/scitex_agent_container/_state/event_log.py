@@ -10,10 +10,14 @@ consumers (``agent_meta.collect_rich``) can surface recent tool calls
 Design rules
 ------------
 - **Non-agentic.** Pure file I/O plus a tiny regex on the payload.
-- **Non-blocking.** Writes are O(1); a rotation pass runs only when
-  the file exceeds the cap.
-- **Stdlib only.** ``json``, ``pathlib``, ``fcntl`` for the advisory
-  lock. No psutil / requests.
+- **Written directly.** The hook waits for the write (about a
+  millisecond), so an event is on file before the tool runs. Nothing can be
+  lost between a queue and the file, and events keep their order.
+- **One writer at a time.** Appending and trimming to the cap happen under one
+  lock; parallel tool calls lose no event.
+- **Cheap to import.** ``event ingest`` runs on every tool call of every agent
+  and loads this module without the CLI (``_scitex_agent_container_bootstrap``).
+  Only the standard library and ``local_state`` belong at the top.
 - **Fail-closed.** Any exception inside the hook handler is swallowed
   so hooks can never break the agent session.
 """
@@ -24,11 +28,15 @@ import fcntl
 import json
 import os
 import re
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 from scitex_config._ecosystem import local_state as _local_state
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:  # loading ``typing`` is slow, and this runs as a hook
+    from typing import Any
 
 DEFAULT_CAP_LINES = 500
 PREVIEW_MAX_CHARS = 300
@@ -157,21 +165,57 @@ def append_event(
             record["stop_hook_active"] = bool(payload.get("stop_hook_active"))
 
         line = json.dumps(record, separators=(",", ":")) + "\n"
-        with open(path, "a", encoding="utf-8") as f:
-            try:
-                fcntl.flock(f.fileno(), fcntl.LOCK_EX)
-                f.write(line)
-            finally:
-                # stx-allow: fallback (reason: unlock failure after write is
-                # non-fatal — other processes will time out and re-acquire)
-                try:
-                    fcntl.flock(f.fileno(), fcntl.LOCK_UN)
-                except Exception:  # stx-allow: fallback (reason: file lock release best-effort — flock errors must not block agent)
-                    pass
-        _rotate_if_large(path)
+        while not _append_line(path, line):
+            pass
     # stx-allow: fallback (reason: fail-closed event append — hook invocations must never raise)
     except Exception:
         # Fail-closed: never break the agent session.
+        pass
+
+
+def _append_line(path: Path, line: str) -> bool:
+    """Append under the lock; False if another writer has replaced the file.
+
+    A writer that waited for the lock may hold the file from before a rotation.
+    A line written there would be gone, so the caller opens the file again.
+    """
+    with open(path, "a", encoding="utf-8") as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        if not path.exists() or not os.path.samestat(os.fstat(f.fileno()), path.stat()):
+            return False
+        f.write(line)
+        f.flush()
+        _rotate_if_large(path)
+    return True
+
+
+def resolve_agent(flag: str = "") -> str:
+    """The agent an event belongs to: flag, environment, name of the folder."""
+    if flag:
+        return flag
+    for key in ("SCITEX_AGENT_CONTAINER_AGENT", "CLAUDE_AGENT_ID"):
+        val = os.environ.get(key)
+        if val:
+            return val
+    # stx-allow: fallback (reason: cwd may be inaccessible in sandboxed environments; the event is then stored under this name)
+    try:
+        return Path.cwd().name or "anonymous-agent"
+    except Exception:  # stx-allow: fallback (reason: an event must never stop the tool call it describes)
+        return "anonymous-agent"
+
+
+def ingest_stdin(kind: str, agent: str = "") -> None:
+    """Store the hook payload on stdin as one event. Never raises."""
+    # stx-allow: fallback (reason: hook handler must never crash the host agent; any error in stdin read, JSON parse, or event append is swallowed so the tool call is not aborted)
+    try:
+        raw = sys.stdin.read() or "{}"
+        # stx-allow: fallback (reason: Claude Code may send malformed JSON in some hook payloads; preserving raw text up to 500 chars is better than dropping the event entirely)
+        try:
+            payload = json.loads(raw)
+        except Exception:  # stx-allow: fallback (reason: an event must never stop the tool call it describes)
+            payload = {"raw": raw[:500]}
+        append_event(resolve_agent(agent), kind.lower(), payload)
+    except Exception:  # stx-allow: fallback (reason: an event must never stop the tool call it describes)
         pass
 
 

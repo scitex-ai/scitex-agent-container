@@ -17,32 +17,6 @@ import os
 import re
 import shlex
 import sys
-
-try:
-    import scitex_logging as slogging
-
-    log = slogging.getLogger(__name__)
-except ImportError:  # standalone copy without sac installed
-    class _StderrFallback:
-        """Minimal log-surface writing verbatim lines to stderr.
-
-        Used only when ``scitex_logging`` is not importable (standalone
-        copy on agent $HOME / bare SIF). Diagnostics go to stderr —
-        never stdout, which carries protocol frames.
-        """
-
-        @staticmethod
-        def _write(message: str) -> None:
-            sys.stderr.write(f"{message}\n")
-            sys.stderr.flush()
-
-        def error(self, message: str) -> None:
-            self._write(message)
-
-        warning = error
-        info = error
-
-    log = _StderrFallback()
 from collections.abc import Iterator, Sequence
 
 DENY = 2
@@ -68,6 +42,25 @@ _LONG_OPTIONS_WITH_ARGUMENT = frozenset(
         "--env",
     }
 )
+
+
+class _StderrFallback:
+    """Writes lines to stderr, never to stdout, which carries protocol frames."""
+
+    @staticmethod
+    def error(message: str) -> None:
+        sys.stderr.write(f"{message}\n")
+        sys.stderr.flush()
+
+
+def _log():
+    """The logger for a refusal; loaded only then, because loading is slow."""
+    try:
+        import scitex_logging as slogging
+
+        return slogging.getLogger(__name__)
+    except ImportError:  # standalone copy without sac installed
+        return _StderrFallback
 
 
 def _tokens(command: str) -> list[str]:
@@ -159,7 +152,7 @@ def main() -> int:
     if pattern is None:
         return ALLOW
 
-    log.error(
+    _log().error(
         "BLOCKED by deny_self_matching_pgrep_wait.sh: this looping "
         f"`pgrep -f` pattern matches the waiter's own command line: {pattern!r}\n\n"
         "After the intended process exits, pgrep will continue finding the "

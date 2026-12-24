@@ -72,9 +72,15 @@ def _marked_sleeper(marker: Path) -> subprocess.Popen:
     its single command and the extra argv word is lost with it, which
     would silently defeat the ownership probe this stands in for.
     """
-    return subprocess.Popen(
+    proc = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(30)", str(marker)]
     )
+    # Popen returns while the kernel still sets the new process up, and its
+    # argv reads as empty for that moment.
+    deadline = time.time() + 5.0
+    while str(marker) not in _proc_argv(proc.pid) and time.time() < deadline:
+        time.sleep(0.01)
+    return proc
 
 
 def _kill(pid: int | None) -> None:

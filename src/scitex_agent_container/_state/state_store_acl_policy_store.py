@@ -129,6 +129,16 @@ def policy_schema() -> Any:
             # rides along unnoticed. Same encoding, same validators, same
             # comma rejection.
             "group_names": _setting(FieldKind.TEXT),
+            # ``spec.host_programs`` as JSON; "" = the spec has no such list.
+            # NOT required: rows written before the field existed hold NULL,
+            # and only an optional field can be added to a deployed table.
+            "host_programs": FieldPolicy(
+                kind=FieldKind.TEXT,
+                role=FieldRole.DATA,
+                required=False,
+                merge=MergeRule.LAST_WRITER_WINS,
+                indexed=False,
+            ),
             "updated_at": FieldPolicy(
                 kind=FieldKind.REAL,
                 role=FieldRole.DATA,

@@ -29,7 +29,7 @@ class _AccountsGroup(HelpRecursiveGroup):
     """
 
     COMMAND_CATEGORIES = [
-        ("Inspect (read-only)", ["list", "status", "get-quota"]),
+        ("Inspect (read-only)", ["list", "status", "get-quota", "render-usage-page"]),
         (
             "Stored accounts",
             [
@@ -210,6 +210,11 @@ def account_save(name: str, email: str | None, dry_run: bool, yes: bool) -> None
 from ._account_list_cmd import register_list_command
 
 register_list_command(account)
+
+
+from ._account_render_usage_page import register_render_usage_page_command
+
+register_render_usage_page_command(account)
 
 
 @account.command("delete")

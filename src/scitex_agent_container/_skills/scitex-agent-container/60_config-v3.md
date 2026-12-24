@@ -134,7 +134,9 @@ The v3 loader fills in defaults from the agent name (parent-directory stem):
 | `env.SCITEX_AGENT_CONTAINER_ID` | `<name>` |
 | `hooks.pre_start` | a `mkdir -p <workdir>` shim |
 
-You can override any of these by setting them explicitly in the YAML. The auto-derivation is just a bottom layer of the resolution cascade.
+Values written in the YAML win.
+
+`spec.host_programs` limits `host_exec`: see [06_http-api.md](06_http-api.md).
 
 ## `to_home/` deploy pipeline (ADR-0006)
 

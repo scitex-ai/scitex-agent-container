@@ -124,9 +124,8 @@ _ESCAPE_HATCH = re.compile(r"stx-allow:")
 #: and names no sink. 73 lines claimed delivery; 4 already named a sink.
 FROZEN_UNNAMED_CLAIMS = frozenset(
     {
-        "scitex_agent_container/_account/claude_usage.py:381",
-        # The per-credential usage handler LEFT THIS SET 2026-10-03. Its
-        # contract returns result['error']; it does not promise operator
+        # Both usage handlers of claude_usage.py LEFT THIS SET (2026-10-03 and
+        # 2026-12-24). Their contract returns result['error']; it does not promise operator
         # delivery. The account-list caller can discard that error and use
         # cached data, so claiming a log or stdout sink would be false.
         "scitex_agent_container/_account/interactive_login.py:262",
@@ -220,7 +219,6 @@ FROZEN_UNNAMED_CLAIMS = frozenset(
         "scitex_agent_container/a2a/executors/_base.py:97",
         "scitex_agent_container/cli_pkg/_account_refresh_push.py:99",
 
-        "scitex_agent_container/cli_pkg/hook_cmds.py:46",
         # _tui_outbound.py and _tui_turn_bridge.py LEFT THIS SET 2026-08-20 —
         # both reasons now name their sink. MEASURED before writing it, because
         # a NAMED sink that is wrong is worse than an unnamed one:
