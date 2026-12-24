@@ -92,13 +92,28 @@ def check(hooks: list[dict], payload: dict) -> int:
     return 2
 
 
+def _host_answer(text: str) -> dict | None:
+    """sac's answer with the result of a command, or None for any other text."""
+    try:
+        answer = json.loads(text)
+    except ValueError:
+        return None
+    if isinstance(answer, dict) and isinstance(answer.get("result"), dict):
+        return answer
+    return None
+
+
 def rewrite(hooks: list[dict], payload: dict, response: object) -> int:
-    """Print the output as the hooks change it; print nothing if they do not."""
+    """Print the output as the hooks change it; print nothing if they do not.
+
+    The answer is not always sac's JSON: Claude Code moves a call that takes
+    longer than two minutes to the background and answers with a sentence. The
+    hooks then see that text as the output.
+    """
     blocks = response if isinstance(response, list) else [{"text": response}]
-    answer = json.loads("".join(b.get("text", "") for b in blocks))
-    result = answer.get("result")
-    if not isinstance(result, dict):
-        return 0
+    text = "".join(b.get("text") or "" for b in blocks)
+    answer = _host_answer(text)
+    result = answer["result"] if answer else {"stdout": text}
     seen = {k: result.get(k) or "" for k in ("stdout", "stderr")}
     now, notes = dict(seen), []
     for hook in hooks:
@@ -116,7 +131,9 @@ def rewrite(hooks: list[dict], payload: dict, response: object) -> int:
     result.update(now)
     out = {
         "hookEventName": "PostToolUse",
-        "updatedToolOutput": json.dumps(answer, ensure_ascii=False),
+        "updatedToolOutput": (
+            json.dumps(answer, ensure_ascii=False) if answer else result["stdout"]
+        ),
         "additionalContext": "\n".join(n for n in notes if n),
     }
     sys.stdout.write(json.dumps({"hookSpecificOutput": out}) + "\n")

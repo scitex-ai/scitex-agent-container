@@ -165,3 +165,34 @@ def test_an_output_no_hook_changes_stays_as_it_is(agent_home):
     done = _ask(home, ["x"], hook_event_name="PostToolUse", tool_response=RESULT)
     # Assert
     assert (done.returncode, done.stdout) == (0, "")
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        pytest.param([{"type": "text", "text": "Moved to the background."}], id="text"),
+        pytest.param('{"status": "error", "reason": "refused"}', id="no result"),
+        pytest.param([], id="empty"),
+    ],
+)
+def test_an_answer_without_a_result_is_no_error(agent_home, response):
+    # Arrange
+    home = agent_home("true", "PostToolUse")
+    # Act
+    done = _ask(home, ["x"], hook_event_name="PostToolUse", tool_response=response)
+    # Assert
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+def test_a_bash_hook_can_mask_a_plain_text(agent_home):
+    # Arrange
+    home = agent_home(f"grep -q 'key abc' && echo '{MASK}'", "PostToolUse")
+    text = [{"type": "text", "text": "failed with key abc"}]
+    # Act
+    done = _ask(home, ["x"], hook_event_name="PostToolUse", tool_response=text)
+    # Assert
+    own = json.loads(done.stdout)["hookSpecificOutput"]
+    assert (
+        own["updatedToolOutput"]
+        == json.loads(MASK)["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+    )
