@@ -130,6 +130,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- The lint rule STX-SAC004 no longer stops with a ValueError on Python 3.11 when a
+  function holds an f-string with a full-width space or another character that needs
+  an escape.
 
 - `sac agents start NAME --dry-run` also shows the command of a TUI agent on a host
   without `apptainer`. Before, it ended without the command and without a word.
