@@ -62,6 +62,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- The test suite no longer reads the secret files of the account that runs it. On
+  a self-hosted runner it loaded and decrypted them again and again; one test
+  file takes 4 s instead of 62 s without that.
 - A command sent through `host_exec_local` now passes the hooks that check `Bash`
   commands. They are registered for the tool `Bash`, so the host tool ran past
   all of them. A check that cannot decide refuses the command. What those hooks

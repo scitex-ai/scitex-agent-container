@@ -238,7 +238,7 @@ def resume_rate_limited(
             switch_model=switch_model,
             switch_account=switch_account,
             several_accounts_only=several_accounts_only,
-            alarm_command=bool(alarm_command),
+            **({"alarm_command": alarm_command} if alarm_command else {}),
         )
         return
 

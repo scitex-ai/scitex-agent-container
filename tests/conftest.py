@@ -107,6 +107,15 @@ for _name in (
 ):
     os.environ.pop(_name, None)
 
+# --- NEVER let a test read the REAL secrets ---------------------------------
+# Without this name sac reads the secret files under $HOME. On a self-hosted
+# runner that is the operator's own home: measured 2026-12-24, one host loaded
+# and decrypted them about 20 times in 40 seconds while two test jobs ran. The
+# values then sit in processes of a public repository's tests, and every load
+# waits for the one gpg agent of the host. A path that does not exist means "no
+# secret files"; a test that needs some names its own.
+os.environ["SAC_SECRETS_ENVRC"] = "/nonexistent/tests-read-no-secrets"
+
 # --- NEVER let a test drive the LIVE listen watchdog ----------------------
 # `scripts/systemd/sac-listen-health-probe.sh` persists a FAILURE LEDGER at
 #   $HOME/.scitex/agent-container/runtime/listen-health.state
