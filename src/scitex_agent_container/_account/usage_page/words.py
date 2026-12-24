@@ -117,7 +117,7 @@ WORDS = {
         "value_of": "{time} の値",
         "no_accounts": "登録したアカウントがない",
         "credit": "追加クレジット",
-        "gift": "ギフト",
+        "gift": "ギフト残高",
         "unknown_for": "（不明 {count}）",
         "keys": "{vendor} {all} 本中 <b>{good} 本</b>が使える",
         "keys_month": "（月の枠 残り {percent:.0f}%、{day} リセット）",
