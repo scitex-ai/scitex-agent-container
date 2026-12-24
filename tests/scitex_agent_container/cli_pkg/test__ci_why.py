@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import subprocess
 
+import pytest
+
 from scitex_agent_container.cli_pkg._ci_why import (
     CIWhyError,
     RunFailures,
@@ -388,6 +390,7 @@ def _gh_router(jobs: list[dict], log_text: str):
                     "workflowName": "tests",
                     "displayTitle": "t",
                     "headBranch": "b",
+                    "conclusion": jobs[0]["conclusion"],
                     "jobs": jobs,
                 }
             )
@@ -417,3 +420,36 @@ def test_explain_run_parses_the_failing_job():
         .failed_tests[0]
         .startswith("FAILED tests/test_math.py::test_math")
     )
+
+
+@pytest.mark.parametrize(
+    "status,conclusion",
+    [
+        ("completed", "failure"),
+        ("completed", "cancelled"),
+        ("completed", "startup_failure"),
+        ("in_progress", None),
+    ],
+)
+def test_explain_run_refuses_a_clear_answer_without_success(status, conclusion):
+    # Arrange
+    meta = {
+        "status": status,
+        "conclusion": conclusion,
+        "url": "https://example.invalid/run",
+        "jobs": [{"name": "x", "conclusion": "skipped"}],
+    }
+    # Act
+    # Assert
+    with pytest.raises(CIWhyError, match="https://example.invalid/run"):
+        explain_run("10000003", run_gh=lambda _args: json.dumps(meta))
+
+
+@pytest.mark.parametrize("conclusion", ["success", "skipped", "neutral"])
+def test_explain_run_without_jobs_is_clear_when_the_run_did_not_fail(conclusion):
+    # Arrange
+    meta = {"status": "completed", "conclusion": conclusion, "jobs": []}
+    # Act
+    run = explain_run("10000004", run_gh=lambda _args: json.dumps(meta))
+    # Assert
+    assert run.failures == []

@@ -250,6 +250,9 @@ versioning follows [SemVer](https://semver.org/).
 - The warning that an agent overrides a shared MCP setting names the server and
   the key only. Before, it also wrote the old and the new value to the log, and
   such a value can be a token.
+- `sac ci explain` (and the old `sac ci why`) no longer says "no failures" for a
+  run that failed, was cancelled or is still going but has no failed job. It ends
+  with an error that shows the state and the link of the run.
 
 
 ## [0.47.2] - 2026-12-24
