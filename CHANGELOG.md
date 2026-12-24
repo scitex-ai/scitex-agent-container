@@ -96,6 +96,11 @@ versioning follows [SemVer](https://semver.org/).
 - The tests, the import check, the quality audit and the docs build of a pull request run
   on GitHub's machines when the organization variable `CI_CHECKS_RUNS_ON` says so.
   Releases stay on our own.
+- The two hooks that sac runs on every tool call cost much less CPU time, with the
+  same decisions and the same stored events. `event ingest` writes the event without
+  loading the command line tool, and `deny_self_matching_pgrep_wait.sh` starts Python
+  only for a command that holds `pgrep` and `while` or `until`. The settings of an
+  agent stay as they are. Copy the new hook files to where your agents get them from.
 - The agent image contains scitex-cards 0.56.26 (it was 0.53.4).
 - Pin the shared `scitex-ai/.github` workflows to `68e52b9`. The throwaway
   PostgreSQL of the test jobs keeps its data in memory, so its start does
@@ -109,6 +114,8 @@ versioning follows [SemVer](https://semver.org/).
 
 - `sac agents start NAME --dry-run` also shows the command of a TUI agent on a host
   without `apptainer`. Before, it ended without the command and without a word.
+- The log of hook events loses no event when several tool calls end at the same time.
+  Before, an event could vanish while another one shortened the full log.
 - Commands print their result at every log level. With `SCITEX_LOGGING_LEVEL=warning`,
   `sac agents list NAME`, `sac agents tail` and many others printed nothing and ended
   with code 0, and an unknown agent gave code 1 without a word.

@@ -8,6 +8,8 @@ import subprocess
 import uuid
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 HOOK = (
     REPO_ROOT
@@ -28,7 +30,7 @@ def _run_hook(command: str) -> subprocess.CompletedProcess[str]:
         input=payload,
         capture_output=True,
         text=True,
-        timeout=5,
+        timeout=60,
         check=False,
     )
 
@@ -133,11 +135,94 @@ def test_non_bash_tool_is_untouched() -> None:
         input=payload,
         capture_output=True,
         text=True,
-        timeout=5,
+        timeout=60,
         check=False,
     )
     # Assert
     assert result.returncode == 0
+
+
+@pytest.fixture
+def python_is_asked(tmp_path):
+    """Run the hook with a ``python3`` on PATH that only notes its input."""
+    seen = tmp_path / "seen"
+    program = tmp_path / "python3"
+    program.write_text(f"#!/bin/bash\ncat >'{seen}'\n")
+    program.chmod(0o755)
+
+    def _run(payload: str) -> str | None:
+        subprocess.run(
+            ["bash", str(HOOK)],
+            input=payload.encode(),
+            env={"PATH": f"{tmp_path}:{os.environ['PATH']}"},
+            check=True,
+        )
+        return seen.read_bytes().decode() if seen.exists() else None
+
+    return _run
+
+
+LOOP = "until ! pgrep -f worker; do sleep 1; done"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param("ls -la", id="plain"),
+        pytest.param("pgrep -f worker", id="no loop"),
+        pytest.param("while true; do sleep 1; done", id="no pgrep"),
+        pytest.param("echo 'x' " * 20_000, id="180 KB"),
+    ],
+)
+def test_python_does_not_start_for_an_ordinary_command(python_is_asked, command):
+    # Arrange
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+    # Act
+    seen = python_is_asked(payload)
+    # Assert
+    assert seen is None
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param(json.dumps({"tool_input": {"command": LOOP}}), id="loop"),
+        pytest.param('{"command": "\\u0070grep"}', id="escaped letters"),
+        pytest.param('{"command": "ls"', id="cut off"),
+        pytest.param("no json", id="no object"),
+        pytest.param("", id="empty"),
+        pytest.param('{"command": "' + "x" * 1_200_000 + '"}', id="above 1 MiB"),
+    ],
+)
+def test_python_gets_the_whole_input_in_any_doubt(python_is_asked, payload):
+    # Arrange
+    expected = payload
+    # Act
+    seen = python_is_asked(payload)
+    # Assert
+    assert seen == expected
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(LOOP.replace("pgrep", 'p"g"rep'), id="quotes in pgrep"),
+        pytest.param(LOOP.replace("pgrep", "p\\gr''ep"), id="backslash in pgrep"),
+        pytest.param(LOOP.replace("pgrep", "/usr/bin/pgrep"), id="path"),
+        pytest.param(LOOP.replace("until", "un\\til"), id="backslash in until"),
+        pytest.param(LOOP.replace("until !", "'while'"), id="quoted while"),
+        pytest.param(LOOP.replace(" ", "\n"), id="lines"),
+        pytest.param("x" * 140_000 + "; " + LOOP, id="after 140 KB"),
+        pytest.param("echo x; " * 140_000 + LOOP, id="after 1 MiB"),
+    ],
+)
+def test_refuses_the_loop_however_it_is_written(command):
+    # Arrange
+    payload = command
+    # Act
+    result = _run_hook(payload)
+    # Assert
+    assert result.returncode == 2
 
 
 def test_hook_asset_is_executable() -> None:

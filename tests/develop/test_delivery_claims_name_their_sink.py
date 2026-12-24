@@ -220,7 +220,6 @@ FROZEN_UNNAMED_CLAIMS = frozenset(
         "scitex_agent_container/a2a/executors/_base.py:97",
         "scitex_agent_container/cli_pkg/_account_refresh_push.py:99",
 
-        "scitex_agent_container/cli_pkg/hook_cmds.py:46",
         # _tui_outbound.py and _tui_turn_bridge.py LEFT THIS SET 2026-08-20 —
         # both reasons now name their sink. MEASURED before writing it, because
         # a NAMED sink that is wrong is worse than an unnamed one:
