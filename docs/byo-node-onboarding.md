@@ -4,49 +4,28 @@ How a machine that the fleet does not own joins the private overlay, what it
 is allowed to reach once it has, and the platform-specific traps that cost
 real time the first time.
 
-Written from the onboarding of `scitex-laptop-02` (a MacBook Air) on
-2026-08-25, which was deliberately run as a **bring-your-own** machine — the
-same path an external user or a self-hosting user would take — rather than as
-a fleet-owned host.
-
-Every number and policy body below was read off the live control server on
-2026-08-25; where something is **not** working, this document says so rather
-than describing the intent.
+Written from the first onboarding of a laptop that was deliberately run as a
+**bring-your-own** machine, the same path an external user or a self-hosting
+user would take. Names and addresses here are examples.
 
 ---
 
 ## 1. The shape
 
-- Control server: **headscale v0.23.0**, on `scitex-compute-04`.
-  - config: `~ywatanabe/.scitex/headscale/config.yaml`
-  - `server_url: http://192.168.11.174:8080`, `listen_addr: 0.0.0.0:8080`
-  - supervised by `/etc/systemd/system/headscale.service` (`Restart=always`,
-    enabled)
-- Overlay range: `100.64.0.0/10` (plus `fd7a:115c:a1e0::/48`).
-- `derp.urls: []` — **no public DERP relays**, by a standing 2026-08-14
-  ruling recorded in the config file itself. Do not add Tailscale's public
-  DERP map back "to make it work"; that decision has already been made and
-  reversed once.
+- A control server runs **headscale**. Its `server_url` must be reachable from
+  every client (section 4).
+- The overlay uses the range `100.64.0.0/10`, the default of headscale.
+- `derp.urls: []`: no public DERP relays. This is a decision, not an oversight.
 
-### Nodes, as of 2026-08-25
+| node | user | forced tag(s) |
+|------|------|---------------|
+| a compute host that holds the writer role | fleet | `tag:scitex-compute`, `tag:scitex-writer` |
+| other compute hosts | fleet | `tag:scitex-compute` |
+| a storage host | fleet | `tag:scitex-nas` |
+| a bring-your-own laptop | **byo** | `tag:scitex-byo` |
 
-| id | node | user | overlay IP | forced tag(s) |
-|----|------|------|-----------|---------------|
-| 1 | scitex-compute-04 | fleet | 100.64.0.1 | `tag:scitex-compute`, `tag:scitex-writer` |
-| 2 | scitex-compute-01 | fleet | 100.64.0.2 | `tag:scitex-compute` |
-| 4 | scitex-compute-03 | fleet | 100.64.0.4 | `tag:scitex-compute` |
-| 5 | dxp480tplus-994 | fleet | 100.64.0.5 | `tag:scitex-nas` |
-| 6 | ywata-note-win | fleet | 100.64.0.6 | `tag:scitex-laptop` |
-| 7 | scitex-compute-02 | fleet | 100.64.0.7 | `tag:scitex-compute` |
-| 8 | watanas2 | fleet | 100.64.0.8 | `tag:scitex-nas` |
-| 9 | yusuke-s-macbook-air | **byo** | 100.64.0.9 | `tag:scitex-byo` |
-
-Node id 3 is absent: it was `scitex-compute-02`'s stale registration, deleted
-after the machine re-registered as id 7.
-
-`scitex-primary` and `cards-primary` resolve to `100.64.0.1` via `/etc/hosts`
-on every overlay host. Nothing should hard-code `100.64.0.1`; the alias is
-what makes a future failover a one-line change instead of a fleet-wide edit.
+Clients reach the writer by a name in `/etc/hosts`, never by its address: the
+name is what makes a future failover a one-line change.
 
 ---
 
@@ -56,7 +35,7 @@ A BYO machine is **not** a fleet machine. It is registered under a separate
 headscale user (`byo`, not `fleet`) and carries `tag:scitex-byo`, and the ACL
 gives that tag exactly one destination.
 
-The live policy, read back with `headscale policy get`:
+The policy, as `headscale` prints it with `headscale policy get`:
 
 ```json
 {
@@ -77,7 +56,7 @@ The live policy, read back with `headscale policy get`:
       "action": "accept",
       "proto": "tcp",
       "src": ["tag:scitex-byo"],
-      "dst": ["tag:scitex-writer:55432"]
+      "dst": ["tag:scitex-writer:WRITER_PORT"]
     }
   ]
 }
@@ -87,13 +66,13 @@ Read plainly:
 
 - fleet-tagged nodes reach each other on any port;
 - a `tag:scitex-byo` node reaches **one TCP port on one tag** — the single
-  writer's PostgreSQL at 55432 — and nothing else on the overlay;
+  writer's PostgreSQL port — and nothing else on the overlay;
 - `tag:scitex-byo` is not in any `dst`, so nothing on the overlay can
   initiate a connection **to** the BYO machine either.
 
 Three properties of this that matter more than the rule text:
 
-1. **`tag:scitex-writer` is a role, not a host.** compute-04 holds it today.
+1. **`tag:scitex-writer` is a role, not a host.** One host holds it at a time.
    When the writer moves, the tag moves; the ACL does not change and neither
    does any client's DSN, because both go through the name.
 2. **The tags are real.** Every row in the table above carries a `forced_tag`
@@ -126,7 +105,7 @@ everything after it is mechanics.
 ### 3.2 Register from the client
 
 ```bash
-tailscale login --login-server http://192.168.11.174:8080 --authkey <key>
+tailscale login --login-server http://CONTROL_SERVER:8080 --authkey <key>
 ```
 
 ### 3.3 Apply the tag on the server
@@ -138,8 +117,8 @@ headscale -c ~/.scitex/headscale/config.yaml nodes tag -i <id> -t tag:scitex-byo
 ### 3.4 Prove the isolation, from the client
 
 ```bash
-nc -z -G 5 100.64.0.1 55432   && echo "writer reachable (expected)"
-nc -z -G 5 100.64.0.2 22      && echo "REACHED A FLEET HOST — ACL IS WRONG"
+nc -z -G 5 WRITER_ADDRESS WRITER_PORT   && echo "writer reachable (expected)"
+nc -z -G 5 ANOTHER_FLEET_HOST 22        && echo "REACHED A FLEET HOST — ACL IS WRONG"
 ```
 
 The second command must fail. If it succeeds, stop and fix the policy before
@@ -163,8 +142,7 @@ changing it changes it for all of them at once.
 On 2026-08-25 `server_url` was changed from the LAN address to a public
 hostname in order to let a laptop join from outside the LAN. Every node that
 subsequently tried to re-register was handed the new URL. Registration broke
-fleet-wide; the MacBook and compute-02 both dropped off. Rolling `server_url`
-back restored it, and compute-02 recovered on its own.
+fleet-wide; two machines dropped off. Rolling `server_url` back restored it.
 
 If off-LAN joining is attempted again, the order must be:
 
@@ -178,10 +156,8 @@ bare `/key` failing is a malformed request, not a broken server — and it was
 briefly and wrongly reported as evidence that a tunnel had broken
 registration. The origin and the tunnel return byte-identical responses.
 
-**Current state: off-LAN joining does not work.** `vpn.scitex.ai` exists and
-answers `/health` and `/derp` with 200, but no node has been proven to
-*register* through it, and `server_url` remains the LAN address. Treat the
-hostname as groundwork, not as a working path.
+Do not call off-LAN joining available before step 1 has succeeded: a hostname
+that answers `/health` is not proof that a node can register through it.
 
 ---
 
@@ -201,7 +177,7 @@ systemextensionsctl list     # this is the honest check
 ```
 
 `pgrep -x tailscaled` reported "not running" on macOS while the daemon was
-alive at pid 75430, and again on QNAP while it was alive at pid 27850. A
+alive, and again on QNAP while it was alive. A
 process-name mismatch and an absent process are indistinguishable in
 `pgrep`'s output. Ask the service's own CLI, which knows its pid.
 
@@ -247,7 +223,7 @@ The parts above are what a third party would repeat, in order:
 1. reach the control server (today: on the LAN; off-LAN is not yet proven);
 2. get a preauth key issued **under the `byo` user**, not `fleet`;
 3. register, get tagged `tag:scitex-byo`;
-4. reach exactly one port — the writer's 55432 — and hold a per-principal
+4. reach exactly one port — the writer's PostgreSQL port — and hold a per-principal
    credential for it;
 5. have that isolation re-verified after any re-registration.
 
