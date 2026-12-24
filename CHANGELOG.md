@@ -18,7 +18,7 @@ versioning follows [SemVer](https://semver.org/).
   `sac agents restart NAME --engine KEY` converts the newest conversation and goes
   on with it, and the same on the way back. The older session is never changed.
   If it cannot be converted, a restart is refused while the agent still runs;
-  `--fresh` begins empty. Needs `txcript`, see `sac agents convert-history --help`.
+  `--fresh` begins empty. `sac agents install-converter` installs the converter.
 - `sac agents convert-history` writes a Claude Code session as a Codex session,
   or the reverse, so an agent can change its harness and keep its conversation.
   It keeps the session id, shortens the copy to what fits a context window and

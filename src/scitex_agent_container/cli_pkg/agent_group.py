@@ -113,6 +113,7 @@ class _AgentsGroup(HelpRecursiveGroup):
                 "link-specs",
                 "restore-worktree",
                 "convert-history",
+                "install-converter",
                 "provision-cards-notify",
                 "receive-cards-store-credential",
                 "sync-cards-store-credential",

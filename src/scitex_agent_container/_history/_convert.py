@@ -50,8 +50,8 @@ def check_converter(path: Path, sha256: str = CONVERTER_SHA256) -> Path:
     """Return ``path`` when it is the pinned release, else raise."""
     if not path.is_file():
         raise HistoryError(
-            f"no converter at {path}. Put txcript {CONVERTER_VERSION} there: "
-            f"{CONVERTER_URL}"
+            f"no converter at {path}. `sac agents install-converter --yes` puts "
+            f"txcript {CONVERTER_VERSION} there, from {CONVERTER_URL}"
         )
     found = hashlib.sha256(path.read_bytes()).hexdigest()
     if found != sha256:
