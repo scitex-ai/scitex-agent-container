@@ -325,11 +325,12 @@ sac a2a doctor <agent>                    # probe AgentCard endpoint
 sac a2a grant / revoke / block / unblock / grants
 
 # Image lifecycle
-sac image build [base|scitex|proxy] [--sandbox]
+sac image build [base|scitex|proxy|workspace] [--sandbox]
 sac image create-sandbox SOURCE --yes                  # SIF → writable sandbox
 sac image update  SANDBOX [-p PKG] --yes        # pip install --upgrade
 sac image freeze  SANDBOX OUT.sif         # sandbox → SIF
 sac image list                            # installed versions
+sac image verify-no-secrets IMAGE         # keys, private packages, own addresses?
 sac image list-outdated [IMAGE ...]       # old packages, and which agents use them
 sac image switch VERSION [--layer base] --yes   # atomic dual-link flip
 sac image rollback [--layer base] --yes         # restore previous layer image
