@@ -78,6 +78,8 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A test of the message stream that cannot stop now fails after 15 seconds with a
+  clear message. Before, it could hold up the whole test run without an end.
 - `sac agents health` and `sac agents start NAME --engine KEY` look only at the running
   session to see which engine is in use. Before, a program left from an earlier
   start was counted too, so they could report a wrong engine or refuse the start.
