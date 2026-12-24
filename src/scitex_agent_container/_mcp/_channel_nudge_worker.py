@@ -137,7 +137,7 @@ def _try_escalate(record: NudgeRecord) -> bool:
     try:
         _escalate_operator(record)
         return True
-    except Exception as exc:  # stx-allow: fallback (reason: a failed notification is logged and tried again later; it must not kill the scheduler)
+    except Exception as exc:  # stx-allow: fallback (reason: the row stays pending, so the next tick tries again; one failed notification must not stop the scheduler)
         log.error(
             "agentic-ACK operator escalation failed for %s, will try again: %s",
             record.dispatch_id,
