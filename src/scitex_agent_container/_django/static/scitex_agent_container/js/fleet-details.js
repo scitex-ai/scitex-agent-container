@@ -25,7 +25,14 @@ function chatHost() {
   return document.querySelector("[data-role='fleet-chat-body']") || document.querySelector("[data-role='fleet-chat']");
 }
 
+/* Counts the loads, so that an answer that arrives late is recognised. */
+let detailLoadCount = 0;
+
 async function loadIntoPanels(url) {
+  const load = ++detailLoadCount;
+  /* The recipient changes with the selection, not when the answer arrives:
+     until then the composer would still send to the agent shown before. */
+  retargetFleetComposer(agentNameFromUrl(url), url);
   const detailHost = panel();
   const chatHostEl = chatHost();
   if (chatHostEl) chatHostEl.setAttribute("aria-busy", "true");
@@ -34,6 +41,7 @@ async function loadIntoPanels(url) {
     const response = await fetch(url, { headers: { Accept: "text/html" } });
     if (!response.ok) return;
     const html = await response.text();
+    if (load !== detailLoadCount) return; /* another agent was chosen since */
     const doc = new DOMParser().parseFromString(html, "text/html");
     /* Chat thread -> center DM pane (operator 2026-10-23 three-column). */
     const thread = doc.querySelector("[data-role='chat-thread']");
@@ -89,8 +97,10 @@ async function loadIntoPanels(url) {
   } catch {
     /* fail-soft: keep placeholders; the detail page stays reachable */
   } finally {
-    if (chatHostEl) chatHostEl.removeAttribute("aria-busy");
-    if (detailHost) detailHost.removeAttribute("aria-busy");
+    if (load === detailLoadCount) {
+      if (chatHostEl) chatHostEl.removeAttribute("aria-busy");
+      if (detailHost) detailHost.removeAttribute("aria-busy");
+    }
   }
 }
 
@@ -151,10 +161,15 @@ function retargetFleetComposer(name, href) {
   if (!form) return;
   if (rowIsCrossHost(name)) {
     /* Operator 2026-11-01: cross-host messaging is not supported in this
-       console — leave the composer parked (disabled) and point at
-       scitex-cards instead of enabling a send that cannot complete. */
+       console — park the composer and point at scitex-cards instead of
+       enabling a send that cannot complete. It has to be parked here: after
+       a local agent it is enabled and still carries that agent's address. */
+    form.removeAttribute("action");
+    form.dataset.composerParked = "true";
+    for (const btn of form.querySelectorAll("button[type='submit']")) btn.disabled = true;
     const area = form.querySelector("textarea[name='message']");
     if (area) {
+      area.disabled = true;
       area.setAttribute(
         "placeholder",
         "Cross-host messaging isn't supported — reach " + name + " through scitex-cards."
@@ -164,6 +179,7 @@ function retargetFleetComposer(name, href) {
   }
   const path = String(href || "").split("?", 1)[0].split("#", 1)[0].replace(/\/+$/, "");
   if (path) form.setAttribute("action", path + "/message");
+  delete form.dataset.composerParked;
   const area = form.querySelector("textarea[name='message']");
   const label = form.querySelector("label[for]");
   if (area) {
@@ -724,7 +740,7 @@ document.addEventListener("submit", (e) => {
     })
     .finally(() => {
       form.dataset.sending = "false";
-      if (button) button.disabled = false;
+      if (button) button.disabled = form.dataset.composerParked === "true";
     });
 });
 
