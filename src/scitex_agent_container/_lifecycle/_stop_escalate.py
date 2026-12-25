@@ -141,15 +141,27 @@ def long_lived_pid(runtime: Any, config: AgentConfig) -> int | None:
 
 
 def raise_if_still_running(name: str, config: AgentConfig, runtime: Any) -> None:
-    """Refuse to report a stop while the runtime still sees its process."""
+    """Refuse to report a stop while the runtime still sees its process.
+
+    An agent that has ended is waited for: its container only unmounts.
+    """
+    wait_for_teardown = getattr(runtime, "wait_for_teardown", None)
+    if wait_for_teardown is not None:
+        from ..runtimes._shutting_down import PreviousContainerShuttingDown
+
+        try:
+            wait_for_teardown(config)
+        except PreviousContainerShuttingDown:
+            logger.warning("%s: its container is still shutting down", name)
     if not runtime.is_running(config):
         return
     pid = long_lived_pid(runtime, config)
     raise StopEscalationError(
         f"{name!r} is still running after the stop"
         + (f" (pid {pid})" if pid is not None else "")
-        + ". It stays registered. It may still be shutting down: try again in a "
-        f"minute, or end it with\n  sac agents restart {name} -y",
+        + ". It stays registered. It may still be shutting down: in a minute, "
+        f"run again\n  sac agents stop {name}"
+        + (f"\nIf it does not end by then:\n  kill -9 {pid}" if pid else ""),
         name=name,
         pid=pid,
     )
