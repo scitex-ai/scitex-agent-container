@@ -654,6 +654,15 @@ def test_resume_session_detector_matches_modal():
     assert result is True
 
 
+def test_resume_session_detector_matches_the_lower_case_footer():
+    # Arrange -- as Claude Code writes it since December 2026
+    pane = _RESUME_MODAL.replace("Enter to confirm", "enter to confirm")
+    # Act
+    result = _detect_resume_session(pane)
+    # Assert
+    assert result is True
+
+
 def test_resume_session_detector_no_match_on_plain_text():
     # Arrange
     content = "We recommend resuming from a summary later."

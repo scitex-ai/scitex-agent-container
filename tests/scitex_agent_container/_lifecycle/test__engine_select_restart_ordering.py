@@ -34,6 +34,7 @@ from typing import Any, Iterator
 import pytest
 import yaml
 
+from scitex_agent_container._drift._authority import SpecAuthorityError
 from scitex_agent_container._lifecycle import lifecycle as lc
 from scitex_agent_container._lifecycle._engine_select import (
     EngineNotHonourableError,
@@ -42,6 +43,9 @@ from scitex_agent_container._lifecycle._engine_select import (
 from scitex_agent_container._state.registry import Registry
 from scitex_agent_container.config._engine_types import UnknownEngineError
 from tests.scitex_agent_container._helpers.explicit_spec import explicit_spec
+from tests.scitex_agent_container._helpers.spec_authority import (
+    establish_test_spec_authority,
+)
 
 _TOKEN_ENV = "SAC_TEST_RESTART_ENGINE_TOKEN"
 
@@ -286,6 +290,47 @@ def test_restart_with_an_unknown_engine_key_never_stops_the_agent(
     try:
         _restart(registry, runtime, "qwen38-27bb")
     except UnknownEngineError:
+        pass
+    # Assert
+    assert runtime.stop_calls == []
+
+
+# ---------------------------------------------------------------------------
+# A spec whose source cannot be proven (2026-12-25: an agent was stopped, its
+# start was then refused for this reason, and it stayed down for three hours)
+# ---------------------------------------------------------------------------
+
+
+def _spec_with_uncommitted_change(tmp_path: Path) -> Path:
+    """A spec in a git repository, changed since its last commit."""
+    path = establish_test_spec_authority(_write_spec(tmp_path))
+    path.write_text(path.read_text() + "# changed\n")
+    return path
+
+
+def test_restart_with_an_unproven_spec_raises(
+    tmp_path: Path, registry: Registry
+) -> None:
+    # Arrange
+    registry.add("alpha", str(_spec_with_uncommitted_change(tmp_path)), "cld-alpha")
+    runtime = _RecordingRuntime(running=True)
+    # Act
+    ctx = pytest.raises(SpecAuthorityError)
+    # Assert
+    with ctx:
+        _restart(registry, runtime, None)
+
+
+def test_restart_with_an_unproven_spec_never_stops_the_agent(
+    tmp_path: Path, registry: Registry
+) -> None:
+    # Arrange
+    registry.add("alpha", str(_spec_with_uncommitted_change(tmp_path)), "cld-alpha")
+    runtime = _RecordingRuntime(running=True)
+    # Act
+    try:
+        _restart(registry, runtime, None)
+    except SpecAuthorityError:
         pass
     # Assert
     assert runtime.stop_calls == []
