@@ -90,11 +90,29 @@ def test_one_clear_verdict_is_needed(folder, arguments):
 )
 def test_a_second_verdict_must_be_the_same(folder, arguments, status):
     # Arrange
-    command = ["set-verdict", V3, *arguments]
+    command = ["set-verdict", V1, *arguments]
     # Act
     result = _run(*command)
     # Assert
     assert result.exit_code == status
+
+
+def test_a_replaced_version_is_not_said_to_be_current(folder):
+    # Arrange
+    command = ["set-verdict", V1, "--passed"]
+    # Act
+    result = _run(*command)
+    # Assert
+    assert "already replaced" in result.output
+
+
+def test_the_way_back_names_the_version_that_is_current_now(folder):
+    # Arrange
+    command = ["set-verdict", V3, "--failed", "no PDF"]
+    # Act
+    result = _run(*command)
+    # Assert
+    assert result.output == f"{V3} is failed\n{V2} is current\n"
 
 
 @pytest.mark.parametrize(("arguments", "state"), [([], "kept"), (["--apply"], "ended")])

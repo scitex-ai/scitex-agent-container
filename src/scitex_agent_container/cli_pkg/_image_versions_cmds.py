@@ -62,11 +62,16 @@ def image_list_versions(as_json: bool) -> None:
 @click.option("--passed", is_flag=True, help="It works: make it the current one.")
 @click.option("--failed", "reason", metavar="REASON", help="It does not, and why.")
 def image_set_verdict(version: str, passed: bool, reason: str | None) -> None:
-    """Say how the trial of a newly built VERSION of the Workspace image went.
+    """Say whether VERSION of the Workspace image works.
 
-    Passed: it becomes the current one, and the one before may be used for 30
-    more days. Failed: the current one stays as it is. The same verdict twice
-    changes nothing; another verdict on a version that has one is refused.
+    Passed, for a newly built one: it becomes the current one, and the one
+    before may be used for 30 more days.
+
+    Failed, for a newly built one: the current one stays as it is. Failed, for
+    the current one: the last good one before it becomes current again; without
+    one, or without its image, this is refused.
+
+    The same verdict twice changes nothing. Any other verdict is refused.
 
     \b
     Exit status: 0 the verdict is in the list, 1 refused, 2 wrong use.
@@ -84,10 +89,17 @@ def image_set_verdict(version: str, passed: bool, reason: str | None) -> None:
         state = _image_versions.set_verdict(
             _folder().parent, IMAGE_NAME, version, reason, today
         )
+        listed = _image_versions.load(_folder(), IMAGE_NAME)
     except (OSError, RuntimeError) as exc:
         logger.error("refused: %s", exc)
         sys.exit(1)
-    click.echo(f"{version} is {state}")
+    if state == "kept":
+        click.echo(f"{version} is kept: it was already replaced, nothing changed")
+    else:
+        click.echo(f"{version} is {state}")
+    for entry in listed["versions"]:
+        if entry["state"] == "current" and entry["version"] != version:
+            click.echo(f"{entry['version']} is current")
 
 
 @click.command("remove-ended-versions")

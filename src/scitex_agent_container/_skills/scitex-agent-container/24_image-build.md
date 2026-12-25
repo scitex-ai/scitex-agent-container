@@ -85,7 +85,7 @@ it finds one. A good image is `built`, not yet current:
 ```bash
 sac image list-versions                         # --json: the file the Hub reads
 sac image set-verdict VERSION --passed       # current; the one before: 30 days more
-sac image set-verdict VERSION --failed WHY   # the current one stays
+sac image set-verdict VERSION --failed WHY   # was it current: the one before comes back
 sac image remove-ended-versions --in-use-command CMD   # --apply removes
 ```
 

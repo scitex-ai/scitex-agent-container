@@ -129,13 +129,28 @@ def add_built(folder: Path, image: str, new: str, today: date) -> None:
     _save(folder, listed)
 
 
+def _go_back(containers_dir: Path, image: str, listed: dict[str, Any]) -> None:
+    """Make the last good version the current one again."""
+    good = next((e for e in listed["versions"] if e["last_good"]), None)
+    if good is None:
+        raise VersionsUnusable("there is no last good version to go back to")
+    sif = containers_dir / image / f"{image}-{good['version']}.sif"
+    if not sif.is_file():
+        raise VersionsUnusable(f"the image of the last good version is missing: {sif}")
+    _image_activation.activate_unlocked(containers_dir, image, sif)
+    good.update(state="current", ends_on=None, last_good=False)
+
+
 def set_verdict(
     containers_dir: Path, image: str, version: str, reason: str | None, today: date
 ) -> str:
-    """Write down how the trial of a ``built`` version went; return its state.
+    """Write down whether a version works; return its state.
 
-    Without a *reason* it passed and becomes the current one. The same verdict
-    a second time changes nothing.
+    Without a *reason* a ``built`` version passed its trial and becomes the
+    current one. With a reason a ``built`` or the current version failed; for
+    the current one the last good one comes back. The same verdict a second
+    time changes nothing. The links always move before the list is written:
+    after a stop half-way the same verdict can be given again.
     """
     folder = containers_dir / image
     with image_build_lock(folder, layer=image):
@@ -146,16 +161,16 @@ def set_verdict(
         entry = found[0]
         if entry["state"] in (("failed",) if reason else ("current", "kept")):
             return entry["state"]
-        if entry["state"] != "built":
+        if entry["state"] not in ("built", "current"):
             raise VersionsUnusable(
-                f"version {version} is {entry['state']}, "
-                "only a built one gets a verdict"
+                f"version {version} is {entry['state']}: only a built one can pass, "
+                "only a built or the current one can fail"
             )
         if reason:
+            if entry["state"] == "current":
+                _go_back(containers_dir, image, listed)
             entry.update(state="failed", reason=reason)
         else:
-            # The links first: when this stops half-way, the version is still
-            # "built" and the same verdict can be given again.
             _image_activation.activate_unlocked(
                 containers_dir, image, folder / f"{image}-{version}.sif"
             )

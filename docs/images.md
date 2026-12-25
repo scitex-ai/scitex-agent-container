@@ -116,12 +116,18 @@ is `built`: the links `scitex-workspace.sif` move only when a trial has passed.
 | `built` | Passed all checks of the build, waits for the verdict of a trial |
 | `current` | The one new projects get; at most one |
 | `kept` | Was current; may be used up to and including `ends_on` |
-| `failed` | Did not pass its trial, see `reason` |
+| `failed` | Did not pass its trial, or turned out to be bad later, see `reason` |
 | `ended` | The image is removed; the entry and the package list stay |
 
 `--passed` makes the version `current`; the one before becomes `kept` and `last_good`,
-with `ends_on` 30 days later. `--failed` changes only that version. The same verdict
-again changes nothing (status 0); any other verdict on a version that is not `built` is
+with `ends_on` 30 days later. `--failed` for a `built` version changes only that version.
+
+`--failed` for the `current` version is the way back: the `last_good` one becomes
+`current` again (`ends_on` null), and until the next `--passed` no version is
+`last_good`. Without a last good version, or when its image is missing, this is refused.
+
+The same verdict again changes nothing (status 0). For a version that passed and was
+replaced since, `--passed` says so and does not make it current. Any other verdict is
 refused (status 1).
 
 The list is `~/.scitex/agent-container/containers/scitex-workspace/versions.json`. Only

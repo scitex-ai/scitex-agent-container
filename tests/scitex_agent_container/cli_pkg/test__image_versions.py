@@ -194,16 +194,136 @@ def test_the_same_verdict_twice_changes_nothing(folder, reason):
     assert (folder / "versions.json").read_text() == before
 
 
-@pytest.mark.parametrize(("first", "second"), [(None, "bad"), ("bad", None)])
-def test_another_verdict_is_refused(folder, first, second):
+def test_a_failed_version_cannot_pass(folder):
     # Arrange
     _build(folder, V1)
-    _verdict(folder, V1, first)
+    _verdict(folder, V1, "bad")
     # Act
-    refusal = pytest.raises(versions.VersionsUnusable, match="only a built one")
+    refusal = pytest.raises(versions.VersionsUnusable, match="is failed")
     # Assert
     with refusal:
-        _verdict(folder, V1, second)
+        _verdict(folder, V1)
+
+
+def test_a_kept_version_cannot_fail(folder):
+    # Arrange
+    _pass(folder, V1, V2)
+    # Act
+    refusal = pytest.raises(versions.VersionsUnusable, match="is kept")
+    # Assert
+    with refusal:
+        _verdict(folder, V1, "bad")
+
+
+# --- the way back ----------------------------------------------------------
+def test_when_the_current_one_fails_the_last_good_one_comes_back(folder):
+    # Arrange
+    _pass(folder, V1, V2, V3)
+    # Act
+    _verdict(folder, V3, "bad")
+    # Assert
+    assert (_field(folder, "state"), _live(folder)) == (
+        {V3: "failed", V2: "current", V1: "kept"},
+        f"{IMAGE}-{V2}.sif",
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("reason", {V3: "bad", V2: None, V1: None}),
+        ("ends_on", {V3: None, V2: None, V1: "2027-01-26"}),
+        ("last_good", {V3: False, V2: False, V1: False}),
+    ],
+)
+def test_the_fields_after_the_way_back(folder, name, expected):
+    # Arrange
+    _pass(folder, V1, V2, V3)
+    # Act
+    _verdict(folder, V3, "bad")
+    # Assert
+    assert _field(folder, name) == expected
+
+
+def test_a_second_way_back_is_refused(folder):
+    # Arrange
+    _pass(folder, V1, V2, V3)
+    _verdict(folder, V3, "bad")
+    # Act
+    refusal = pytest.raises(versions.VersionsUnusable, match="no last good")
+    # Assert
+    with refusal:
+        _verdict(folder, V2, "bad too")
+
+
+def test_no_way_back_to_an_image_that_is_missing(folder):
+    # Arrange
+    _pass(folder, V1, V2)
+    (folder / f"{IMAGE}-{V1}.sif").unlink()
+    # Act
+    refusal = pytest.raises(versions.VersionsUnusable, match="is missing")
+    # Assert
+    with refusal:
+        _verdict(folder, V2, "bad")
+
+
+def test_a_refused_way_back_changes_nothing(folder):
+    # Arrange
+    _pass(folder, V1, V2)
+    (folder / f"{IMAGE}-{V1}.sif").unlink()
+    before = (folder / "versions.json").read_text(), _live(folder)
+    # Act
+    with contextlib.suppress(versions.VersionsUnusable):
+        _verdict(folder, V2, "bad")
+    # Assert
+    assert ((folder / "versions.json").read_text(), _live(folder)) == before
+
+
+def test_the_way_back_twice_changes_nothing(folder):
+    # Arrange
+    _pass(folder, V1, V2)
+    _verdict(folder, V2, "bad")
+    before = (folder / "versions.json").read_text()
+    # Act
+    _verdict(folder, V2, "bad")
+    # Assert
+    assert (folder / "versions.json").read_text() == before
+
+
+def test_a_way_back_that_was_interrupted_can_be_taken_again(folder):
+    # Arrange: the links were moved, the list was not written.
+    _pass(folder, V1, V2)
+    before = (folder / "versions.json").read_text()
+    _verdict(folder, V2, "bad")
+    (folder / "versions.json").write_text(before)
+    # Act
+    _verdict(folder, V2, "bad")
+    # Assert
+    assert _field(folder, "state") == {V2: "failed", V1: "current"}
+
+
+def test_the_version_after_a_way_back_has_a_last_good_one(folder):
+    # Arrange
+    _pass(folder, V1, V2)
+    _verdict(folder, V2, "bad")
+    # Act
+    _pass(folder, V3)
+    # Assert
+    assert _field(folder, "last_good") == {V3: False, V2: False, V1: True}
+
+
+def test_the_removal_after_a_way_back_leaves_the_current_one(folder):
+    # Arrange
+    _pass(folder, V1, V2, V3)
+    _verdict(folder, V3, "bad")
+    # Act
+    counts = versions.remove_ended(folder, IMAGE, _nobody, LATER)
+    # Assert
+    assert (list(counts), _live(folder), (folder / _live(folder)).is_file()) == (
+        [V1],
+        f"{IMAGE}-{V2}.sif",
+        True,
+    )
 
 
 def test_a_verdict_on_an_unknown_version_is_refused(folder):
