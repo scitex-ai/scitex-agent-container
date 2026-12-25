@@ -11,7 +11,10 @@ import pytest
 from scitex_agent_container._activity import Agent, look_everywhere
 from scitex_agent_container._activity._look import Look
 from scitex_agent_container._state.host_config import PeerSpec
-from scitex_agent_container.cli_pkg._helpers._agent_list_fleet_model import HostTarget
+from scitex_agent_container.cli_pkg._helpers._agent_list_fleet_model import (
+    HostTarget,
+    UnknownHostFilter,
+)
 
 HERE = HostTarget("host-a", "", local=True)
 THERE = HostTarget("host-b", "host-b")
@@ -63,7 +66,7 @@ def test_a_problem_of_another_host_is_passed_on(fanout):
     # Act
     activity = everywhere([], (0, answer, ""))
     # Assert
-    assert activity.problems == ["host-b: tmux could not be read"]
+    assert activity.said() == ["host-b: tmux could not be read"]
 
 
 def test_a_host_that_does_not_answer_is_named(fanout):
@@ -72,7 +75,7 @@ def test_a_host_that_does_not_answer_is_named(fanout):
     # Act
     activity = everywhere([], refused)
     # Assert
-    assert activity.problems == ["host-b: no answer, ssh exit 255: connection refused"]
+    assert activity.said() == ["host-b: no answer, ssh exit 255: connection refused"]
 
 
 def test_an_older_sac_still_names_its_own_agents(fanout):
@@ -82,7 +85,7 @@ def test_an_older_sac_still_names_its_own_agents(fanout):
     # Act
     activity = everywhere([], unknown, (0, json.dumps({"agents": rows}), ""))
     # Assert
-    assert (names(activity), activity.problems) == (
+    assert (names(activity), activity.said()) == (
         [("b", "host-b", "unknown")],
         ["host-b: older sac, it lists only its own agents"],
     )
@@ -135,6 +138,34 @@ def test_an_agent_of_an_asked_host_that_cannot_be_read_stays_in_the_list():
     activity = look_everywhere(lambda host: Look([agent]), targets=[HERE])
     # Assert
     assert (names(activity), activity.elsewhere) == ([("a", "host-a", "unknown")], [])
+
+
+def test_a_host_that_is_left_out_is_not_asked_and_not_named(fanout):
+    # Arrange
+    heard = Agent("b", "host-b", sac=True, second_hand=True)
+    mine = Agent("a", "host-a")
+    # Act
+    activity = look_everywhere(
+        lambda host: Look([mine, heard]),
+        targets=[HERE, THERE],
+        except_hosts=["host-b"],
+    )
+    # Assert
+    assert (names(activity), activity.elsewhere, activity.said()) == (
+        [("a", "host-a", "unknown")],
+        [],
+        [],
+    )
+
+
+def test_an_unknown_host_to_leave_out_is_refused(fanout):
+    # Arrange
+    wrong = ["host-x"]
+    # Act
+    refused = pytest.raises(UnknownHostFilter, match="host-x")
+    # Assert
+    with refused:
+        look_everywhere(lambda host: Look(), targets=[HERE], except_hosts=wrong)
 
 
 def test_who_needs_a_person_comes_first_and_the_longest_idle_next():

@@ -64,7 +64,7 @@ def test_an_account_is_short_while_it_stays_different(labels, shown):
     # Arrange
     agents = [Agent("a", "host-a", account=label) for label in labels]
     # Act
-    short = show.short_names(agents)
+    short = show.names(agents, {})
     # Assert
     assert [short[label] for label in labels] == shown
 
@@ -77,3 +77,12 @@ def test_records_of_other_hosts_are_counted_in_one_line():
     text = show.elsewhere(Activity(T0, elsewhere=records))
     # Assert
     assert text == "2 defined elsewhere, not asked · 1 defined elsewhere, no answer"
+
+
+def test_a_label_replaces_the_name_of_an_account():
+    # Arrange
+    agents = [Agent("a", "host-a", account="jane-example-com")]
+    # Act
+    names = show.names(agents, {"jane-example-com": "Jane"})
+    # Assert
+    assert names == {"jane-example-com": "Jane"}

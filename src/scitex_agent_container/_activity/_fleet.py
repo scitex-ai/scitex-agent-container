@@ -20,20 +20,28 @@ _FIELDS = tuple(f.name for f in fields(Agent))
 class Activity:
     at: float
     agents: list[Agent] = field(default_factory=list)
-    #: What could not be read, in words; also each host without an answer.
-    problems: list[str] = field(default_factory=list)
+    #: What could not be read, in words, by host.
+    problems: dict[str, list[str]] = field(default_factory=dict)
     hosts: dict = field(default_factory=dict)
     #: Only on record here, for hosts that did not say it themselves; the note says why.
     elsewhere: list[Agent] = field(default_factory=list)
     #: False when no account was asked.
     quota: bool = True
+    #: The hosts that were asked and did not answer, and why.
+    silent: dict[str, str] = field(default_factory=dict)
+
+    def said(self) -> list[str]:
+        """Everything that could not be read, one line each."""
+        silent = [f"{host}: no answer, {why}" for host, why in self.silent.items()]
+        read = [f"{host}: {p}" for host, ps in self.problems.items() for p in ps]
+        return [*silent, *read]
 
     def to_dict(self) -> dict[str, object]:
         return {
             "at": self.at,
             "agents": [agent.to_dict() for agent in self.agents],
             "elsewhere": [agent.to_dict() for agent in self.elsewhere],
-            "problems": self.problems,
+            "problems": self.said(),
             "hosts": self.hosts,
         }
 
@@ -59,7 +67,7 @@ class _Peers:
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run
     #: How to reach them; ``None`` reads the configuration.
     peers: dict | None = None
-    problems: list[str] = field(default_factory=list)
+    problems: dict[str, list[str]] = field(default_factory=dict)
 
     def __call__(self, target, timeout_s: float):
         answers = []
@@ -76,7 +84,8 @@ class _Peers:
         if report.responded:
             # The rows as sent: the probe rewrites fields that mean something else here.
             answer = json.loads(answers[-1].stdout)
-            self.problems += [f"{target.name}: {p}" for p in answer["problems"]]
+            if answer["problems"]:
+                self.problems[target.name] = answer["problems"]
             return report, [
                 _agent(row) for row in [*answer["agents"], *answer.get("elsewhere", [])]
             ]
@@ -88,7 +97,7 @@ class _Peers:
         )
         if not report.responded:
             return report, []
-        self.problems.append(f"{target.name}: older sac, it lists only its own agents")
+        self.problems[target.name] = ["older sac, it lists only its own agents"]
         agents = [_older(row, target.name) for row in rows]
         return report, [agent for agent in agents if agent]
 
@@ -113,6 +122,15 @@ def _split(agents: list[Agent], reports) -> tuple[list[Agent], list[Agent]]:
     return list(here.values()), list(elsewhere.values())
 
 
+def _without(names: Sequence[str], targets):
+    """The hosts to ask without ``names``, and every name of those that are left out."""
+    here = fleet._resolve_display_host()
+    every = fleet.resolve_targets(local_host=here) if targets is None else targets
+    out, _ = fleet.resolve_host_filter(names, every, here)
+    gone = {name for target in out for name in (target.name, *target.aliases)}
+    return [target for target in every if target not in out], gone
+
+
 def _order(agent: Agent) -> tuple:
     state = STATES.index(agent.state) if agent.state in STATES else len(STATES)
     return state, -(agent.idle_minutes or 0), agent.name, agent.host
@@ -122,6 +140,7 @@ def look_everywhere(
     look_here: Callable[[str], Look],
     *,
     hosts: Sequence[str] = (),
+    except_hosts: Sequence[str] = (),
     no_fanout: bool = False,
     host_timeout_s: float = 30.0,
     ask_quota: bool = True,
@@ -134,11 +153,16 @@ def look_everywhere(
     from ..cli_pkg._helpers._agent_list_fleet_render import hosts_payload
     from ..cli_pkg._helpers._agent_list_host import _resolve_display_host
 
+    gone: set[str] = set()
+    if except_hosts:
+        targets, gone = _without(except_hosts, targets)
     others = _Peers(ask_quota, runner, peers)
 
     def local() -> list[Agent]:
-        look = look_here(_resolve_display_host())
-        others.problems += look.problems
+        host = _resolve_display_host()
+        look = look_here(host)
+        if look.problems:
+            others.problems[host] = look.problems
         return look.agents
 
     listing = fleet.collect_fleet(
@@ -149,15 +173,16 @@ def look_everywhere(
         local_lister=local,
         peer_probe=others,
     )
-    silent = [f"{r.host}: no answer, {r.detail}" for r in listing.unanswered]
+    silent = {r.host: r.detail for r in listing.unanswered}
     agents, elsewhere = _split(listing.agents, listing.reports)
     return Activity(
         time.time() if now is None else now,
         sorted(agents, key=_order),
-        [*silent, *others.problems],
+        others.problems,
         hosts_payload(listing),
-        sorted(elsewhere, key=_order),
+        sorted((a for a in elsewhere if a.host not in gone), key=_order),
         ask_quota,
+        silent,
     )
 
 

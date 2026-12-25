@@ -41,6 +41,11 @@ def short_names(agents: Iterable[Agent]) -> dict[str, str]:
     return {n: s if often[s] == 1 else n for n, s in short.items()}
 
 
+def names(agents: Iterable[Agent], labels: dict[str, str]) -> dict[str, str]:
+    """What each account is called: its label, else its short name."""
+    return {n: labels.get(n, short) for n, short in short_names(agents).items()}
+
+
 def account(agent: Agent, short: dict[str, str]) -> str:
     if not agent.account:
         return UNKNOWN
@@ -85,5 +90,6 @@ __all__ = [
     "left",
     "local",
     "model",
+    "names",
     "short_names",
 ]
