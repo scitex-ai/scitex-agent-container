@@ -181,6 +181,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `DELETE /agents/NAME` on `sac listen` ends an agent for the agent itself, for an agent
+  above it in the lineage, and for the operator on the host. It says "stopped" only when the
+  process has ended; after 15 seconds it answers with status 504 and `"stopped": false`.
+  Reading a transcript (`/agents/NAME/tail`) also goes by the agent token of the request.
 - `sac listen` accepts only plain agent names: letters, digits, `.`, `_` and `-`, a letter
   or digit first, no `..`. Other names get status 400. An agent may replace an existing
   definition only if it created that agent; the operator on the host may as before.
