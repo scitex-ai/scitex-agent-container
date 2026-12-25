@@ -311,24 +311,34 @@ def test_a_store_that_takes_no_files_is_reported_before_the_stop(agent: Agent):
         _check(agent)
 
 
-@pytest.mark.parametrize("harness", ["anthropic", "codex"])
-def test_a_closed_folder_inside_the_store_is_reported_before_the_stop(
-    agent: Agent, harness: str
+def test_a_closed_folder_inside_the_claude_store_is_reported_before_the_stop(
+    agent: Agent,
 ):
     # Arrange -- the store takes files, the folder of this conversation does not.
-    if harness == "codex":
-        agent.say_in_claude(100)
-        closed = agent.state / "codex-home/sessions/2026"
-    else:
-        agent.say_in_codex(100)
-        closed = agent.claude_file().parent
+    agent.say_in_codex(100)
+    closed = agent.claude_file().parent
     closed.parent.mkdir(parents=True)
     closed.write_text("")
     # Act
     refusal = pytest.raises(HistoryError, match=f"{closed} cannot be written to")
     # Assert
     with refusal:
-        _check(agent, harness)
+        _check(agent, "anthropic")
+
+
+def test_a_closed_folder_inside_the_codex_store_is_reported_before_the_stop(
+    agent: Agent,
+):
+    # Arrange -- the store takes files, the folder of this conversation does not.
+    agent.say_in_claude(100)
+    closed = agent.state / "codex-home/sessions/2026"
+    closed.parent.mkdir(parents=True)
+    closed.write_text("")
+    # Act
+    refusal = pytest.raises(HistoryError, match=f"{closed} cannot be written to")
+    # Assert
+    with refusal:
+        _check(agent, "codex")
 
 
 def test_the_check_before_the_stop_changes_nothing(agent: Agent):
