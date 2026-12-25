@@ -122,6 +122,9 @@ versioning follows [SemVer](https://semver.org/).
   `/opt/python-packages.txt`.
 
 ### Changed
+- Starting an agent with a full home folder is much faster: the search for its prompt
+  files looks at names first. In one home with large package caches: 32 s before, 2 s
+  now, and a start searches several times.
 - **Upgrade step**: `node_comms_policy` has the new column `host_programs`. In a
   database where sac may not change tables, add it before the first host gets this
   release; otherwise no agent starts and no message is delivered there. The command
