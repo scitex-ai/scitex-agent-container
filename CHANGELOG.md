@@ -6,6 +6,11 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-25
+
+**Before the first host gets 0.48.0**, add the new column `host_programs` to the shared database:
+see "0.48.0" in `docs/deploy-runbook.md`. Older versions go on working with it.
+
 ### Added
 - `listen.require_agent_tokens: true` in `config.yaml`: starting, restarting, deleting,
   reading the transcript of, and sending to an agent, replacing its definition, and
