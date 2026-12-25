@@ -88,3 +88,12 @@ def test_agent_token_without_host_bearer_is_still_rejected(
     resp = _client().get("/v1/whoami", headers={AGENT_TOKEN_HEADER: token})
     # Assert
     assert resp.status_code == 401
+
+
+def test_bearer_with_a_non_ascii_character_is_refused(runtime_dir: Path):
+    # Arrange
+    headers = {"Authorization": "Bearer caf\u00e9".encode("latin-1")}
+    # Act
+    resp = _client().get("/v1/whoami", headers=headers)
+    # Assert
+    assert resp.status_code == 403

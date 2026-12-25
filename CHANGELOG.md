@@ -7,6 +7,14 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `listen.require_agent_tokens: true` in `config.yaml`: starting, restarting, deleting,
+  reading the transcript of, and sending to an agent, replacing its definition, and
+  `host_exec` need the agent's own token or the operator token. The default is `false`:
+  names are taken as sent unless `listen.require_agent_tokens` is on. Agents started by
+  an older version send no token, so restart them before you turn it on. `sac listen`
+  says at its start which rule holds. The operator token is a file that `sac listen`
+  writes and the `sac` command on the host reads; see `docs/spec-reference.md` for this
+  and for what is not covered.
 - `sac agents check-screens --idle-after MINUTES --idle-message FILE` tells an agent to
   go on that has finished: it stands at its empty prompt, and neither it nor one of its
   subagents wrote anything for so long. Text that somebody typed there is never touched.
@@ -213,13 +221,14 @@ versioning follows [SemVer](https://semver.org/).
 - `sac listen` goes on answering other requests, `/v1/health` too, while it checks that an
   agent it has just started is up.
 - `host_exec` refuses an agent token that is not recognised. A call that only names its
-  agent, without a token, still works and is in the log as `identity: claimed`;
-  `listen.require_agent_tokens: true` in `config.yaml` refuses it.
+  agent, without a token, still works by default and is in the log as `identity: claimed`.
 - `DELETE /agents/NAME` on `sac listen` goes by the agent token of the request and by the same
   rule as a restart: the agent itself, agents above it in the lineage, the groups that may
   manage it, and the operator on the host. It says "stopped" only when the process has
   ended; after 15 seconds it answers with status 504 and `"stopped": false`.
   Reading a transcript (`/agents/NAME/tail`) also goes by the agent token of the request.
+- `sac listen` answers a host-wide key with a non-ASCII character with status 403 instead
+  of 500. A transcript or a waiting agent token that is a link is not read.
 - `sac listen` accepts only plain agent names: letters, digits, `.`, `_` and `-`, a letter
   or digit first, no `..`. Other names get status 400. An agent may replace an existing
   definition only if it created that agent; the operator on the host may as before.

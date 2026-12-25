@@ -18,15 +18,10 @@ from typing import Any
 
 from .._logging import get_logger
 
-# Path is fixed (matches the other runtime logs). Test seam: the handler's
-# ``audit_writer`` keyword.
-_AUDIT_LOG_PATH = (
-    Path.home() / ".scitex" / "agent-container" / "runtime" / "logs" / "host_exec.log"
-)
-
 
 def _audit_log_path() -> Path:
-    return _AUDIT_LOG_PATH
+    """Fixed place below the home folder, looked up at each call."""
+    return Path.home() / ".scitex/agent-container/runtime/logs/host_exec.log"
 
 
 def _append_audit(entry: dict[str, Any]) -> None:
@@ -47,4 +42,4 @@ def _append_audit(entry: dict[str, Any]) -> None:
         get_logger(__name__).error(f"audit log append failed at {path}: {exc}")
 
 
-__all__ = ["_AUDIT_LOG_PATH", "_append_audit", "_audit_log_path"]
+__all__ = ["_append_audit", "_audit_log_path"]

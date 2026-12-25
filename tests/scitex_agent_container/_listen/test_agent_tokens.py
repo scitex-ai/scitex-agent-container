@@ -11,6 +11,8 @@ import json
 import stat
 from pathlib import Path
 
+import pytest
+
 from scitex_agent_container._listen.agent_tokens import (
     commit_agent_token,
     pending_token_path,
@@ -171,3 +173,21 @@ def test_commit_refuses_a_path_traversing_agent_name(tmp_path: Path):
         refused = str(exc)
     # Assert
     assert "not usable" in (refused or "")
+
+
+@pytest.mark.parametrize("linked", ["file", "folder"])
+def test_link_in_place_of_the_pending_token_is_not_read(tmp_path: Path, linked):
+    # Arrange — the agent can write in its state folder.
+    _, state = _dirs(tmp_path)
+    pending = pending_token_path(state)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / pending.name).write_text("of the host user", encoding="utf-8")
+    link = {"file": pending, "folder": pending.parent}[linked]
+    link.parent.mkdir(parents=True)
+    link.symlink_to({"file": elsewhere / pending.name, "folder": elsewhere}[linked])
+    # Act
+    with pytest.raises(ValueError) as caught:
+        stage_agent_token(state)
+    # Assert
+    assert "of the host user" not in str(caught.value)

@@ -16,6 +16,11 @@ from scitex_agent_container._listen.agent_tokens import (
     commit_agent_token,
     stage_agent_token,
 )
+from scitex_agent_container._listen.operator_token import (
+    OPERATOR_TOKEN_HEADER,
+    ensure_operator_token,
+    read_operator_token,
+)
 from scitex_agent_container._listen.server import create_app
 
 HOST_BEARER = "listener-env-bearer"
@@ -49,6 +54,11 @@ class ListenerEnv:
         value = stage_agent_token(state_dir)
         commit_agent_token(name, state_dir=state_dir)
         return {**self.host_headers(), AGENT_TOKEN_HEADER: value}
+
+    def operator_headers(self) -> dict[str, str]:
+        """The host-wide key plus the operator token of this listener."""
+        value = read_operator_token(ensure_operator_token())
+        return {**self.host_headers(), OPERATOR_TOKEN_HEADER: value}
 
     def unknown_agent_headers(self) -> dict[str, str]:
         """The host-wide key plus a token nobody was given."""

@@ -214,7 +214,12 @@ def host_listen_call(
     rel = path if path.startswith("/") else f"/{path}"
     url = f"{resolved_base}{rel}"
 
-    headers = _listen_headers(resolved_bearer, json_body=body is not None)
+    headers = _listen_headers(
+        resolved_bearer,
+        json_body=body is not None,
+        base_url=resolved_base,
+        error=HostListenTransportError,
+    )
     data: bytes | None = None
     if body is not None:
         data = json.dumps(body).encode("utf-8")

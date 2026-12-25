@@ -81,6 +81,11 @@ This works for ssh aliases that aren't DNS-resolvable from the caller (e.g., `la
 
 `/v1/turn` is the **per-agent** wire (one HTTP server per long-lived runner, bound to `spec.a2a.port`). The **host-wide control plane** is a separate process: `sac listen` exposes `/v1/sac/{health,agents,agents/<name>/{status,send,card}}` for orchestrators to reach every agent on the host through one bearer-authenticated endpoint. `POST /agents/<name>/send` forwards turns into the live runner's `/v1/turn` when `spec.a2a.port` is set; otherwise it falls back to `claude --resume <sid> -p`. With `Accept: text/event-stream` it streams claude's stream-json output as SSE frames. See `10_cli.md` for the full route table.
 
+Names in requests are taken as sent unless `listen.require_agent_tokens` is on in
+`config.yaml`. With it on, a request that acts on an agent needs that agent's own token
+(sac sends it from inside the container) or the operator token (the `sac` command on the
+host sends it). A 403 says what to do; details in `docs/spec-reference.md`.
+
 ## Host commands — `POST /v1/host_exec`
 
 Groups `developer`, `researcher` and `privileged` may run host commands (MCP

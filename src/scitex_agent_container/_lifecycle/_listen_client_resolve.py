@@ -172,8 +172,31 @@ def _resolve_caller(explicit: str | None) -> str | None:
     return resolve_spawn_caller()
 
 
+def _operator_token_for(base_url: str) -> str:
+    """The operator token for a request to this host's own listener, else ``""``.
+
+    Read only while ``listen.require_agent_tokens`` is on, never inside an agent
+    container, and never sent to another host. Raises ``OperatorTokenError``.
+    """
+    from urllib.parse import urlsplit
+
+    from .._listen._config import agent_token_is_required, listen_host
+    from .._listen.operator_token import read_operator_token
+    from ._in_sif_broker import is_in_sif
+
+    own = {"127.0.0.1", "localhost", "::1", listen_host()}
+    if is_in_sif() or urlsplit(base_url).hostname not in own:
+        return ""
+    return read_operator_token() if agent_token_is_required() else ""
+
+
 def _listen_headers(
-    bearer: str | None, *, agent_token: str | None = None, json_body: bool = True
+    bearer: str | None,
+    *,
+    agent_token: str | None = None,
+    json_body: bool = True,
+    base_url: str = "",
+    error: type[Exception] = ValueError,
 ) -> dict[str, str]:
     """Return the headers of a request to ``sac listen``: the one place for them.
 
@@ -181,21 +204,36 @@ def _listen_headers(
     which agent asks. An explicit ``agent_token`` wins, ``""`` sends none;
     otherwise it is the one sac put into this container at agent start. An
     agent started by an older sac has none, and its request goes out as before.
+
+    On the host, a request to ``base_url`` without an agent token carries the
+    operator token while ``listen.require_agent_tokens`` is on. A credential
+    that cannot be used raises ``error``; its text never shows the value.
     """
+    from .._listen.operator_token import OPERATOR_TOKEN_HEADER, OperatorTokenError
+
     headers: dict[str, str] = {}
     if json_body:
         headers["Content-Type"] = "application/json"
         headers["Accept"] = "application/json"
     if bearer:
+        # http.client would quote an unusable value in its error text.
+        if not (bearer.isascii() and bearer.isprintable()):
+            raise error("the host-wide key of sac listen holds no usable value")
         headers["Authorization"] = f"Bearer {bearer}"
     if agent_token is None:
         agent_token = os.environ.get(AGENT_TOKEN_ENV, "")
     own = agent_token.strip()
     if own:
-        # http.client would quote an unusable value in its error text.
         if not (own.isascii() and own.isprintable()):
-            raise ValueError(f"{AGENT_TOKEN_ENV} holds no usable token value")
+            raise error(f"{AGENT_TOKEN_ENV} holds no usable token value")
         headers[AGENT_TOKEN_HEADER] = own
+    elif base_url:
+        try:
+            operator_token = _operator_token_for(base_url)
+        except OperatorTokenError as exc:
+            raise error(str(exc)) from exc
+        if operator_token:
+            headers[OPERATOR_TOKEN_HEADER] = operator_token
     return headers
 
 

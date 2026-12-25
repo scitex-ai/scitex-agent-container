@@ -15,6 +15,7 @@ from pathlib import Path
 from starlette.responses import JSONResponse
 
 from ._acl import deny_response
+from ._config import agent_token_is_required
 
 
 def _resolve_parent_binds(caller: str) -> list[str] | None:
@@ -55,6 +56,24 @@ def _resolve_parent_binds(caller: str) -> list[str] | None:
     return [b for b in binds if isinstance(b, str)]
 
 
+def _is_defined_elsewhere(name: str) -> bool:
+    """Is ``name`` defined in another agent folder, which the new file would hide?
+
+    Asked only while ``listen.require_agent_tokens`` is on.
+    """
+    if not agent_token_is_required():
+        return False
+    from ..config._resolve import AmbiguousRegistryScope, resolve_config
+
+    try:
+        resolve_config(name)
+    except FileNotFoundError:
+        return False
+    except AmbiguousRegistryScope:
+        return True
+    return True
+
+
 def materialize_inline_spec(
     name: str,
     spec: object,
@@ -62,6 +81,7 @@ def materialize_inline_spec(
     overwrite: bool,
     caller: str | None = None,
     creator_of: Callable[[str], str | None] | None = None,
+    operator: bool = False,
 ) -> JSONResponse | None:
     """Write ``spec`` to ``~/.scitex/agent-container/agents/<name>/spec.yaml``.
 
@@ -111,6 +131,8 @@ def materialize_inline_spec(
             field drives the WI-2 spawn gate one level up in the
             request handler. It also has to be the creator of a
             definition it replaces.
+        operator: the request is the operator's; only then is the creator
+            not asked for.
         creator_of: who created an agent, by name. ``None`` asks the
             lineage store.
     """
@@ -221,11 +243,11 @@ def materialize_inline_spec(
             },
             status_code=409,
         )
-    if caller and spec_path.exists():
+    if not operator and (spec_path.exists() or _is_defined_elsewhere(name)):
         if creator_of is None:
             from .._state.state_store_lineage_store import parent_name_of as creator_of
         creator = creator_of(name)
-        if creator != caller:
+        if not caller or creator != caller:
             return deny_response(
                 f"the definition of {name!r} may be replaced by the agent that "
                 f"created it ({creator or 'none is recorded'}) or by the operator "

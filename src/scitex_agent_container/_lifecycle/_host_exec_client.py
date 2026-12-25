@@ -186,7 +186,9 @@ def request_host_exec(
 
     payload = json.dumps(body).encode("utf-8")
     url = f"{base}/v1/host_exec"
-    headers = _listen_headers(tok, agent_token=agent_token)
+    headers = _listen_headers(
+        tok, agent_token=agent_token, base_url=base, error=HostExecRequestError
+    )
 
     req = urlrequest.Request(url, data=payload, method="POST", headers=headers)
     opener_fn = opener if opener is not None else urlrequest.urlopen

@@ -115,7 +115,7 @@ from .._state.state_store_acl_policy_store import POLICY_STORE
 from .._state.state_store_nodes import comms_policy_row_exists, resolve_group_names
 from ..config._group_resolver import groups_intersect
 from ._acl import deny_response
-from ._host_exec_audit import _AUDIT_LOG_PATH, _append_audit, _audit_log_path
+from ._host_exec_audit import _append_audit, _audit_log_path
 from ._host_exec_child import (
     _POST_KILL_DRAIN_S,
     _TERM_GRACE_S,
@@ -123,6 +123,7 @@ from ._host_exec_child import (
     _run_child,
 )
 from ._host_exec_identity import (
+    IDENTITY_OPERATOR_TOKEN,
     refusal_audit_entry,
     agent_token_is_required,
     resolve_caller_identity,
@@ -270,11 +271,13 @@ async def host_exec(
     # ``metadata.labels.groups``. Resolving only the FIRST element made
     # ``grant`` — whose spec lists privileged AND developer — ineligible
     # here for the same reason it could not spawn.
-    groups = group_resolver(name=caller)
+    # The operator, proven by the operator token, needs no group.
+    operator = resolved.identity == IDENTITY_OPERATOR_TOKEN and caller is None
+    groups = {"operator"} if operator else group_resolver(name=caller)
     # The eligible group(s) this caller actually holds — what AUTHORISED the
     # exec, and what the audit line records. Sorted so the value is stable.
     authorised = sorted(ELIGIBLE_GROUPS & {str(g).strip().lower() for g in groups})
-    if not groups_intersect(groups, ELIGIBLE_GROUPS):
+    if not operator and not groups_intersect(groups, ELIGIBLE_GROUPS):
         # SAME DECISION, HONEST MESSAGE. An empty group set means one of
         # two things, and the old message asserted the first while the
         # truth was often the second:
@@ -319,7 +322,9 @@ async def host_exec(
         )
 
     # The caller's own list of permitted programs; it only narrows the gate above.
-    refusal = program_refusal(caller, argv, cwd_raw, extra_env, program_resolver)
+    refusal = None
+    if not operator:
+        refusal = program_refusal(caller, argv, cwd_raw, extra_env, program_resolver)
     if refusal is not None:
         resolved = replace(resolved, refusal=refusal)
         audit_writer(refusal_audit_entry(resolved, claimed_caller, argv, cwd_raw))
@@ -379,7 +384,7 @@ async def host_exec(
 
     entry = InflightExec(
         exec_id=next_exec_id(),
-        caller=caller,
+        caller=caller or "operator",
         argv=tuple(argv),
         timeout_s=timeout_s,
         started_monotonic=started,
@@ -477,7 +482,6 @@ async def host_exec(
 
 
 __all__ = [
-    "_AUDIT_LOG_PATH",
     "_append_audit",
     "_audit_log_path",
     "ELIGIBLE_GROUPS",

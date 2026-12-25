@@ -20,40 +20,33 @@ body is a self-asserted claim. Resolution, strongest first:
    ``sac listen`` process, refuses them.
 
 A token that is sent but belongs to no agent is refused in every case.
+
+With the switch on, the operator token (:mod:`.operator_token`) also counts: with
+no ``caller`` the operator asks, and no group gate applies.
 """
 
 from __future__ import annotations
 
-import os
 import time
 from dataclasses import dataclass
 
 from .._logging import get_logger
-from ._config import listen_requires_agent_tokens
-
-#: ``sac listen`` env switch: truthy = refuse name-claimed host_exec calls.
-REQUIRE_AGENT_TOKEN_ENV = "SAC_HOST_EXEC_REQUIRE_AGENT_TOKEN"
+from ._config import (
+    REQUIRE_AGENT_TOKEN_ENV,
+    agent_token_is_required,
+    require_agent_token_from_env,
+)
+from ._request_caller import WRONG_OPERATOR_TOKEN, operator_verdict
 
 IDENTITY_AGENT_TOKEN = "agent-token"
 IDENTITY_NODE_BEARER = "node-bearer"
 IDENTITY_NAME_CLAIMED = "claimed"
+IDENTITY_OPERATOR_TOKEN = "operator-token"
 IDENTITY_UNRECOGNISED_TOKEN = (
     "agent token not recognised"
 )
 
-_TRUTHY = frozenset({"1", "true", "yes", "on"})
-
 logger = get_logger(__name__)
-
-
-def require_agent_token_from_env() -> bool:
-    """Read the refuse-name-claimed switch from the listen process env."""
-    return os.environ.get(REQUIRE_AGENT_TOKEN_ENV, "").strip().lower() in _TRUTHY
-
-
-def agent_token_is_required() -> bool:
-    """Is a name claim without a token refused, by the env switch or config.yaml?"""
-    return require_agent_token_from_env() or listen_requires_agent_tokens()
 
 
 @dataclass(frozen=True)
@@ -78,6 +71,13 @@ def resolve_caller_identity(
     require_agent_token: bool,
 ) -> CallerIdentity:
     """Decide who is calling, from the request state and the body claim."""
+    operator = operator_verdict(state) if require_agent_token else None
+    if operator is not None:
+        return CallerIdentity(
+            caller=claimed_caller or None,
+            identity=IDENTITY_OPERATOR_TOKEN,
+            refusal=None if operator else WRONG_OPERATOR_TOKEN,
+        )
     agent = getattr(state, "authenticated_agent", None)
     if agent:
         if claimed_caller and claimed_caller != agent:
@@ -166,6 +166,7 @@ __all__ = [
     "IDENTITY_AGENT_TOKEN",
     "IDENTITY_NAME_CLAIMED",
     "IDENTITY_NODE_BEARER",
+    "IDENTITY_OPERATOR_TOKEN",
     "IDENTITY_UNRECOGNISED_TOKEN",
     "REQUIRE_AGENT_TOKEN_ENV",
     "CallerIdentity",

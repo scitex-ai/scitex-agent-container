@@ -265,7 +265,7 @@ def request_restart(
 
     payload = json.dumps(body).encode("utf-8")
     url = f"{base}/agents/{name}/restart"
-    headers = _listen_headers(tok)
+    headers = _listen_headers(tok, base_url=base, error=RestartRequestError)
 
     req = urlrequest.Request(url, data=payload, method="POST", headers=headers)
     opener_fn = opener if opener is not None else urlrequest.urlopen

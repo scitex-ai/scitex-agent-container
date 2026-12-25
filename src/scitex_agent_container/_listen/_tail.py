@@ -57,6 +57,11 @@ def _runtime_session_jsonl(name: str) -> Path:
     )
 
 
+def _open_no_link(path: str, flags: int) -> int:
+    """The agent can write in its state folder; a link there could lead anywhere."""
+    return os.open(path, flags | os.O_NOFOLLOW)
+
+
 async def _stream_tail(
     path: Path,
     since: datetime | None,
@@ -74,7 +79,7 @@ async def _stream_tail(
         await asyncio.sleep(poll_interval)
 
     last_heartbeat = asyncio.get_event_loop().time()
-    with path.open("r", encoding="utf-8") as fh:
+    with open(path, encoding="utf-8", opener=_open_no_link) as fh:
         while True:
             line = fh.readline()
             if line:
@@ -134,7 +139,7 @@ async def agent_tail(
     since = _parse_iso_ts(since_raw) if since_raw else None
 
     path = _runtime_session_jsonl(name)
-    if not follow and not path.is_file():
+    if path.is_symlink() or (not follow and not path.is_file()):
         return JSONResponse(
             {"error": f"no session.jsonl for {name!r}"}, status_code=404
         )

@@ -66,7 +66,8 @@ async def agents_start(
     WI-2 spawn-permission gate (limited scope per lead 2026-05-20):
     the caller is the agent whose own token the request carries; with
     the host-wide key alone it is the optional ``caller`` field, a
-    claim (:mod:`._request_caller`). The gate is **root-only** today —
+    claim, refused while ``listen.require_agent_tokens`` is on
+    (:mod:`._request_caller`). The gate is **root-only** today —
     a node with no parent in the ``lineage`` table may spawn; a
     child gets a clear 403. Neither token nor ``caller`` =
     administrative / human-operator path → allowed.
@@ -173,6 +174,7 @@ async def agents_start(
             inline_spec,
             overwrite=bool(body.get("overwrite")),
             caller=caller,
+            operator=who.operator,
         )
         if err is not None:
             return err

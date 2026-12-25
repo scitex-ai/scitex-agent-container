@@ -163,7 +163,7 @@ FROZEN_UNNAMED_CLAIMS = frozenset(
         # a2a-ports comment still shifts the lines, and it no longer matters,
         # because a claim that names its sink is not this gate's business at
         # any line number.
-        "scitex_agent_container/_lifecycle/_listen_client_resolve.py:209",
+        "scitex_agent_container/_lifecycle/_listen_client_resolve.py:247",
         "scitex_agent_container/_lifecycle/_prune_runtime.py:81",
         "scitex_agent_container/_lifecycle/_relocate_transcript.py:172",
         "scitex_agent_container/_lifecycle/_sdk_heartbeat_loop.py:189",

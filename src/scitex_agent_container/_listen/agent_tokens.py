@@ -124,10 +124,17 @@ def _write_owner_only(path: Path, text: str) -> None:
 
 
 def _read_pending(state_dir: Path) -> str | None:
+    # The agent can write in its state folder. A link there could lead to any file
+    # of the host user, whose text would then go into the container as the token.
+    path = pending_token_path(state_dir)
+    if path.parent.is_symlink() or path.is_symlink():
+        raise ValueError(f"{path} is a link or lies in one; remove it")
     try:
-        return pending_token_path(state_dir).read_text(encoding="utf-8").strip() or None
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     except FileNotFoundError:
         return None
+    with os.fdopen(fd, encoding="utf-8") as fh:
+        return fh.read().strip() or None
 
 
 def stage_agent_token(state_dir: Path) -> str:

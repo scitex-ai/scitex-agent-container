@@ -19,10 +19,13 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from .._runners._session_state import state_dir_for
-from ._agent_name import checks_agent_name
 from ..config import load_config
 from ..config._resolve import resolve_config
+from ._acl import check_lineage_acl, check_send_acl, deny_response
+from ._agent_name import checks_agent_name
+from ._config import agent_token_is_required
 from ._forward import forward_exchange_from_live_runner, forward_to_live_runner
+from ._request_caller import resolve_request_caller
 
 __all__ = [
     "_find_claude_binary",
@@ -81,6 +84,29 @@ def _find_claude_binary() -> str:
     return found
 
 
+def _refuse_sender(request: Request, name: str, *, key: bool) -> Response | None:
+    """The 403 for a sender that may not, or ``None``.
+
+    Asked only while ``listen.require_agent_tokens`` is on. A message goes by the
+    rule for messages; a key interrupts the agent, so it goes by the rule for
+    managing it.
+    """
+    if not agent_token_is_required():
+        return None
+    who = resolve_request_caller(request.state, None)
+    if who.refusal:
+        return deny_response(who.refusal)
+    if who.operator:
+        return None
+    if key:
+        decision, reason = check_lineage_acl(caller=who.caller, target=name)
+    else:
+        decision, reason = check_send_acl(claimed_from_agent=who.caller, target=name)
+    if decision == "allow":
+        return None
+    return deny_response(reason or f"{who.caller!r} may not send to {name!r}")
+
+
 @checks_agent_name
 async def agent_send(request: Request) -> Response:
     """POST /agents/<name>/send.
@@ -98,6 +124,9 @@ async def agent_send(request: Request) -> Response:
     Routing for ``type: key``:
         SIGINT the live runner pid (best-effort). ESC / C-c / SIGINT
         accepted; unknown keys → 400. No live runner → 404.
+
+    With ``listen.require_agent_tokens`` on, the sender proves who it is
+    (:func:`_refuse_sender`); otherwise 403.
     """
     name = request.path_params["name"]
     try:
@@ -108,6 +137,9 @@ async def agent_send(request: Request) -> Response:
     # Default to prompt when ``type`` is absent — back-compat shim
     # documented in REQUIREMENT_SUMMARY §4.2.
     type_ = body.get("type", "prompt")
+    refused = _refuse_sender(request, name, key=type_ == "key")
+    if refused is not None:
+        return refused
     if type_ == "key":
         key = body.get("key")
         # Supported: ESC / C-c / SIGINT — all map to SIGINT on the

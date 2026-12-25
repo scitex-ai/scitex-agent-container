@@ -288,7 +288,7 @@ def request_spawn(
         body["assume_yes"] = True
     payload = json.dumps(body).encode("utf-8")
     url = f"{base}/agents"
-    headers = _listen_headers(tok)
+    headers = _listen_headers(tok, base_url=base, error=SpawnRequestError)
 
     req = urlrequest.Request(url, data=payload, method="POST", headers=headers)
     opener_fn = opener if opener is not None else urlrequest.urlopen
