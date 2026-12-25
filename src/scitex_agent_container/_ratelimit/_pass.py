@@ -34,6 +34,7 @@ import os
 import sys
 import time
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable
 
@@ -75,6 +76,9 @@ _BUDGET_VERDICTS = {
 #: A failed nudge must cost the same as a successful one, or an agent that
 #: cannot be woken is retried without limit.
 _SPENT = (Verdict.RESUMED, Verdict.FAILED)
+
+#: A limit is on the screen: whose it is depends on the running process.
+_AT_A_LIMIT = (Verdict.WAITING, Verdict.RESET_UNKNOWN, Verdict.RESUME)
 
 
 def history_path() -> Path:
@@ -155,6 +159,7 @@ def resume_pass(
     find_account: Callable[[Any], str | None] | None = None,
     move_fn: Callable[[str], bool] | None = None,
     limit_age: Callable[[Any], Any] | None = None,
+    running: Callable[[Any], Any] | None = None,
     move_before_limit: bool = False,
     early_seams: dict[str, Any] | None = None,
     default_tz: timezone = timezone.utc,
@@ -188,7 +193,7 @@ def resume_pass(
         The model-switch seams: the three-step mutation and the ledger that
         remembers whose model this pass already changed. That ledger is
         SEPARATE from the resume one — see :mod:`._switch_pass`.
-    switch_account, find_account, move_fn, limit_age
+    switch_account, find_account, move_fn, limit_age, running
         Restart a held agent on another account that has quota left
         (:mod:`._account_move`). Default ``False``. A move spends the same
         budget as a resume.
@@ -211,6 +216,7 @@ def resume_pass(
     from ._left_down import LeftDown
     from ._limit_age import real_limit_age
     from ._modelcap import observe_model_cap
+    from ._running import own_limit, real_running
     from ._switch import real_switch
     from ._switch_pass import (
         SWITCH_SPENT,
@@ -306,6 +312,7 @@ def resume_pass(
             history_file.with_name("account-moves-early.json"),
             now=now,
             budget=budget,
+            running=running or real_running,
             **(early_seams or {}),
         )
 
@@ -397,6 +404,10 @@ def resume_pass(
 
         wake = resume_fn
         if switch_account:
+            process = None
+            if decision.verdict in _AT_A_LIMIT:
+                process = (running or real_running)(config)
+                decision = own_limit(name, decision, process, pane2)
             woken = budget.history.get(name, []) if budget is not None else []
             move = left_down.decide(name, decision, session_present) or decide_move(
                 config,
@@ -404,11 +415,15 @@ def resume_pass(
                 find_account or find_free_account,
                 woken_before=any(now - moment_s < 3600 for moment_s in woken),
                 age=limit_age or real_limit_age,
+                running=process,
             )
             if move is not None:
                 decision = move
                 if move.reason == MOVE:
-                    wake = left_down.noting(move_fn or real_move)
+                    act = move_fn or real_move
+                    if move.engine:
+                        act = partial(act, engine=move.engine)
+                    wake = left_down.noting(act)
 
         if early is not None and decision.verdict is Verdict.NOT_LIMITED:
             report = early.handle(

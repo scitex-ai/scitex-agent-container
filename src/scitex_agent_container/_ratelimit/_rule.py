@@ -121,6 +121,8 @@ class Decision:
     verdict: Verdict
     reason: str
     detail: str
+    #: Name this engine in the restart; empty = take what a start would take.
+    engine: str = ""
 
 
 def decide(

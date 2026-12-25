@@ -157,6 +157,12 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac agents resume-rate-limited --switch-account` looks at the engine an agent runs
+  on, not only at its spec. An agent that was started on Codex with `--engine` and
+  reached the limit of its GPT account was judged by the old limit of its time on
+  Claude: it was only told to go on. Now it moves to another GPT account, or to the
+  engine of its spec when none is free. A Claude limit that Codex shows from the taken
+  over conversation counts no more.
 - An agent whose spec names its worktree starts again after it changed to another topic
   branch there. The start was refused with "worktree ownership conflict". Another agent's
   worktree and protected branches are refused as before.

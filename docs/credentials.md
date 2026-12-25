@@ -143,6 +143,8 @@ spec:
   A running agent keeps its account until its next restart.
   `sac agents resume-rate-limited --apply --switch-account` restarts agents that
   are at their limit on an account with quota left. They keep their conversation.
+  An agent that runs on another engine than its spec names (`restart --engine`)
+  first gets another account of that engine, then one of its spec.
 - Add `--move-before-limit` to that command to move a Claude Code agent shortly
   before its limit, so that the limit does not stop it in the middle of a turn:
 

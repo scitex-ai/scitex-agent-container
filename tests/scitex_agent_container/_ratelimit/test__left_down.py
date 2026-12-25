@@ -39,6 +39,7 @@ def run(tmp_path):
             **{"apply": True, "switch_account": True, **options},
             now=BEFORE_RESET + hours * HOUR,
             limit_age=lambda config: LimitAge.CURRENT,
+            running=lambda config: None,
             specs_dir=tmp_path / "agents",
             history_file=tmp_path / "history.json",
             events_path=tmp_path / "events.jsonl",
