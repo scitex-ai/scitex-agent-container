@@ -181,7 +181,8 @@ versioning follows [SemVer](https://semver.org/).
   that ended earlier.
 - `sac agents restart NAME --engine KEY` converts the conversation on trial before it
   stops the agent. An empty or unreadable conversation, a failing converter or a
-  folder without write permission now refuses while the agent still runs.
+  folder without write permission, also the one inside the store that the session goes
+  into, now refuses while the agent still runs.
 - `sac agents start NAME --fresh`, and `session: fresh` in the definition, begin a new
   conversation for a headless agent too. Before, a stopped agent went on with its
   saved conversation. The old conversation stays on disk. For an agent whose definition

@@ -154,10 +154,12 @@ def check_history_can_follow(
     target, source, stores = _source(config, state_dir)
     if source is None or stores is None:
         return
-    for folder in (_sessions_of(stores, target), state_dir):
-        _check_writable(config, folder)
+    _check_writable(config, state_dir)
     with tempfile.TemporaryDirectory(prefix="sac-history-check-") as trial:
-        _convert(config, source, target, Path(trial), stores, converter, sha256)
+        done = _convert(config, source, target, Path(trial), stores, converter, sha256)
+        # The session goes into a folder below this one, which may be closed.
+        folder = done.path.parent.relative_to(trial)
+    _check_writable(config, _sessions_of(stores, target) / folder)
 
 
 def _sessions_of(stores: _Stores, target: str) -> Path:
