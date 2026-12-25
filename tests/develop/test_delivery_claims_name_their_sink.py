@@ -148,7 +148,7 @@ FROZEN_UNNAMED_CLAIMS = frozenset(
         # because the frozen list is keyed on a line number that only moves when
         # the file is edited. That is the guard working, not misfiring: an entry
         # pinned by line is a claim about a LOCATION, and the location changed.
-        "scitex_agent_container/_lifecycle/_in_sif_http_client.py:142",
+        "scitex_agent_container/_lifecycle/_in_sif_http_client.py:143",
         # _instances.py LEFT THIS SET 2026-08-28. Its claim was frozen at
         # :263 as an unnamed one, and it was twice RE-PINNED (:265, then :267
         # by the a2a-ports migration, whose added comment moved it again) on
@@ -163,7 +163,7 @@ FROZEN_UNNAMED_CLAIMS = frozenset(
         # a2a-ports comment still shifts the lines, and it no longer matters,
         # because a claim that names its sink is not this gate's business at
         # any line number.
-        "scitex_agent_container/_lifecycle/_listen_client_resolve.py:178",
+        "scitex_agent_container/_lifecycle/_listen_client_resolve.py:209",
         "scitex_agent_container/_lifecycle/_prune_runtime.py:81",
         "scitex_agent_container/_lifecycle/_relocate_transcript.py:172",
         "scitex_agent_container/_lifecycle/_sdk_heartbeat_loop.py:189",
