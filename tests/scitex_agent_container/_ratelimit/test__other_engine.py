@@ -135,7 +135,8 @@ class Fleet:
 
 
 @pytest.fixture
-def fleet(tmp_path: Path):
+def fleet(tmp_path: Path, env_save_restore):
+    env_save_restore.delete("CODEX_HOME")
     name = "SCITEX_AGENT_CONTAINER_RUNTIME_DIR"
     saved = os.environ.get(name)
     os.environ[name] = str(tmp_path / "runtime")
@@ -221,6 +222,19 @@ def test_when_nobody_has_quota_the_report_names_both_engines(fleet):
     )
 
 
+def test_it_does_not_go_there_without_its_conversation(fleet, env_save_restore):
+    # Arrange -- a start takes no conversation to a folder the operator named.
+    env_save_restore.set("CODEX_HOME", str(fleet.root / "shared"))
+    # Act
+    report = fleet.run()
+    # Assert
+    assert (
+        report.verdict is Verdict.NO_FREE_ACCOUNT
+        and "CODEX_HOME is set to" in report.detail
+        and (fleet.moves, fleet.stay) == ([], None)
+    )
+
+
 def test_a_failed_start_leaves_no_stay_and_a_findable_agent(fleet):
     # Arrange
     fleet.start_works = False
@@ -276,6 +290,33 @@ def test_at_the_gpt_limit_without_gpt_it_returns_at_once(away, flag):
     assert (away.moves, away.stay) == ([("opus", True)], None)
 
 
+@pytest.mark.parametrize("flag", [True, False])
+def test_at_the_gpt_limit_it_does_not_return_without_its_conversation(
+    away, env_save_restore, flag
+):
+    # Arrange
+    env_save_restore.set("CODEX_HOME", str(away.root / "shared"))
+    away.free = {"opus": True, "gpt": False}
+    # Act
+    report = away.run(GPT_LIMIT, engine_when_used_up=flag)
+    # Assert
+    assert (
+        report.verdict is Verdict.NO_FREE_ACCOUNT
+        and "CODEX_HOME is set to" in report.detail
+        and (away.moves, away.stay) == ([], "gpt")
+    )
+
+
+def test_another_gpt_account_needs_no_conversion(away, env_save_restore):
+    # Arrange
+    env_save_restore.set("CODEX_HOME", str(away.root / "shared"))
+    away.free = {"opus": False, "gpt": True}
+    # Act
+    away.run(GPT_LIMIT)
+    # Assert
+    assert away.moves == [("gpt", True)]
+
+
 @pytest.fixture
 def one_gpt_login(away: Fleet, env_save_restore) -> Fleet:
     """The only stored GPT login is the one in use; its quota is not readable."""
@@ -323,6 +364,17 @@ def test_an_idle_agent_comes_back_when_claude_has_quota_again(away):
         [("opus", True)],
         None,
     )
+
+
+def test_an_idle_agent_does_not_come_back_without_its_conversation(
+    away, env_save_restore
+):
+    # Arrange
+    env_save_restore.set("CODEX_HOME", str(away.root / "shared"))
+    # Act
+    report = away.run(IDLE)
+    # Assert
+    assert (report.reason, away.moves, away.stay) == ("conversation-stays", [], "gpt")
 
 
 def test_a_check_only_says_that_it_would_come_back(away):

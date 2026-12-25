@@ -11,7 +11,9 @@ versioning follows [SemVer](https://semver.org/).
   on with Codex, with its conversation, when no Claude account can run. Only agents whose
   spec names `engine_when_used_up` change. The agent comes back while it is idle, after
   at least 5 hours, when a Claude account has 30% or more left, or at once when all GPT
-  accounts are used up and a Claude account can run. Off by default.
+  accounts are used up and a Claude account can run. With `CODEX_HOME` exported sac cannot
+  take the conversation along, so the engine stays as it is and the report says why. Off
+  by default.
 - `spec.engine_when_used_up: KEY` names the Codex engine an agent may go on with when no
   account of its own engine can run. The conversation then goes to OpenAI. Empty or absent
   means never. An agent that is on it stays on it at every start and restart until

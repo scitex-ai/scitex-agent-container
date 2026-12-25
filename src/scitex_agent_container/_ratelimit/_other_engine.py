@@ -11,7 +11,8 @@ its conversation.
 Back: at the limit of the other engine as soon as an own account is free, or
 while the agent is idle, after :data:`STAY_S`, when the Claude account a start
 takes has :data:`ENOUGH_LEFT` of its quota. Each change shortens the
-conversation a little, so changes must be rare.
+conversation a little, so changes must be rare. Where the conversation cannot
+come along, nothing changes and the report says why.
 """
 
 from __future__ import annotations
@@ -22,8 +23,9 @@ from typing import Any, Callable
 import scitex_logging as slogging
 
 from .._lifecycle._engine_used_up import Stay, begin_stay, end_stay, read_stay
+from .._lifecycle._history_follow import why_history_stays
 from .._reconcile._budget import Budget
-from ._account_move import NotQuiet, real_move
+from ._account_move import MOVE, NotQuiet, real_move
 from ._codex_screen import styled_screen, why_codex_not_quiet
 from ._outcome import AgentReport
 from ._rule import Decision, Verdict
@@ -95,6 +97,26 @@ def _leaving(
     if not moved and _runs_on(config, stay.engine, running):
         begin_stay(config.name, stay.engine, now=stay.since)
     return moved
+
+
+def with_conversation(
+    config: Any, decision: Decision, running: Running | None
+) -> Decision:
+    """``decision``, unless that move would leave the conversation behind.
+
+    A move without an engine takes the one of the spec, which can belong to the
+    other harness.
+    """
+    if decision.reason != MOVE or decision.engine or running is None:
+        return decision
+    if running.on_codex == (config.harness == "codex") or not why_history_stays():
+        return decision
+    return Decision(
+        Verdict.NO_FREE_ACCOUNT,
+        "conversation-stays",
+        f"{decision.detail}, but its conversation cannot come along: "
+        f"{why_history_stays()}",
+    )
 
 
 def _find(other: Any, spent: str = "") -> str:
@@ -174,6 +196,14 @@ class OtherEngine:
         key = getattr(config, "engine_when_used_up", "")
         if not key or decision.verdict is not Verdict.NO_FREE_ACCOUNT:
             return decision
+        stays = "" if running and running.on_codex else why_history_stays()
+        if stays:
+            return Decision(
+                decision.verdict,
+                decision.reason,
+                f"{decision.detail}; engine {key!r} cannot help, because the "
+                f"conversation cannot come along: {stays}",
+            )
         # stx-allow: fallback (reason: the other engine has no free account either. That is the NO-FREE-ACCOUNT verdict, which this pass reports with both causes.)
         try:
             account = self._find(
@@ -326,6 +356,9 @@ class OtherEngine:
             return check.reason, None, check.detail
         if not _runs_on(config, stay.engine, self._running):
             return "other-engine", None, "no record says that it runs there"
+        stays = why_history_stays()
+        if stays:
+            return "conversation-stays", None, stays
         if panes[0] != panes[1]:
             return "not-idle", None, "its screen is changing"
         busy = why_codex_not_quiet(self._screen(config.name))
@@ -351,4 +384,5 @@ __all__ = [
     "THERE_MESSAGE",
     "OtherEngine",
     "keeping_stay",
+    "with_conversation",
 ]

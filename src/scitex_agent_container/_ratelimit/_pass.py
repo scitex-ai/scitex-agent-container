@@ -218,7 +218,12 @@ def resume_pass(
     from ._left_down import LeftDown
     from ._limit_age import real_limit_age
     from ._modelcap import observe_model_cap
-    from ._other_engine import OTHER_ENGINE, OtherEngine, keeping_stay
+    from ._other_engine import (
+        OTHER_ENGINE,
+        OtherEngine,
+        keeping_stay,
+        with_conversation,
+    )
     from ._running import own_limit, real_running
     from ._switch import real_switch
     from ._switch_pass import (
@@ -433,6 +438,7 @@ def resume_pass(
                 running=process,
             )
             if move is not None:
+                move = with_conversation(config, move, process)
                 if other is not None and down is not None:
                     move = other.when_down(config, move, find)
                 elif other is not None:
