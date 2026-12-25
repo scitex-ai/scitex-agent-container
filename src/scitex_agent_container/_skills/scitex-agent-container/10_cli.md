@@ -66,8 +66,8 @@ from.
 ```bash
 sac agents list                         # All registered agents + liveness (table)
 sac agents list --json                  # Machine-readable
-sac agents list --capability X          # Filter by capability label
-sac agents list --machine Y             # Filter by machine label
+sac agents list --capability X --machine Y  # Filter by label
+sac agents list-activity                # What agents do now, also outside sac
 sac agents status [name]                # Per-agent status (heartbeat, session id, quota), or fleet view
 sac agents status [name] --json         # Same, JSON
 sac agents tail <name> [-n LINES]       # Render session.jsonl (user / assistant / tool / result events)

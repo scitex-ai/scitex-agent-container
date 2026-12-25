@@ -303,6 +303,7 @@ sac agents tail   <name>                  # render session.jsonl (structured tra
 sac agents recall <name>                  # human-readable session summary
 sac agents check  <name>                  # preflight (validates yaml + probes runtime deps)
 sac agents find   <capability>            # search by metadata.labels.capabilities
+sac agents list-activity                 # what each agent does now, also outside sac
 sac agents list-roles --json              # inspect declared role definitions
 sac agents show-auth-status --help        # auth observations and cache behavior
 sac agents validate-auth-verdicts --help  # compare auth verdicts with pane layout

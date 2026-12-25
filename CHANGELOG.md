@@ -7,6 +7,12 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `sac agents list-activity` lists every agent and what it does now, also the Claude Code
+  and Codex sessions in tmux that sac did not start, on this host and its peers: state
+  (question, idle for how many minutes, unknown, working, stopped), model and effort,
+  what is left of the account's quota, last activity, host. `--json`, and `--html FILE`
+  for one self-contained page. What cannot be read is shown as `?`. It types nothing and
+  changes no agent. See `docs/list-activity.md`.
 - `sac agents check-screens --idle-after MINUTES --idle-message FILE` tells an agent to
   go on that has finished: it stands at its empty prompt, and neither it nor one of its
   subagents wrote anything for so long. Text that somebody typed there is never touched.

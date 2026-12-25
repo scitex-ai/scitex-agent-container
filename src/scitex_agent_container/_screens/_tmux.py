@@ -35,6 +35,17 @@ class Screen:
 
 
 @dataclass(frozen=True)
+class Pane:
+    """One pane of the server, also when its window is not in front."""
+
+    session: str
+    #: Window and pane as people count them: "0.1".
+    place: str
+    pane: str
+    pid: int
+
+
+@dataclass(frozen=True)
 class Screens:
     """The tmux server ``tmux -L socket_name``; the default one without a name."""
 
@@ -63,6 +74,18 @@ class Screens:
         if sessions is None:
             raise ScreenUnreadable("tmux did not list its sessions")
         return sorted(sessions)
+
+    def panes(self) -> list[Pane]:
+        """Every pane of every session, once each."""
+        if not self.names():  # also: no server runs
+            return []
+        form = "#{session_name}\t#{window_index}.#{pane_index}\t#{pane_id}\t#{pane_pid}"
+        found: dict[str, Pane] = {}
+        for row in self._tmux("list-panes", "-a", "-F", form).splitlines():
+            session, place, pane, pid = row.split("\t")
+            # Two sessions can share a window; its panes belong to the first.
+            found.setdefault(pane, Pane(session, place, pane, int(pid)))
+        return list(found.values())
 
     def read(self, session: str) -> Screen:
         at = ["-t", exact_target(session)]
@@ -103,4 +126,4 @@ class Screens:
         self._tmux("paste-buffer", "-d", "-p", "-r", "-b", name, "-t", pane)
 
 
-__all__ = ["Screen", "ScreenUnreadable", "Screens"]
+__all__ = ["Pane", "Screen", "ScreenUnreadable", "Screens"]

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cached_property
 from pathlib import Path
-from typing import Callable, Iterable, Sequence
+from typing import Callable, Iterable, Iterator, Sequence
 
 import scitex_logging as slogging
 
@@ -54,27 +54,43 @@ def _mtime(file: Path) -> float | None:
         return None
 
 
-def last_entry(transcript: Path) -> float | None:
-    """When the agent last wrote or got something, from the end of its transcript."""
-    size, block = transcript.stat().st_size, _FIRST_BLOCK
+def entries_from_end(transcript: Path, word: bytes) -> Iterator[dict]:
+    """The entries of a transcript that contain ``word``, the last one first."""
+    size, block, done = transcript.stat().st_size, _FIRST_BLOCK, 0
     while True:
         with transcript.open("rb") as handle:
             handle.seek(max(0, size - block))
-            lines = handle.read().splitlines()
+            lines = handle.read(min(size, block)).splitlines()
         # The first line may be cut off, unless the block is the whole file.
-        for line in reversed(lines if block >= size else lines[1:]):
-            if b'"timestamp"' not in line:
+        whole = lines if block >= size else lines[1:]
+        for line in reversed(whole[: len(whole) - done]):
+            if word not in line:
                 continue
             try:
                 entry = json.loads(line)
-                if entry["type"] in _ALIVE:
-                    stamp = entry["timestamp"].replace("Z", "+00:00")
-                    return datetime.fromisoformat(stamp).timestamp()
-            except (ValueError, KeyError, TypeError, AttributeError):
+            except ValueError:
                 continue
+            if isinstance(entry, dict):
+                yield entry
         if block >= size:
-            return None
-        block *= 8
+            return
+        block, done = block * 8, len(whole)
+
+
+def entry_time(entry: dict) -> float | None:
+    try:
+        stamp = entry["timestamp"].replace("Z", "+00:00")
+        return datetime.fromisoformat(stamp).timestamp()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def last_entry(transcript: Path) -> float | None:
+    """When the agent last wrote or got something, from the end of its transcript."""
+    for entry in entries_from_end(transcript, b'"timestamp"'):
+        if entry.get("type") in _ALIVE and (at := entry_time(entry)) is not None:
+            return at
+    return None
 
 
 def _newest_entry(transcripts: Iterable[Path]) -> float | None:
@@ -91,6 +107,11 @@ def _newest_entry(transcripts: Iterable[Path]) -> float | None:
         if found is not None and (newest is None or found > newest):
             newest = found
     return newest
+
+
+def own_transcripts(home: Path, conversation: str) -> list[Path]:
+    """The files of a conversation itself, without those of its subagents."""
+    return list((home / ".claude" / "projects").glob(f"*/{conversation}.jsonl"))
 
 
 @dataclass(frozen=True)
@@ -176,6 +197,13 @@ class Life:
         return None
 
     def _transcript(self, session: str, pane_pid: int | None) -> float | None:
+        found = self.conversation(session, pane_pid)
+        return self._written(*found) if found else None
+
+    def conversation(
+        self, session: str, pane_pid: int | None
+    ) -> tuple[Path, str] | None:
+        """The home and the conversation id of the Claude Code below this process."""
         if pane_pid is None:
             return None
         homes = self.homes_of(session)
@@ -184,16 +212,24 @@ class Life:
             # A claude that the session itself started stands further down.
             found = [c for pid in level if (c := self._conversation(pid, homes))]
             if found:
-                return self._written(*found[0]) if len(found) == 1 else None
+                return found[0] if len(found) == 1 else None
             level = [child for pid in level for child in self._children[pid]]
         return None
 
     @staticmethod
     def _written(home: Path, conversation: str) -> float | None:
+        own = own_transcripts(home, conversation)
         projects = home / ".claude" / "projects"
-        own = list(projects.glob(f"*/{conversation}.jsonl"))
         helpers = projects.glob(f"*/{conversation}/subagents/**/*.jsonl")
         return _newest_entry([*own, *helpers]) if own else None
 
 
-__all__ = ["IDLE_SUFFIX", "Life", "Signs", "agent_homes"]
+__all__ = [
+    "IDLE_SUFFIX",
+    "Life",
+    "Signs",
+    "agent_homes",
+    "entries_from_end",
+    "entry_time",
+    "own_transcripts",
+]
