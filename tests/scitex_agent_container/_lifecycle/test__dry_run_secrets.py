@@ -34,6 +34,13 @@ MARK = "fakevalue-dry-run-only"
 HARNESS = {
     "claude": "  runtime: tui\n  harness: anthropic\n",
     "claude-headless": "  runtime: headless\n  harness: anthropic\n",
+    "codex": (
+        "  runtime: tui\n  harness: codex\n"
+        "  engines:\n    sub:\n      harness: codex\n      model: test-model\n"
+        "      subscription:\n        provider: openai\n"
+        "        account: openai:new\n"
+        "  engine: sub\n"
+    ),
     "hermes": (
         "  runtime: tui\n  harness: hermes\n"
         "  available_engines:\n    test-engine:\n      model: test-model\n"
@@ -73,7 +80,11 @@ def _dry_run(tmp_path: Path, env, harness: str) -> list[Path]:
     (tokens / f"listen-{socket.gethostname()}.token").write_text(f"{MARK}-listen")
     env.set("SAC_ANTHROPIC_API_KEY", f"{MARK}-api")
     env.set("SAC_TEST_DRY_ENGINE", f"{MARK}-engine")
-    for name in ("SAC_SECRETS_ENVRC", "GITHUB_TOKEN", "GH_TOKEN", "SAC_NAME"):
+    for account in ("old", "new"):
+        login = home / ".scitex/agent-container/accounts/openai" / account / "auth.json"
+        login.parent.mkdir(parents=True, exist_ok=True)
+        login.write_text('{"auth_mode": "chatgpt"}')
+    for name in ("CODEX_HOME", "SAC_SECRETS_ENVRC", "GITHUB_TOKEN", "GH_TOKEN", "SAC_NAME"):
         env.delete(name)
     logins = home / ".pgpass"
     logins.write_text(f"*:*:*:dry_run_role:{MARK}-database\n")
@@ -154,6 +165,19 @@ def test_dry_run_leaves_the_env_of_an_existing_agent_alone(tmp_path, env_save_re
     _dry_run(tmp_path, env_save_restore, "claude")
     # Assert
     assert env_file.read_text() == "GITHUB_TOKEN=from-the-real-start\n"
+
+
+def test_dry_run_leaves_a_running_codex_agent_on_its_login(tmp_path, env_save_restore):
+    # Arrange
+    state, _overlay = _dry_run(tmp_path, env_save_restore, "codex")
+    running_on = tmp_path / "home/.scitex/agent-container/accounts/openai/old"
+    login = state / "codex-home" / "auth.json"
+    login.unlink(missing_ok=True)
+    login.symlink_to(running_on / "auth.json")
+    # Act
+    _dry_run(tmp_path, env_save_restore, "codex")
+    # Assert
+    assert os.readlink(login) == str(running_on / "auth.json")
 
 
 def test_a_preparation_that_fails_halfway_leaves_nothing(tmp_path):

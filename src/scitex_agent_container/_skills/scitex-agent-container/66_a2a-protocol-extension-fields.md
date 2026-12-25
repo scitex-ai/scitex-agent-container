@@ -121,7 +121,7 @@ Per-agent card served at `GET /agents/my-agent/.well-known/agent-card.json`:
   "x-scitex-agent-container": {
     "role_class": "worker-telegrammer",
     "cardinality": "singleton",
-    "scheduling": {"mode": "singleton", "priority": ["ywata-note-win"]},
+    "scheduling": {"mode": "singleton", "priority": ["laptop-b"]},
     "runtime": "claude-code",
     "model": "claude-opus-4-7",
     "multiplexer": "tmux",

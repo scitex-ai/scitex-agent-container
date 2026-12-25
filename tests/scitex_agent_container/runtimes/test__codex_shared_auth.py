@@ -117,3 +117,24 @@ def test_account_switch_keeps_the_agent_sessions(tmp_path: Path, account_dir) ->
         (home / "sessions" / "rollout.jsonl").read_text(),
         (account_dir / "auth.json").read_bytes(),
     ) == (_login("acct-2", NEW), "history", _login("acct-1", OLD))
+
+
+def test_the_account_folder_as_codex_home_keeps_its_login(account_dir) -> None:
+    # Arrange
+    home = account_dir
+    # Act
+    link = share_login(account_dir, home)
+    # Assert
+    assert link.read_bytes() == _login("acct-1", OLD)
+
+
+def test_a_link_to_the_account_folder_as_codex_home_keeps_the_login(
+    tmp_path: Path, account_dir
+) -> None:
+    # Arrange
+    home = tmp_path / "home-link"
+    home.symlink_to(account_dir)
+    # Act
+    link = share_login(account_dir, home)
+    # Assert
+    assert link.read_bytes() == _login("acct-1", OLD)

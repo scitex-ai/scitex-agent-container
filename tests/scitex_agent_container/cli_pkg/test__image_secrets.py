@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 from scitex_agent_container.cli_pkg import _image_secrets as secrets
-from scitex_agent_container.cli_pkg._image_files import Entry
+from scitex_agent_container.cli_pkg._image_files import Entry, read_image
 
 ABC = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ"
 EXAMPLES = {
@@ -100,6 +100,19 @@ def test_files_that_usually_hold_secrets_are_found_by_name(path, content, rules)
         ('export API_KEY="abc"', ["secret in the environment"]),
         ('export API_KEY=""', []),
         ("export PATH=/usr/bin", []),
+        # What apptainer writes for a variable of a Docker image.
+        ('export API_KEY="${API_KEY:-"abc"}"', ["secret in the environment"]),
+        ('export API_KEY="${API_KEY:-abc}"', ["secret in the environment"]),
+        ('export API_KEY="${API_KEY:-""}"', []),
+        ('export API_KEY="${API_KEY:-}"', []),
+        ('export API_KEY="$OTHER"', []),
+        ('export API_KEY="${API_KEY:-"$OTHER"}"', []),
+        # The Python images name the public key of a release by its fingerprint.
+        ('export GPG_KEY="${GPG_KEY:-"' + "0A" * 20 + '"}"', []),
+        ("export GPG_KEY=" + "0A" * 20, []),
+        ('export GPG_KEY="${GPG_KEY:-"abc"}"', ["secret in the environment"]),
+        ("export GPG_KEY=" + "0A" * 21, ["secret in the environment"]),
+        ("export API_KEY=" + "0A" * 20, ["secret in the environment"]),
     ],
 )
 def test_secrets_in_the_environment_are_found(line, rules):
@@ -109,6 +122,19 @@ def test_secrets_in_the_environment_are_found(line, rules):
     report = secrets.inspect([entry], OWN)
     # Assert
     assert [finding.rule for finding in report.findings] == rules
+
+
+def test_a_secret_in_the_environment_of_a_sandbox_is_found(tmp_path):
+    # Arrange
+    script = tmp_path / ".singularity.d/env/90-environment.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text("export API_KEY=abc\n")
+    # Act
+    report = secrets.inspect(read_image(tmp_path), OWN)
+    # Assert
+    assert [finding.rule for finding in report.findings] == [
+        "secret in the environment"
+    ]
 
 
 @pytest.mark.parametrize(

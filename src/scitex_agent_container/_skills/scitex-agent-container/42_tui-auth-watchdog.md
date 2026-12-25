@@ -105,7 +105,7 @@ The TUI is Unicode. Matching the wrong codepoint silently blinds the matcher.
 The NBSP is a genuine live-vs-package **divergence**, verified in source:
 
 - **PACKAGE** `_MARKERS` includes `chr(0xA0)` explicitly (added for the
-  `head-mba` capture where `⎿\xa0Please run /login` otherwise stripped to
+  `worker-a` capture where `⎿\xa0Please run /login` otherwise stripped to
   `\xa0Please run /login` and went undetected). `prompts.py`
   `_detect_compose_pending_unsent` likewise matches `❯[ \t\xa0]+\S`.
 - **LIVE** `_MARKERS` (space, tab, `⎿ ✻ ● · │ ┃ ─ ⏺ └ ╭ > ❯ ' " |` backtick

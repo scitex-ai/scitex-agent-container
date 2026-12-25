@@ -73,6 +73,7 @@ class _AgentsGroup(HelpRecursiveGroup):
                 "reconcile",
                 "restart-login-expired",
                 "resume-rate-limited",
+                "check-screens",
                 "relocate",
                 "reconcile-turn-bridge",
                 "rename",
@@ -203,6 +204,11 @@ from ._agents_resume_rate_limited import (  # noqa: E402
 )
 
 _register_resume_rate_limited(agent_group)
+# `check-screens`: sessions that stand still at a menu, also those that sac did
+# not start. The three commands above see only agents of sac.
+from ._agents_check_screens import register as _register_check_screens  # noqa: E402
+
+_register_check_screens(agent_group)
 # `auth-audit` — READ-ONLY comparison of the shipped auth verdict against the
 # pane's LAYOUT. It exists because `auth-status` flags WORKING agents: a banner
 # is the last thing an agent RENDERED, not proof it is broken now, so an agent

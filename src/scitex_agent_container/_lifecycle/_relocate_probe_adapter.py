@@ -76,7 +76,7 @@ from ._relocate_spec_reads import (
     group_labels_from_spec,
     workdirs_from_spec,
 )
-from ._relocate_token import token_patterns_from_spec
+from . import _relocate_token as _token
 
 __all__ = [
     "FactUnavailable",
@@ -185,8 +185,9 @@ def questions_from_spec(
         group_labels_json=labels_json,
         card_store_host=store_host,
         card_store_port=store_port,
-        credential_paths=_credential_paths(spec),
-        token_patterns=token_patterns_from_spec(spec),
+        credential_paths=_credential_paths(spec)
+        + _token.account_login_from_spec(spec),
+        token_patterns=_token.token_patterns_from_spec(spec),
         required_ports=tuple(required_ports),
         hub_host=hub_host,
         hub_port=hub_port,
@@ -380,7 +381,7 @@ class TargetBatch(SacFacts):
         file, so the report never describes an expiry from one file and a
         refresh token from another.
         """
-        creds = self.readout().credentials
+        creds = _token.usable_logins(self.spec, self.readout().credentials)
         dated = [c for c in creds if c.expires_at_ms is not None]
         if not dated:
             candidates = ", ".join(
@@ -413,9 +414,9 @@ class TargetBatch(SacFacts):
             )
         return chosen.refresh_present
 
-    def long_lived_token(self) -> str:
+    def long_lived_token(self) -> str | None:
         found = self._field("token", "one-year token")
-        return "" if found == "none" else found
+        return _token.token_fact(self.spec, found, self.readout().credentials)
 
     def supported_runtimes(self) -> tuple[str, ...]:
         value = self.readout().fields.get("runtimes")

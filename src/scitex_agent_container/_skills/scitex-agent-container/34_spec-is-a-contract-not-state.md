@@ -43,7 +43,7 @@ value and you get a **sentinel**, which then silently fails every numeric
 or identity test you apply to it — no exception, no log line, just a
 branch that never fires.
 
-`spec.a2a.port` is the live example. Measured on scitex-compute-04,
+`spec.a2a.port` is the live example. Measured on one host,
 2026-08-11, over every `agents/*/spec.yaml` (107 files, 3 of them
 `_template_*` scaffolds → **104 real agent specs**):
 

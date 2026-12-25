@@ -248,7 +248,7 @@ def render_probe_script(questions: RemoteQuestions, *, preamble: str = "") -> st
     # location is where a stale file actually bit us (2026-08-07), and `~` cannot
     # be expanded here — it would expand to the CALLER's home, not the target's.
     # So `$HOME` is left for the remote shell, unquoted, on purpose.
-    cred_paths = " ".join(_q(c) for c in questions.credential_paths)
+    cred_paths = " ".join(quote_for_target(c) for c in questions.credential_paths)
     parts.append(
         f'for c in {cred_paths} "{REMOTE_DEFAULT_CREDENTIAL}"; do\n'
         '  if [ -f "$c" ]; then sacreloc_cred "$c"; fi\n'

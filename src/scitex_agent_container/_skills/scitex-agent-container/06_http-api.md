@@ -66,11 +66,11 @@ For agents pinned to another host via `spec.host`, the runner stays on `127.0.0.
 
 ```python
 from scitex_agent_container.peer import post_turn
-reply = post_turn("head-mba", "your message")
-# resolves to ssh://mba:18888/v1/turn → ssh + curl on remote
+reply = post_turn("worker-a", "your message")
+# resolves to ssh://laptop-a:18888/v1/turn → ssh + curl on remote
 ```
 
-This works for ssh aliases that aren't DNS-resolvable from the caller (e.g., `mba`, `head-spartan`) and survives NAT.
+This works for ssh aliases that aren't DNS-resolvable from the caller (e.g., `laptop-a`, `worker-a`) and survives NAT.
 
 ## Concurrency / timeouts
 

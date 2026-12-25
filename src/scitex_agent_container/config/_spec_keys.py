@@ -65,6 +65,9 @@ _KNOWN_SPEC_KEYS = frozenset(
         # today. It is ABSENT from the explicit-required map in
         # ``_explicit_fields`` deliberately. See ``config._engine_library``.
         "engine",
+        # Where the agent may go when its accounts are used up. OPTIONAL,
+        # empty = never. See ``_lifecycle._engine_used_up``.
+        "engine_when_used_up",
         "available_engines",
         "available_harnesses",
         "engines",  # MULTI-backend surface: several named engines, one

@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 
 import pytest
+from starlette.testclient import TestClient
 
 from scitex_agent_container._mcp._channel_wake import _wake_turn
 from scitex_agent_container._network.peer import post_turn_to_url
@@ -25,6 +26,7 @@ from scitex_agent_container._runners._session_inbox import (
     make_inbox,
 )
 from scitex_agent_container._runners._turn_exchanges import TurnExchanges
+from scitex_agent_container._runners.a2a_proxy import build_app
 
 
 def _call(url: str, body: dict | None = None) -> tuple[int, dict]:
@@ -229,3 +231,54 @@ def test_a_running_exchange_is_never_dropped() -> None:
     kept = _kept(finish_first)
     # Assert
     assert kept
+
+
+def test_a_message_sent_with_queue_reaches_the_agent() -> None:
+    # Arrange
+    def client(base: str) -> str:
+        return post_turn_to_url(
+            f"{base}/v1/turn", "2+2?", timeout_s=5.0, delivery_mode="queue"
+        )
+
+    # Act
+    _, seen = _with_agent(client)
+    # Assert
+    assert [text.splitlines()[0] for text in seen] == ["2+2?"]
+
+
+def _proxy(base: str) -> TestClient:
+    app = build_app(
+        name="front",
+        upstream=base,
+        trust="untrusted",
+        redact=[],
+        timeout_s=5.0,
+        upstream_card=None,
+    )
+    return TestClient(app)
+
+
+def test_the_reply_can_be_collected_through_the_proxy() -> None:
+    # Arrange
+    def client(base: str) -> dict:
+        proxy = _proxy(base)
+        receipt = proxy.post("/v1/turn", json={"text": "2+2?"}).json()
+        for _ in range(100):
+            body = proxy.get(f"/v1/exchanges/{receipt['exchange_id']}").json()
+            if body.get("turn", {}).get("state") != "running":
+                break
+        return body
+
+    # Act
+    body, _ = _with_agent(client)
+    # Assert
+    assert body.get("turn", {}).get("text") == "4"
+
+
+def test_the_proxy_asks_for_no_other_path_of_the_agent() -> None:
+    # Arrange
+    proxy = _proxy("http://127.0.0.1:1")
+    # Act
+    response = proxy.get("/v1/exchanges/%2e%2e%2f%2e%2e%2fhealth")
+    # Assert
+    assert response.status_code == 404

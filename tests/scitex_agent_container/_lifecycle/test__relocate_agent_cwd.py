@@ -207,6 +207,30 @@ def test_a_target_folder_the_start_would_refuse_gives_the_reason(
     assert "not a git repository" in planned.problem
 
 
+def test_a_target_worktree_on_a_protected_branch_gives_the_reason(
+    runtime, repo, shell
+) -> None:
+    # Arrange -- the spec names the worktree, which left its topic branch.
+    worktree = _started(repo)
+    _git(worktree, "checkout", "-q", "-b", "release/1.0")
+    # Act
+    planned = _plan(shell, worktree)
+    # Assert
+    assert "not an allowed topic branch" in planned.problem
+
+
+def test_a_target_worktree_on_its_next_topic_branch_is_accepted(
+    runtime, repo, shell
+) -> None:
+    # Arrange
+    worktree = _started(repo)
+    _git(worktree, "checkout", "-q", "-b", "feature/next")
+    # Act
+    planned = _plan(shell, worktree)
+    # Assert
+    assert planned.path == str(worktree)
+
+
 def test_a_target_whose_sac_does_not_answer_is_a_problem(tmp_path, repo) -> None:
     # Arrange
     sac = tmp_path / "sac"

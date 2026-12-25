@@ -34,11 +34,12 @@ cat > "$PAPERS/japanese.tex" <<'EOF'
 日本語の論文、脳波
 \end{document}
 EOF
+# "&&", not "set -e", which does nothing before "||".
 (
-    cd "$PAPERS"
-    latexmk -pdf -interaction=nonstopmode -halt-on-error english.tex
-    latexmk -xelatex -interaction=nonstopmode -halt-on-error japanese.tex
-    pdftotext english.pdf - | grep -q "quick brown fox"
+    cd "$PAPERS" &&
+    latexmk -pdf -interaction=nonstopmode -halt-on-error english.tex &&
+    latexmk -xelatex -interaction=nonstopmode -halt-on-error japanese.tex &&
+    pdftotext english.pdf - | grep -q "quick brown fox" &&
     pdftotext japanese.pdf - | grep -q "日本語の論文、脳波"
 ) > "$PAPERS/log" 2>&1 \
     || { tail -40 "$PAPERS/log"; echo "FATAL: this image cannot turn a paper into a PDF (see above)" >&2; exit 1; }

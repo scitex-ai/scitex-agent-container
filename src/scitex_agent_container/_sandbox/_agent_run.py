@@ -197,7 +197,8 @@ def admit_start(config: Any, config_path: str) -> None:
 
     _check_spec_source_drift_at_launch(config_path, config.name, None)
     check_to_home_layers_at_launch(config)
-    select_engine_at_start(config, None)
+    # The stay on another engine is one of the long-running agent, not of a task.
+    select_engine_at_start(config, None, follow_stay=False)
     _rotate_to_healthy_account(config)
     enforce_spawn_gate(config.name)
 
@@ -303,6 +304,7 @@ def _collect(rp: RunPaths, outputs: Path, talk: Path, part: Path) -> None:
 def _supervise(config: Any, state_dir: Path, timeout_s: float) -> int:
     """Start the prepared instance in the foreground; the container's status."""
     from ..runtimes._apptainer_build_argv import build_run_argv
+    from ..runtimes._apptainer_codex_env import prepare_codex_home
     from ..runtimes._apptainer_runtime import ApptainerContainerRuntime
     from ._env_policy import allowed_env_names
     from ._run import SandboxRunError
@@ -312,6 +314,7 @@ def _supervise(config: Any, state_dir: Path, timeout_s: float) -> int:
     if image is None or shutil.which("apptainer") is None:
         raise SandboxRunError("apptainer or the image is missing on this host")
     argv = build_run_argv(config, state_dir=state_dir, sif_path=image, tui=True)
+    prepare_codex_home(config, state_dir)
     link = run_link(state_dir)
     run_dir = link.resolve()
     rp = RunPaths(run_dir)

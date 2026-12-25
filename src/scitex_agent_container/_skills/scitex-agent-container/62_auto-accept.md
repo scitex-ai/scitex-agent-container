@@ -62,6 +62,15 @@ In addition to startup auto-accept, mamba-healer's health scan includes runtime 
 
 If a runtime prompt is detected, healer reports `stuck_prompt` status and can auto-respond via tmux `stuff`. This complements the startup auto-accept handlers above.
 
+## Menus While an Agent Runs
+
+The handlers above work while an agent starts. Later, `sac agents check-screens NAME_PATTERN...`
+finds sessions that stand still at a menu, also those that sac did not start. It only looks
+unless `--apply` is given. Then it closes the usage-limit menu with Esc once the account has
+quota again, answers a permission question "No" after 10 minutes (never "Yes"), and sends one
+alarm through `--alarm-command`. Rules and an example timer:
+[check-screens](../../../../docs/check-screens.md).
+
 ## Disabling Auto-Accept
 
 ```yaml

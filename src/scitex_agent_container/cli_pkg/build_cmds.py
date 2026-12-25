@@ -57,6 +57,9 @@ def check(name_or_path: str) -> None:
 
     render_rich(f"[blue]Checking {config.name} ({config.runtime or 'apptainer'})...[/blue]", __name__)
 
+    if config.engine_when_used_up:
+        render_rich(f"  {'engine when used up:':30s} {_other_engine(config)}", __name__)
+
     all_ok = True
 
     # ``runtime`` selects the SAC execution path (for example ``tui``); it is
@@ -123,6 +126,15 @@ def check(name_or_path: str) -> None:
     else:
         render_rich("[red]Preflight checks failed. Fix the issues above before deploying.[/red]", __name__)
         sys.exit(1)
+
+
+def _other_engine(config) -> str:
+    engine = config.engines[config.engine_when_used_up]
+    account = engine.subscription_account or "its own login"
+    return (
+        f"{engine.key} (Codex, {account}). When no account of "
+        f"{config.engine_key or 'its engine'} can run, the conversation goes to OpenAI"
+    )
 
 
 def _check_raw_args(config) -> bool:

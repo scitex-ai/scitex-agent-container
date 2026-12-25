@@ -14,12 +14,13 @@ import scitex_logging as slogging
 
 from ._limit_age import LimitAge, real_limit_age
 from ._rule import Decision, Verdict
+from ._running import Running, as_running
 
 logger = slogging.getLogger(__name__)
 
 MOVED_MESSAGE = (
-    "Your account reached its usage limit, so sac restarted you on another "
-    "account. Your conversation is the same. Background shells and subagents "
+    "Your account reached its usage limit, so sac restarted you on an account "
+    "that can run. Your conversation is the same. Background shells and subagents "
     "of the old process are gone: start again what you still need. Then "
     "continue the work that was interrupted; if nothing is outstanding, say "
     "so and stop."
@@ -42,18 +43,23 @@ def names_several_accounts(config: Any) -> bool:
     return getattr(config, "subscription_account", "") == ANY_ACCOUNT
 
 
-def find_free_account(config: Any) -> str | None:
-    """The account a restart would take now; ``None`` when there is no choice."""
+def find_free_account(config: Any, spent: str = "") -> str | None:
+    """The account a restart would take now; ``None`` when there is no choice.
+
+    ``spent`` is the account the agent is on. It counts only when the provider
+    says that it has quota again.
+    """
     from .._account.codex_pick import ANY_ACCOUNT, pick_codex_account
     from .._state._claude_token_file import declared_token_file, is_pattern
 
     path = declared_token_file(getattr(config, "claude", None))
-    if path is not None and is_pattern(path):
+    on_codex = getattr(config, "harness", "") == "codex"
+    if path is not None and is_pattern(path) and not on_codex:
         from .._account.claude_tokens import pick_token_file
 
-        return pick_token_file(path)[0].parent.name
+        return pick_token_file(path, spent=spent)[0].parent.name
     if getattr(config, "subscription_account", "") == ANY_ACCOUNT:
-        return pick_codex_account()[0]
+        return pick_codex_account(spent=spent)[0]
     return None
 
 
@@ -64,6 +70,7 @@ def decide_move(
     *,
     woken_before: bool = False,
     age: Callable[[Any], LimitAge] = real_limit_age,
+    running: Running | None = None,
 ) -> Decision | None:
     """What to do about a held agent, or ``None``: it stays held.
 
@@ -74,11 +81,17 @@ def decide_move(
     time such as "resets 11pm" has no date, so a reset that is far ahead can
     look past. An agent that was woken already and is at its limit again shows
     that; it is moved instead of woken in vain a second time.
+
+    ``running`` is what the process was started with. When that is not what the
+    spec names, the accounts of the running engine are asked first, then those
+    of the spec. Only Claude Code writes a transcript with limits in it, so a
+    Codex agent is not judged by the one from its time on Claude.
     """
     in_vain = woken_before and held.verdict is Verdict.RESUME
     if held.verdict not in _HELD and not in_vain:
         return None
-    seen = age(config)
+    on_codex = running is not None and running.on_codex
+    seen = LimitAge.CURRENT if on_codex else age(config)
     if seen is LimitAge.ANSWERED:
         return Decision(
             Verdict.NOT_LIMITED,
@@ -92,9 +105,10 @@ def decide_move(
             f"{config.name} was restarted after it hit its limit, and nobody "
             "has told it to go on",
         )
+    now = as_running(config, running)
     # stx-allow: fallback (reason: no account can run now, or no login is readable. That is a verdict of its own, which this pass reports and records.)
     try:
-        account = find(config)
+        account, engine = _account_and_engine(config, now, find)
     except (RuntimeError, OSError, ValueError) as exc:
         return Decision(
             Verdict.NO_FREE_ACCOUNT,
@@ -107,9 +121,34 @@ def decide_move(
     return Decision(
         Verdict.RESUME,
         MOVE,
-        f"{config.name} is at the limit of its account, and account {account} "
-        "has quota left",
+        f"{config.name} is at the limit of its account, and "
+        + (
+            f"that account, {account}, has quota again"
+            if running is not None and account == running.account
+            else f"account {account} can run"
+        ),
+        engine,
     )
+
+
+def _account_and_engine(
+    config: Any, now: Any, find: Callable[[Any], str | None]
+) -> tuple[str | None, str]:
+    """The account to move to, and the engine to name in the restart."""
+    if now is config:
+        return find(config), ""
+    # stx-allow: fallback (reason: no account of the running engine is free. Those of the engine in the spec are asked next, and an error of theirs goes up to the caller.)
+    none_free: Exception | None = None
+    try:
+        account = find(now)
+        if account is not None:
+            return account, now.engine_key
+    except (RuntimeError, OSError, ValueError) as exc:
+        none_free = exc
+    account = find(config)
+    if account is None and none_free is not None:
+        raise none_free
+    return account, ""
 
 
 def report_one_account(config: Any, held: Decision) -> Decision | None:
@@ -137,6 +176,7 @@ def real_move(
     name: str,
     message: str = MOVED_MESSAGE,
     before_stop: Callable[[], None] | None = None,
+    engine: str = "",
 ) -> bool:
     """Restart ``name`` with its conversation and tell it to go on.
 
@@ -149,7 +189,10 @@ def real_move(
 
     # stx-allow: fallback (reason: one agent that cannot be restarted must not end the pass for the others. The traceback goes to this module's logger on stderr (the systemd journal for a timer run), and the FAILED report of this agent to the `sac agents resume-rate-limited` stdout line and to runtime_root()/sac-events.jsonl via ._alarm.record_reports)
     try:
-        if agent_restart(name, before_stop=before_stop) is False:
+        restarted = agent_restart(
+            name, before_stop=before_stop, engine_override=engine or None
+        )
+        if restarted is False:
             return False
     except NotQuiet:
         raise

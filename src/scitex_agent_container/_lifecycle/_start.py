@@ -19,6 +19,7 @@ from ..config import AgentConfig, load_config, resolve_config
 # pre-launch region moved to ``_start_prelaunch`` (512-line cap), and callers /
 # tests import them from here. The CALLS now live in that module.
 from ._a2a_port import resolve_a2a_port  # noqa: F401
+from ._engine_used_up import end_stay
 from ._handover_loader import _load_handover_module
 from ._hook_runner import _fire_forget_hook, _run_hooks
 from ._identity_drift import check_board_identity_at_launch  # noqa: F401
@@ -51,11 +52,15 @@ from ._start_supervision import start_background_supervision
 from ._worktree_policy import check_task_worktree_policy, enforce_task_worktree_policy
 
 
-def _should_clear_persisted_session(
-    *, force: bool, explicit_session_override: str | None
-) -> bool:
-    """Separate process replacement from explicit conversation replacement."""
-    return force and explicit_session_override == "fresh"
+def _should_clear_persisted_session(*, session: str | None, dry_run: bool) -> bool:
+    """Whether this start begins a new conversation.
+
+    The headless runners continue whatever the marker names, so ``fresh`` has to
+    remove it. ``session`` is the mode of this start: the command line, else the
+    spec. A replaced process alone (``force``) keeps the conversation.
+    """
+    mode = str(session or "").strip().lower()
+    return not dry_run and mode in ("fresh", "new-session")
 
 
 def agent_start(
@@ -407,12 +412,9 @@ def agent_start(
         resolve_a2a_port(config)
 
     # Process replacement and conversation replacement are independent.
-    # Internal restart cleanup replaces the process; only an explicitly
-    # requested ``--fresh`` session override may wipe the conversation.
-    if _should_clear_persisted_session(
-        force=force,
-        explicit_session_override=session_override,
-    ):
+    # Internal restart cleanup replaces the process; only ``fresh``, from the
+    # command line or the spec, wipes the conversation.
+    if _should_clear_persisted_session(session=config.claude.session, dry_run=dry_run):
         _clear_persisted_session_id(config.name)
 
     # Hook env vars — let hooks know about the agent context
@@ -546,6 +548,8 @@ def agent_start(
         config_path=str(Path(config_path).resolve()),
         screen_name=config.screen_name,
     )
+    if engine_override:
+        end_stay(config.name)
 
     # Record the state.db ``instances`` row for a LOCAL start. The
     # cross-host dispatcher (cli_pkg/lifecycle/_dispatch.py) writes the

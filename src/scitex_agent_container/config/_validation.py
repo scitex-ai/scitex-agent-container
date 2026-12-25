@@ -28,7 +28,11 @@ from ._acl_validation import validate_phase3_acl
 from ._claude_validation import _VALID_MODEL_RE as _VALID_MODEL_RE  # noqa: F401
 from ._claude_validation import validate_claude
 from ._container_engine import container_runtime_removed_error
-from ._engine_validation import validate_engine_pin, validate_engines
+from ._engine_validation import (
+    validate_engine_pin,
+    validate_engine_when_used_up,
+    validate_engines,
+)
 
 # spec.harness (TOP-LEVEL: which agent SDK runs the session), plus its
 # DEPRECATED alias spec.provider — distinct from spec.claude.provider
@@ -441,6 +445,7 @@ def validate_raw(raw: dict, path: str) -> list[str]:
         # config._engine_validation for why that split is load-bearing.
         errors.extend(validate_engines(spec, kind))
         errors.extend(validate_engine_pin(spec, kind))
+        errors.extend(validate_engine_when_used_up(spec))
 
         # spec.startup_commands destructive-command guard — REJECT an
         # unguarded recursive-force ``rm`` on a variable target (the

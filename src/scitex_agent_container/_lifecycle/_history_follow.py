@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -24,9 +25,7 @@ from .._history._convert import (
     CONVERTER_SHA256,
     Converted,
     HistoryError,
-    check_converter,
     convert_history,
-    default_converter,
 )
 
 logger = slogging.getLogger(__name__)
@@ -147,10 +146,60 @@ def check_history_can_follow(
     converter: Path | None = None,
     sha256: str = CONVERTER_SHA256,
 ) -> None:
-    """Refuse while the old process still runs, not after it was stopped."""
-    _, source, _ = _source(config, state_dir)
-    if source is not None:
-        check_converter(converter or default_converter(), sha256)
+    """Refuse while the old process still runs, not after it was stopped.
+
+    Converts the conversation as it is now into a folder that is thrown away. The
+    start converts it again, because until the stop it still grows.
+    """
+    target, source, stores = _source(config, state_dir)
+    if source is None or stores is None:
+        return
+    for folder in (_sessions_of(stores, target), state_dir):
+        _check_writable(config, folder)
+    with tempfile.TemporaryDirectory(prefix="sac-history-check-") as trial:
+        _convert(config, source, target, Path(trial), stores, converter, sha256)
+
+
+def _sessions_of(stores: _Stores, target: str) -> Path:
+    """The folder a converted session is written to."""
+    return stores.claude[0] if target == "claude" else stores.codex
+
+
+def _check_writable(config: Any, folder: Path) -> None:
+    """Refuse when ``folder``, or the one it would be made in, takes no files."""
+    there = next(path for path in (folder, *folder.parents) if path.exists())
+    if not (there.is_dir() and os.access(there, os.W_OK | os.X_OK)):
+        raise HistoryError(
+            f"{config.name}: its conversation has to be converted, but {there} "
+            "cannot be written to. Nothing was changed."
+        )
+
+
+def _convert(
+    config: Any,
+    source: Path,
+    target: str,
+    out: Path,
+    stores: _Stores,
+    converter: Path | None,
+    sha256: str,
+) -> Converted:
+    try:
+        return convert_history(
+            source,
+            target,
+            out,
+            workdir=stores.workdir,
+            converter=converter,
+            sha256=sha256,
+            new_id_if_taken=True,
+        )
+    except (HistoryError, OSError, ValueError) as exc:
+        raise HistoryError(
+            f"{config.name}: its conversation is in {source} and could not be "
+            f"converted for {target}: {exc}. Nothing was changed. Start it with "
+            "the engine it had before, or with --fresh to begin empty."
+        ) from exc
 
 
 def follow_history(
@@ -174,22 +223,8 @@ def follow_history(
             # An earlier change of harness may have moved the conversation on.
             config.claude.resume_id = _to_resume(config, state_dir, target)
         return None
-    try:
-        done = convert_history(
-            source,
-            target,
-            stores.claude[0] if target == "claude" else stores.codex,
-            workdir=stores.workdir,
-            converter=converter,
-            sha256=sha256,
-            new_id_if_taken=True,
-        )
-    except (HistoryError, OSError, ValueError) as exc:
-        raise HistoryError(
-            f"{config.name}: its conversation is in {source} and could not be "
-            f"converted for {target}: {exc}. Nothing was changed. Start it with "
-            "the engine it had before, or with --fresh to begin empty."
-        ) from exc
+    out = _sessions_of(stores, target)
+    done = _convert(config, source, target, out, stores, converter, sha256)
     note = {**_read_note(config, state_dir), target: done.session_id}
     (state_dir / _NOTE).write_text(json.dumps(note), encoding="utf-8")
     config.claude.session = SESSION_RESUME

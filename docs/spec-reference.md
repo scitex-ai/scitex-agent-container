@@ -192,6 +192,37 @@ the other, in one line — and the fleet-wide default engine lives in one line o
 one file. **Full reference, the three worked YAML cases, the precedence, and the
 harness × engine refusal table: [harness-and-engine.md](harness-and-engine.md).**
 
+### `spec.engine_when_used_up` — where to go when every account is used up
+
+```yaml
+spec:
+  engine: claude-opus
+  engine_when_used_up: gpt      # empty or absent = never
+  engines:
+    claude-opus: {harness: claude-code, model: "opus[1m]"}
+    gpt:
+      harness: codex
+      model: gpt-6.1-sol
+      subscription: {provider: openai, account: "openai:*"}
+```
+
+**With this key the whole conversation of the agent can go to another company:
+to OpenAI, which runs Codex.** Name it only for agents whose conversation may go
+there.
+
+The key must name a declared engine with `harness: codex`; sac checks that when it
+reads the spec. By itself the key changes nothing. It is the permission to go on
+with that engine when no account of the agent's own engine can run.
+
+While an agent is on that engine, every start and restart without `--engine` takes it
+again. sac keeps this in `runtime/engine-when-used-up/<agent>.json` on the host of
+the agent. `--engine KEY` ends it, and so does removing the key from the spec. A
+damaged file is reported, and the agent starts on the engine of its spec.
+`sac agents check <agent>` prints the engine.
+
+The change itself is made by `sac agents resume-rate-limited --switch-account
+--engine-when-used-up`; see [credentials.md](credentials.md).
+
 ### `spec.available_harnesses.claude-code.account`
 
 `account` pins a Claude Code harness to one saved Anthropic OAuth account by

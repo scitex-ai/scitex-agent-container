@@ -61,7 +61,7 @@ import os
 import time
 from pathlib import Path
 
-from ._claude_token_file import declared_token_file, usable_token_files
+from ._claude_token_file import usable_token_files
 
 # Skew threshold: refuse to dispatch when the token has less than this
 # many seconds of life left. Five minutes is the practical lower bound —
@@ -238,9 +238,13 @@ def spec_credential_candidates(
     ``home`` is the test seam for (3) and (4); production passes ``None``
     → ``Path.home()``.
     """
-    token_file = declared_token_file(claude_spec)
+    from .._account.claude_tokens import login_token_file
+
+    token_file = login_token_file(claude_spec)
     if token_file is not None:
-        return [("spec.claude.token_file", token_file)], True
+        named = getattr(claude_spec, "token_file", "")
+        field = "token_file" if named else "account"
+        return [(f"spec.claude.{field}", token_file)], True
 
     raw_pool = getattr(claude_spec, "credentials_files", None) or []
     files = [str(p).strip() for p in raw_pool if str(p).strip()]
@@ -306,8 +310,10 @@ def check_spec_oauth_credentials(
         message names each candidate, its path, and its own reason — the
         operator has to see which accounts to refresh, not just the first.
     """
+    from .._account.claude_tokens import login_token_file
+
     claude_spec = getattr(config, "claude", None)
-    token_file = declared_token_file(claude_spec)
+    token_file = login_token_file(claude_spec)
     if token_file is not None:
         # Carries no expiry to check; an API key in the env does not replace it.
         return usable_token_files(token_file)[0]

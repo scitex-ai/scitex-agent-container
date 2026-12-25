@@ -49,11 +49,11 @@ reply = post_turn("worker", "summarize today's commits")
 
 # By URL — useful for ad-hoc peers
 reply = post_turn_to_url("http://127.0.0.1:18888/v1/turn", "hello")
-reply = post_turn_to_url("ssh://mba:18890/v1/turn", "hi")  # ssh-as-transport
+reply = post_turn_to_url("ssh://laptop-a:18890/v1/turn", "hi")  # ssh-as-transport
 
 # Inspect resolution without sending
-print(resolve_peer_url("head-mba"))
-# → "ssh://mba:18890/v1/turn"   (remote → ssh transport, loopback agent stays secure)
+print(resolve_peer_url("worker-a"))
+# → "ssh://laptop-a:18890/v1/turn"   (remote → ssh transport, loopback agent stays secure)
 # → "http://127.0.0.1:18888/v1/turn"   (local)
 ```
 
