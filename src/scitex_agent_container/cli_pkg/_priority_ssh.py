@@ -14,8 +14,12 @@ from __future__ import annotations
 
 import subprocess
 
-# Lightweight SSH reachability options — no TTY, short timeout, no host-key
-# prompt. See :func:`peer_ssh_argv` for which of these survive for a REGISTERED
+import scitex_logging as logging
+
+logger = logging.getLogger(__name__)
+
+# Lightweight SSH reachability options — no TTY, short timeout. A host whose key
+# is not in known_hosts is refused, never accepted. See :func:`peer_ssh_argv` for which of these survive for a REGISTERED
 # peer and which the fleet-standard builder overrides.
 _SSH_PROBE_OPTS = [
     "-o",
@@ -23,7 +27,7 @@ _SSH_PROBE_OPTS = [
     "-o",
     "BatchMode=yes",
     "-o",
-    "StrictHostKeyChecking=no",
+    "StrictHostKeyChecking=yes",
     "-o",
     "LogLevel=ERROR",
 ]
@@ -93,7 +97,13 @@ def peer_ssh_argv(host: str, command: list[str], opts: list[str]) -> list[str]:
         from .._state.host_config import load as _load_host_config
 
         peers = peers_with_registry(_load_host_config().peers)
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "the table of peers cannot be read (%s); %s is reached by its plain name, "
+            "and only if known_hosts has its key",
+            type(exc).__name__,
+            host,
+        )
         peers = {}
 
     if host in peers:
@@ -137,7 +147,7 @@ def ssh_start_agent(host: str, agent_name: str) -> bool:
         "-o",
         "BatchMode=yes",
         "-o",
-        "StrictHostKeyChecking=no",
+        "StrictHostKeyChecking=yes",
         "-o",
         "LogLevel=ERROR",
         *ssh_control_options(),
