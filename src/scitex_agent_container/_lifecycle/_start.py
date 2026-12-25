@@ -415,7 +415,7 @@ def agent_start(
     # Internal restart cleanup replaces the process; only ``fresh``, from the
     # command line or the spec, wipes the conversation.
     if _should_clear_persisted_session(session=config.claude.session, dry_run=dry_run):
-        _clear_persisted_session_id(config.name)
+        _clear_persisted_session_id(config)
 
     # Hook env vars — let hooks know about the agent context
     hook_env = {
