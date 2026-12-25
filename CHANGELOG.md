@@ -15,6 +15,10 @@ versioning follows [SemVer](https://semver.org/).
   says at its start which rule holds. The operator token is a file that `sac listen`
   writes and the `sac` command on the host reads; see `docs/spec-reference.md` for this
   and for what is not covered.
+- `sac accounts check-tokens --left-over-above PERCENT --within DURATION` finds the
+  accounts that still have more than that much of their weekly quota left shortly before
+  its reset, when it would be lost. Each account is `left-over`, `fine` or `unknown`, also
+  in `--json`. `--alarm-command` gets one line per account, once for each reset.
 - `sac agents list-activity` lists every agent and what it does now, also the Claude Code
   and Codex sessions in tmux that sac did not start, on this host and its peers: state
   (question, idle for how many minutes, unknown, working, stopped), model and effort,

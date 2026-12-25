@@ -15,6 +15,7 @@ page, so the numbers come from the headers of a one-token answer.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import time
@@ -49,6 +50,8 @@ class TokenState:
     resets_at: float | None = None
     organization: str = ""
     detail: str = ""
+    #: ``resets_at`` is that of the window Anthropic names first, this is the week.
+    resets_7d_at: float | None = None
 
     @property
     def used(self) -> float | None:
@@ -115,9 +118,10 @@ def save_token(account: str, token: str, root: Path | None = None) -> Path:
 
 def _number(headers: Any, name: str) -> float | None:
     try:
-        return float(headers.get(_HEADER + name))
+        value = float(headers.get(_HEADER + name))
     except (TypeError, ValueError):
         return None
+    return value if math.isfinite(value) else None
 
 
 def ask_state(token: str, *, url: str = _API_URL) -> TokenState:
@@ -155,6 +159,7 @@ def ask_state(token: str, *, url: str = _API_URL) -> TokenState:
         used_5h=_number(headers, "5h-utilization"),
         used_7d=_number(headers, "7d-utilization"),
         resets_at=_number(headers, "reset"),
+        resets_7d_at=_number(headers, "7d-reset"),
         organization=str(headers.get("anthropic-organization-id") or ""),
         detail=f"HTTP {status}",
     )

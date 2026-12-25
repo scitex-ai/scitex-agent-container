@@ -94,6 +94,27 @@ def test_the_quota_comes_from_the_headers(anthropic):
     assert (state.usable, state.used) == (True, 0.7)
 
 
+def test_the_weekly_reset_has_its_own_header(anthropic):
+    # Arrange
+    anthropic.headers_out = {
+        "anthropic-ratelimit-unified-reset": "1000",
+        "anthropic-ratelimit-unified-7d-reset": "9000",
+    }
+    # Act
+    state = ask_state(TOKEN, url=anthropic.url)
+    # Assert
+    assert (state.resets_at, state.resets_7d_at) == (1000.0, 9000.0)
+
+
+def test_a_header_that_is_no_number_is_not_known(anthropic):
+    # Arrange
+    anthropic.headers_out = {"anthropic-ratelimit-unified-7d-utilization": "nan"}
+    # Act
+    state = ask_state(TOKEN, url=anthropic.url)
+    # Assert
+    assert state.used_7d is None
+
+
 @pytest.mark.parametrize(
     ("status", "quota", "usable"),
     [

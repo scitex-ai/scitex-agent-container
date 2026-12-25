@@ -36,6 +36,8 @@ The 5h and 7d quota windows are different kinds of resource
 - **7d — weekly, use-it-or-lose-it.** Unspent 7d quota is DESTROYED at
   the window boundary. "Avoid the near-capped account" preserves
   nothing — it throws the remainder away.
+  `sac accounts check-tokens --left-over-above 30 --within 24h
+  [--alarm-command CMD]` names one-year logins where that is near.
 
 Valid values:
 
