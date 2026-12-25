@@ -97,12 +97,6 @@ class ApptainerSpec:
     overlays even if size is given (operator must pre-create — sac
     raises FileNotFoundError instead). See ``docs/isolation.md`` §7."""
 
-    memory_max: str = ""
-    """Most memory the agent and everything it starts may use, e.g. ``"16G"``.
-    Beyond it the kernel ends the largest process of the agent, not the agent as
-    a whole and nothing of others. Empty = no limit. TUI runtime only; needs
-    systemd for the user. See ``runtimes/_memory_scope.py``."""
-
     tmpfs_size: str = "2G"
     """Minimum free-space guarantee for the container's ``/tmp`` (and
     ``/var/tmp``). A ``--containall`` apptainer container otherwise gets
@@ -155,6 +149,12 @@ class ApptainerSpec:
     no host-FS bind). Size the build scratch via ``tmpfs_size`` (2G default
     is too small for a multi-GB image). Verified 2026-06-20 in
     sac-scitex.sif."""
+
+    memory_max: str = ""
+    """Most memory the agent and everything it starts may use, e.g. ``"16G"``.
+    Beyond it the kernel ends the largest process of the agent, not the agent as
+    a whole and nothing of others. Empty = no limit. TUI runtime only; needs
+    systemd for the user. See ``runtimes/_memory_scope.py``."""
 
 
 __all__ = ["ApptainerSpec"]

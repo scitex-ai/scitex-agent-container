@@ -30,7 +30,7 @@ from .._history._convert import (
 
 logger = slogging.getLogger(__name__)
 
-__all__ = ["check_history_can_follow", "follow_history"]
+__all__ = ["check_history_can_follow", "follow_history", "why_history_stays"]
 
 _STORE = {
     "anthropic": "claude",
@@ -114,17 +114,29 @@ def _mode(config: Any) -> str:
     return str(getattr(config.claude, "session", "") or "").strip().lower()
 
 
+def why_history_stays() -> str:
+    """Why no start converts a conversation here; ``""`` when starts do."""
+    from ..runtimes._apptainer_codex_env import CODEX_HOME_ENV
+
+    folder = os.environ.get(CODEX_HOME_ENV, "").strip()
+    if not folder:
+        return ""
+    # A folder the operator named: its sessions need not be this agent's.
+    return (
+        f"{CODEX_HOME_ENV} is set to {folder}, and sac does not carry a "
+        "conversation to or from a folder that may hold those of others"
+    )
+
+
 def _source(config: Any, state_dir: Path) -> tuple[str, Path | None, _Stores | None]:
     """The harness that starts, and the other one's session when it is newer."""
     from ..config._session_continuity import SESSION_CONTINUE, SESSION_RESUME
-    from ..runtimes._apptainer_codex_env import CODEX_HOME_ENV
     from ..runtimes._apptainer_provider import resolve_agent_harness
 
     target = _STORE.get(resolve_agent_harness(config), "")
     if not target or _mode(config) not in (SESSION_CONTINUE, SESSION_RESUME):
         return target, None, None
-    if os.environ.get(CODEX_HOME_ENV, "").strip():
-        # A folder the operator named: its sessions need not be this agent's.
+    if why_history_stays():
         return target, None, None
     stores = _stores(config, state_dir)
     codex = _newest(list(stores.codex.rglob("rollout-*.jsonl")))
@@ -154,10 +166,12 @@ def check_history_can_follow(
     target, source, stores = _source(config, state_dir)
     if source is None or stores is None:
         return
-    for folder in (_sessions_of(stores, target), state_dir):
-        _check_writable(config, folder)
+    _check_writable(config, state_dir)
     with tempfile.TemporaryDirectory(prefix="sac-history-check-") as trial:
-        _convert(config, source, target, Path(trial), stores, converter, sha256)
+        done = _convert(config, source, target, Path(trial), stores, converter, sha256)
+        # The session goes into a folder below this one, which may be closed.
+        folder = done.path.parent.relative_to(trial)
+    _check_writable(config, _sessions_of(stores, target) / folder)
 
 
 def _sessions_of(stores: _Stores, target: str) -> Path:

@@ -17,7 +17,7 @@ def test_a_record_comes_back_as_it_was(tmp_path):
     # Arrange
     records = {"alpha": Record(kind="limit-menu", since=5.0, open="limit-menu")}
     # Act
-    save(tmp_path / "deep" / "memory.json", records)
+    save(tmp_path / "deep" / "memory.json", records, {})
     # Assert
     assert load(tmp_path / "deep" / "memory.json") == records
 
@@ -29,10 +29,11 @@ def test_a_record_comes_back_as_it_was(tmp_path):
         b"{",
         b"[]",
         b"\xff\xfe",
-        b'{"alpha": 5}',
-        b'{"alpha": {"since": "yesterday"}}',
-        b'{"alpha": {"since": NaN}}',
-        b'{"alpha": {"unknown": 1}}',
+        b'{"alpha": {}}',
+        b'{"sessions": {"alpha": 5}}',
+        b'{"sessions": {"alpha": {"since": "yesterday"}}}',
+        b'{"sessions": {"alpha": {"since": NaN}}}',
+        b'{"sessions": {"alpha": {"unknown": 1}}}',
     ],
 )
 def test_a_damaged_file_means_a_new_start(tmp_path, damaged):

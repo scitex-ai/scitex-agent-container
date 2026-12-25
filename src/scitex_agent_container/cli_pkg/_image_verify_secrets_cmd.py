@@ -40,9 +40,19 @@ def _own_names(own_list: Path | None, skip: bool) -> _image_secrets.OwnNames:
     is_flag=True,
     help="Look for keys and tokens only, not for own names.",
 )
+@click.option(
+    "--internal",
+    is_flag=True,
+    help="The image stays with us: own addresses inside installed packages "
+    "do not count.",
+)
 @click.option("--json", "as_json", is_flag=True, help="Output as JSON.")
 def image_verify_no_secrets(
-    image: Path, own_list: Path | None, no_own_list: bool, as_json: bool
+    image: Path,
+    own_list: Path | None,
+    no_own_list: bool,
+    internal: bool,
+    as_json: bool,
 ) -> None:
     """Read every file of IMAGE (.sif or sandbox folder) and look for secrets.
 
@@ -66,7 +76,7 @@ def image_verify_no_secrets(
     problem, report = "", _image_secrets.Report()
     try:
         own = _own_names(own_list, no_own_list)
-        report = _image_secrets.inspect(_image_files.read_image(image), own)
+        report = _image_secrets.inspect(_image_files.read_image(image), own, internal)
         if not report.files:
             problem = f"{image} has no files"
     except (_image_files.ImageUnreadable, _image_secrets.OwnListInvalid) as exc:
@@ -80,6 +90,7 @@ def image_verify_no_secrets(
             ],
             "problem": problem,
             "own_names_checked": not no_own_list and not problem,
+            "internal": internal,
             "files": report.files,
             "size_bytes": report.size_bytes,
             "findings": [{"rule": f.rule, "path": f.path} for f in report.findings],
@@ -94,9 +105,11 @@ def image_verify_no_secrets(
         click.echo(f"{finding.rule}: {finding.path}")
     click.echo(
         f"{len(report.findings)} found in {report.files} files "
-        f"({report.size_bytes / 1e9:.1f} GB); {len(report.known)} known examples "
-        "of other projects (--json lists them)"
+        f"({report.size_bytes / 1e9:.1f} GB); {len(report.known)} known and "
+        "not counted (--json lists them)"
     )
+    if internal:
+        click.echo("--internal: not a check for giving the image to others")
     if no_own_list:
         click.echo("own names were not looked for (--no-own-list)")
     sys.exit(status)

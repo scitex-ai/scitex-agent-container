@@ -29,6 +29,7 @@ def run(*args: str):
 def test_json_names_the_question(drawn):
     # Arrange
     drawn.add("cc-a", PERMISSION)
+    no_signs = {"last_sign_minutes": None}
     session = {"session": "cc-a", "state": "permission-question"}
     # Act
     result = run("cc-*", "--socket", drawn.socket, "--json")
@@ -37,7 +38,7 @@ def test_json_names_the_question(drawn):
         "mode": "look",
         "exit_code": 0,
         "skipped": False,
-        "sessions": [{**session, "minutes": 0, "detail": ""}],
+        "sessions": [{**session, "minutes": 0, "detail": "", **no_signs}],
         "alarm": ["cc-a: asks for a permission, nothing was granted (0 min)"],
     }
 
@@ -61,6 +62,19 @@ def test_a_session_without_a_question_is_named(drawn):
     assert result.output == "cc-a: no-question\n"
 
 
+def test_ages_are_shown_when_silence_is_asked_for(drawn, tmp_path):
+    # Arrange
+    drawn.add("cc-a", IDLE)
+    (tmp_path / "cc-a.md").write_text("fine")
+    age = ["--silent-after", "90", "--report-age-file", str(tmp_path / "{name}.md")]
+    # Act
+    result = run("cc-*", "--socket", drawn.socket, *age)
+    # Assert
+    assert result.output == (
+        "cc-a: no-question: transcript unknown, status file 0 min ago\n"
+    )
+
+
 def test_a_pattern_without_a_session_is_said(drawn):
     # Arrange
     socket = drawn.socket
@@ -75,8 +89,7 @@ def test_a_pattern_without_a_session_is_said(drawn):
     [
         [],
         ["x", "--report-age-file", "/tmp/{name}.md"],
-        ["x", "--report-age-max", "90"],
-        ["x", "--report-age-file", "/tmp/status.md", "--report-age-max", "90"],
+        ["x", "--report-age-file", "/tmp/status.md", "--silent-after", "90"],
     ],
 )
 def test_half_an_instruction_is_refused(args):

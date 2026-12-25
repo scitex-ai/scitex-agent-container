@@ -303,8 +303,6 @@ class AgentConfig:
     # Which engine key this config resolved to. "" = no engines block;
     # provenance for the launch env and the birth certificate.
     engine_key: str = ""
-    # ``spec.engine_when_used_up``: "" = never change the engine by itself.
-    engine_when_used_up: str = ""
     # PER-ENGINE PARAMETERS (operator answer Q4 — parameters per model,
     # reasoning_effort above all). They live on AgentConfig rather than
     # on ClaudeSpec on purpose: ``_explicit_fields._claude_fields``
@@ -431,9 +429,6 @@ class AgentConfig:
     # Defaults preserve pre-Phase-3 behaviour (everything allow / true).
     comms: CommsSpec = field(default_factory=CommsSpec)
     lineage: LineageSpec = field(default_factory=LineageSpec)
-    # The host programs this agent may start through ``host_exec``. None = the
-    # field is absent = no restriction; [] = none. See ``_host_programs``.
-    host_programs: "list[list[str]] | None" = None
     delegation: DelegationSpec = field(default_factory=DelegationSpec)
     # v3 ``kind`` discriminator: "Agent" (SDK runner) or "AgentProxy"
     # (HTTP forwarder — see :class:`ProxySpec`). Validator rejects any
@@ -464,6 +459,12 @@ class AgentConfig:
     # declares them first, and enforcement comes after that. Until then an
     # absent value is warned about, never refused.
     to_home_layers: "list[str] | None" = None
+    # New fields go below this line: callers may pass the older ones by position.
+    # The host programs this agent may start through ``host_exec``. None = the
+    # field is absent = no restriction; [] = none. See ``_host_programs``.
+    host_programs: "list[list[str]] | None" = None
+    # ``spec.engine_when_used_up``: "" = never change the engine by itself.
+    engine_when_used_up: str = ""
 
     def __post_init__(self) -> None:
         if not self.screen_name:

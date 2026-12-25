@@ -9,9 +9,12 @@ versioning follows [SemVer](https://semver.org/).
 ### Added
 - `sac agents resume-rate-limited --switch-account --engine-when-used-up` lets an agent go
   on with Codex, with its conversation, when no Claude account can run. Only agents whose
-  spec names `engine_when_used_up` change. The agent comes back while it is idle, after
+  spec names `engine_when_used_up` change, also those with one single login, if it is a
+  one-year token. The agent comes back while it is idle, after
   at least 5 hours, when a Claude account has 30% or more left, or at once when all GPT
-  accounts are used up and a Claude account can run. Off by default.
+  accounts are used up and a Claude account can run. With `CODEX_HOME` exported sac cannot
+  take the conversation along, so the engine stays as it is and the report says why. Off
+  by default.
 - `spec.engine_when_used_up: KEY` names the Codex engine an agent may go on with when no
   account of its own engine can run. The conversation then goes to OpenAI. Empty or absent
   means never. An agent that is on it stays on it at every start and restart until
@@ -22,8 +25,11 @@ versioning follows [SemVer](https://semver.org/).
   has quota again, a permission question is reported at once and answered "No" after 10
   minutes (never "Yes"), and the question after a restart gets the full session.
   `--alarm-command` gets one text for all sessions, each named at most once an hour and
-  once when it works again. `--report-age-file` also names sessions that stopped
-  writing their own status file. No AI model is needed.
+  once when it works again. `--silent-after MINUTES` also names sessions without a
+  sign of life in their own transcript or status files. Each run is noted under
+  `last_run` in `check-screens.json`. It reads the screens without an AI model. Only
+  with `--apply`, and only while a session stands at its limit, it asks the account of
+  that session for its quota: one tiny request to a model.
 - `sac agents resume-rate-limited --switch-account --move-before-limit` moves an idle
   Claude Code agent to another account before its own is used up: when less than 10%
   of its quota is left and the account a start would take has at least 20 percentage
@@ -41,7 +47,8 @@ versioning follows [SemVer](https://semver.org/).
   of an agent is in it, or when scitex-writer cannot make a PDF of a new paper. A package list and a sha256 are written beside the image.
 - `sac image verify-no-secrets IMAGE [--json]` reads every file of an image and reports
   keys, tokens, git histories, private packages and own addresses by path, never by
-  value. Exit status 0 clean, 1 found, 3 could not check.
+  value. Exit status 0 clean, 1 found, 3 could not check. `--internal`, for an image
+  that stays with you, leaves out own addresses inside installed packages.
 - Skill page `36_agent-names.md`: an agent that works on a schedule has its rhythm as the
   first word of its name (`daily-scitex-tester`).
 - The agent image can compile Japanese and Chinese papers: `texlive-lang-cjk`,
@@ -174,6 +181,8 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `AgentConfig(...)`, `ClaudeSpec(...)` and `ApptainerSpec(...)` with values by position
+  give the same result as in 0.47.2. The new fields had shifted the ones after them.
 - `sac agents relocate` refuses before it stops the agent when the agent's worktree on
   the target is on a branch the start there would refuse, such as `develop`.
 - A restart no longer kills a container that is unmounting when its agent ended only
@@ -181,10 +190,13 @@ versioning follows [SemVer](https://semver.org/).
   that ended earlier.
 - `sac agents restart NAME --engine KEY` converts the conversation on trial before it
   stops the agent. An empty or unreadable conversation, a failing converter or a
-  folder without write permission now refuses while the agent still runs.
+  folder without write permission, also the one inside the store that the session goes
+  into, now refuses while the agent still runs.
 - `sac agents start NAME --fresh`, and `session: fresh` in the definition, begin a new
   conversation for a headless agent too. Before, a stopped agent went on with its
-  saved conversation. The old conversation stays on disk.
+  saved conversation. The old conversation stays on disk. For an agent whose definition
+  lies in a project, the start forgets the session noted in that project, not that of an
+  agent of the same name in the home folder.
 - `sac image verify-no-secrets` reports a password in the environment script of a sandbox
   folder. It read the folder `.singularity.d` under a wrong name and said "nothing found".
   Image files (`.sif`) were read correctly.
@@ -226,6 +238,9 @@ versioning follows [SemVer](https://semver.org/).
   Claude: it was only told to go on. Now it moves to another GPT account, or to the
   engine of its spec when none is free. A Claude limit that Codex shows from the taken
   over conversation counts no more.
+- `sac agents resume-rate-limited --engine-when-used-up` does not restart a Codex agent at
+  its limit on the same used-up GPT account when the quota of that account cannot be read.
+  The agent is reported as NO-FREE-ACCOUNT.
 - An agent whose spec names its worktree starts again after it changed to another topic
   branch there. The start was refused with "worktree ownership conflict". Another agent's
   worktree and protected branches are refused as before.

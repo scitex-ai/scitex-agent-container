@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import os
-import sys
-from pathlib import Path
-
 import pytest
 
 from scitex_agent_container._account.claude_tokens import TokenState
-from scitex_agent_container._screens import Quota, Screens, check_screens
+from scitex_agent_container._screens import (
+    Login,
+    Screens,
+)
 
 from .._helpers.drawn_sessions import (
     IDLE,
@@ -19,66 +18,11 @@ from .._helpers.drawn_sessions import (
     RESUME,
     WORKING,
 )
+from .._helpers.screen_watch import FREE, OneCloses, login
 
 ESC = r"$'\E'"
-MINUTE = 60.0
-T0 = 1_800_000_000.0
-FREE = TokenState(True, used_7d=0.1)
 FULL = TokenState(False, used_7d=1.0, detail="HTTP 429")
 UNKNOWN = TokenState(None, detail="no answer")
-
-
-class Watch:
-    """``look(minutes)`` is one run at that time; ``heard`` are the alarms."""
-
-    def __init__(self, drawn, tmp_path: Path):
-        self.drawn = drawn
-        self.tmp_path = tmp_path
-        self.states = {"main": FREE}
-        self.agents: set[str] = set()
-        self.before_quota = lambda: None
-        script = tmp_path / "alarm.py"
-        script.write_text(
-            "import sys; open(sys.argv[1], 'a').write(sys.stdin.read() + '--\\n')"
-        )
-        self.command = f"{sys.executable} {script} {tmp_path / 'heard'}"
-
-    def read(self, pattern):
-        self.before_quota()
-        return {Path("/logins") / n / "token": s for n, s in self.states.items()}
-
-    def look(self, minutes: float = 0, *patterns: str, **options):
-        options = {
-            "apply": True,
-            "alarm_command": self.command,
-            "screens": Screens(self.drawn.socket),
-            **options,
-        }
-        return check_screens(
-            patterns or ("cc-*",),
-            account="main",
-            quota=Quota(read=self.read),
-            is_agent=self.agents.__contains__,
-            agent_account=lambda name: "",
-            memory=self.tmp_path / "memory.json",
-            now=T0 + minutes * MINUTE,
-            sleep=lambda seconds: self.drawn.settle(),
-            **options,
-        )
-
-    def keys(self, name: str) -> list[str]:
-        self.drawn.settle()
-        return self.drawn.keys(name)
-
-    @property
-    def heard(self) -> list[str]:
-        file = self.tmp_path / "heard"
-        return file.read_text().split("--\n")[:-1] if file.exists() else []
-
-
-@pytest.fixture
-def watch(drawn, tmp_path):
-    return Watch(drawn, tmp_path)
 
 
 def test_the_limit_menu_is_closed_with_esc_and_nothing_else(watch):
@@ -175,22 +119,66 @@ def test_no_key_while_somebody_scrolls(watch):
     assert outcome.sessions[0].detail.endswith("somebody scrolls there")
 
 
-def test_nothing_left_anywhere_is_told_at_once(watch):
+def test_the_alarm_names_the_account_and_its_quota(watch):
     # Arrange
-    watch.states = {"main": FULL, "spare": FULL}
+    watch.states = {"main": FULL}
     watch.drawn.add("cc-a", LIMIT_MENU)
     # Act
-    watch.look()
+    watch.look(0)
+    watch.look(10)
     # Assert
     assert watch.heard == [
-        "cc-a: stands at the usage-limit menu (0 min), account main: not usable "
-        "now (HTTP 429), 100% used; no other account is free\n"
+        "cc-a: stands at the usage-limit menu (10 min), account main: not usable "
+        "now (HTTP 429), 100% used\n"
     ]
 
 
-def test_a_used_up_account_is_told_after_ten_minutes_when_another_is_free(watch):
+def test_a_look_without_apply_asks_no_account(watch):
+    # Arrange
+    watch.drawn.add("cc-a", LIMIT_MENU)
+    # Act
+    outcome = watch.look(apply=False)
+    # Assert
+    assert (watch.asked, outcome.sessions[0].detail) == (
+        [],
+        "account main: quota not asked; would close the menu with Esc if it has quota",
+    )
+
+
+def test_only_the_account_of_the_session_is_asked_and_only_once(watch):
     # Arrange
     watch.states = {"main": FULL, "spare": FREE}
+    watch.drawn.add("cc-a", LIMIT_MENU)
+    watch.drawn.add("cc-b", LIMIT_MENU)
+    # Act
+    watch.look()
+    # Assert
+    assert watch.asked == ["main"]
+
+
+@pytest.mark.parametrize(
+    ("own", "keys"),
+    [
+        pytest.param(login("used"), [], id="its own is used up"),
+        pytest.param(Login("browser"), [], id="its own cannot be asked"),
+        pytest.param(Login(), [], id="its own is not known"),
+        pytest.param(login("spare"), [ESC], id="its own has quota"),
+    ],
+)
+def test_a_session_of_sac_is_judged_by_its_own_account(watch, own, keys):
+    # Arrange
+    watch.states = {"main": FREE, "used": FULL, "spare": FREE}
+    watch.logins = {"cc-a": own}
+    watch.drawn.add("cc-a", LIMIT_MENU, after=WORKING)
+    # Act
+    watch.look()
+    # Assert
+    assert watch.keys("cc-a") == keys
+
+
+def test_a_used_up_account_is_told_after_ten_minutes(watch):
+    # Arrange
+    watch.states = {"main": FULL}
     watch.drawn.add("cc-a", LIMIT_MENU)
     heard = []
     # Act
@@ -232,11 +220,11 @@ def test_an_alarm_is_repeated_only_after_an_hour(watch):
     watch.drawn.add("cc-a", LIMIT_MENU)
     heard = []
     # Act
-    for minutes in (0, 5, 55, 60, 65):
+    for minutes in (0, 10, 65, 70, 75):
         watch.look(minutes)
         heard.append(len(watch.heard))
     # Assert
-    assert heard == [1, 1, 1, 2, 2]
+    assert heard == [0, 1, 1, 2, 2]
 
 
 def test_a_permission_question_gets_no_key_before_ten_minutes(watch):
@@ -271,6 +259,48 @@ def test_another_permission_question_starts_its_own_ten_minutes(watch):
     watch.look(10)
     # Assert
     assert watch.keys("cc-a") == []
+
+
+def second_pane(watch, name: str, screen: str) -> None:
+    """Another program with its own screen, in the pane that is active now."""
+    watch.drawn.add("other", screen, after=WORKING)
+    watch.drawn.tmux("join-pane", "-d", "-s", "=other:", "-t", f"={name}:")
+    watch.drawn.tmux("resize-pane", "-Z", "-t", f"={name}:.+")
+
+
+def test_the_same_question_in_another_pane_starts_its_own_ten_minutes(watch):
+    # Arrange
+    watch.drawn.add("cc-a", PERMISSION, after=WORKING)
+    watch.look(0)
+    second_pane(watch, "cc-a", PERMISSION)
+    # Act
+    outcome = watch.look(10)
+    # Assert
+    assert (outcome.sessions[0].minutes, watch.drawn.keys("other")) == (0, [])
+
+
+class PaneChanges(Screens):
+    """The real server, on which the active pane changes before the key."""
+
+    looks = 0
+    watch = None
+
+    def read(self, session: str):
+        type(self).looks += 1
+        if self.looks == 2:
+            second_pane(self.watch, session, PERMISSION)
+        return super().read(session)
+
+
+def test_no_key_when_another_pane_shows_the_same_question(watch):
+    # Arrange
+    watch.drawn.add("cc-a", PERMISSION, after=WORKING)
+    watch.look(0)
+    PaneChanges.looks, PaneChanges.watch = 0, watch
+    # Act
+    watch.look(10, screens=PaneChanges(watch.drawn.socket))
+    # Assert
+    assert watch.drawn.keys("other") == []
 
 
 def test_the_end_is_told_once(watch):
@@ -358,15 +388,6 @@ def test_a_damaged_memory_starts_again(watch):
     assert len(watch.heard) == 1
 
 
-class OneCloses(Screens):
-    """The real server, on which cc-a closes between the list and the look."""
-
-    def names(self) -> list[str]:
-        found = super().names()
-        self._tmux("kill-session", "-t", "=cc-a")
-        return found
-
-
 def test_an_unreadable_session_does_not_stop_the_others(watch):
     # Arrange
     watch.drawn.add("cc-a", IDLE)
@@ -384,23 +405,3 @@ def test_sessions_with_other_names_are_left_alone(watch):
     watch.look(0, "cc-*", "priv")
     # Assert
     assert watch.keys("private") == []
-
-
-def test_a_session_with_an_old_status_file_is_silent_until_it_writes(watch):
-    # Arrange
-    watch.drawn.add("cc-a", WORKING)
-    status = watch.tmp_path / "cc-a.md"
-    status.write_text("fine")
-    os.utime(status, (T0 - 95 * MINUTE,) * 2)
-    pattern = str(watch.tmp_path / "{name}.md")
-    age = {"report_age_file": pattern, "report_age_max": 90}
-    # Act
-    watch.look(0, **age)
-    watch.look(5, **age)
-    os.utime(status, (T0 + 8 * MINUTE,) * 2)
-    watch.look(10, **age)
-    # Assert
-    assert watch.heard == [
-        "cc-a: is silent (95 min), its status file is that old\n",
-        "cc-a: writes its status again\n",
-    ]

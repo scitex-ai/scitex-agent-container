@@ -7,6 +7,7 @@ Extracted from the former monolithic ``lifecycle.py`` (split for the
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 
 def _runtime_state_dir(name: str) -> Path:
@@ -22,8 +23,12 @@ def _runtime_state_dir(name: str) -> Path:
     return runtime_base_dir() / name
 
 
-def _clear_persisted_session_id(name: str) -> None:
+def _clear_persisted_session_id(config: Any) -> None:
     """Wipe both session artifacts on a fresh start.
+
+    They are where the runtimes keep them: in the project of a spec that lies
+    under ``<project>/.scitex/agent-container/``, else in the home of the user.
+    An agent of the same name in the other place is another agent.
 
     Called from :func:`agent_start` when the session mode of the start is
     ``fresh``, so a stale resume marker can't ambush the next launch (see the
@@ -45,9 +50,12 @@ def _clear_persisted_session_id(name: str) -> None:
     """
     from .._logging import get_logger
     from .._runners._session_state import clear_session_history, clear_session_id
+    from ..runtimes._provider_common import project_runtime_root
 
     logger = get_logger(__name__)
-    state_dir = _runtime_state_dir(name)
+    name = config.name
+    root = project_runtime_root(config)
+    state_dir = _runtime_state_dir(name) if root is None else root / name
     removed_marker = clear_session_id(state_dir)
     removed_history = clear_session_history(state_dir)
     if removed_marker:

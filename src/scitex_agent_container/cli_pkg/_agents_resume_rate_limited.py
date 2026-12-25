@@ -145,7 +145,8 @@ def _print_report(report) -> None:
     is_flag=True,
     default=False,
     help="Never touch an agent whose spec does not name several accounts; one "
-    "that is at its limit is only reported.",
+    "that is at its limit is only reported. With --engine-when-used-up, an engine in "
+    "engine_when_used_up counts as another account.",
 )
 @click.option(
     "--alarm-command",

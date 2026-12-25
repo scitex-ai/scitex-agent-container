@@ -194,9 +194,7 @@ def _no_sleep(_seconds: float) -> None:
     return None
 
 
-def _write_spec(
-    workdir_root: Path, *, name: str = "alpha", session: str = ""
-) -> Path:
+def _write_spec(workdir_root: Path, *, name: str = "alpha", session: str = "") -> Path:
     """Write a minimal valid v3 YAML at ``<workdir_root>/<name>/spec.yaml``."""
     agent_dir = workdir_root / name
     agent_dir.mkdir(parents=True, exist_ok=True)
@@ -213,8 +211,7 @@ def _write_spec(
         "  claude:\n"
         "    model: sonnet\n"
         + (f"    session: {session}\n" if session else "")
-        +
-        "  hooks:\n"
+        + "  hooks:\n"
         "    pre_start: []\n"
         "    post_start: []\n"
         "    pre_stop: []\n"
@@ -305,6 +302,36 @@ def test_a_plain_fresh_start_leaves_nothing_to_resume(
     )
     # Assert
     assert thread_to_resume(runtime_root / "alpha") is None
+
+
+@pytest.mark.parametrize("whose", ["project", "home"])
+def test_a_fresh_start_clears_only_the_agent_of_the_project(
+    pg_schema: str,
+    tmp_path: Path,
+    runtime_root: Path,
+    isolated_home: Path,
+    registry: Registry,
+    whose: str,
+) -> None:
+    # Arrange -- "alpha" of a project, and another "alpha" in the home folder.
+    spec = _write_spec(tmp_path, name="alpha", session="fresh")
+    scope = spec.parent / ".scitex/agent-container"
+    (spec.parent / ".git/info/exclude").write_text(".scitex/\n")
+    marker = {
+        "project": _seed_session_id(scope / "runtime", "alpha", "of-the-project"),
+        "home": _seed_session_id(runtime_root, "alpha", "of-the-home"),
+    }[whose]
+    # Act
+    lc.agent_start(
+        str(spec),
+        thread_factory=FakeThread,
+        registry=registry,
+        runtime_factory=lambda _c: FakeRuntime(),
+        handover_mod=FakeHandover(),
+        sleep_fn=_no_sleep,
+    )
+    # Assert
+    assert marker.exists() is (whose == "home")
 
 
 def test_force_fresh_leaves_other_runtime_state_alone(
