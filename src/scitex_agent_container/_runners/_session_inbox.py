@@ -83,6 +83,19 @@ class TurnEnvelope:
     from_agent: str | None = None
 
 
+def unattended(env: TurnEnvelope) -> TurnEnvelope:
+    """Mark ``env`` as a turn whose answer nobody has to wait for.
+
+    Reading the exception stops asyncio from logging "exception was never
+    retrieved" at some later moment, in the middle of unrelated output. The
+    driver that failed the turn has already logged and recorded the cause.
+    """
+    env.response.add_done_callback(
+        lambda done: None if done.cancelled() else done.exception()
+    )
+    return env
+
+
 @dataclass
 class ShutdownEnvelope:
     """Tell the conversation task to stop draining."""

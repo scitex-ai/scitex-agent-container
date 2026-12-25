@@ -21,7 +21,7 @@ from typing import Any
 
 from scitex_dev.status import StatusCode, new_exchange_id
 
-from ._session_inbox import TurnEnvelope
+from ._session_inbox import TurnEnvelope, unattended
 
 #: Finished exchanges kept for late polls. Running ones are never dropped.
 MAX_FINISHED = 1000
@@ -40,12 +40,7 @@ class TurnExchanges:
     def add(self, env: TurnEnvelope, *, exchange_id: str | None = None) -> str:
         """Record an accepted turn and return its exchange id."""
         key = exchange_id or new_exchange_id()
-        self._turns[key] = env
-        # Nobody has to poll. Reading the exception here stops asyncio from
-        # logging "exception was never retrieved" for a failed turn.
-        env.response.add_done_callback(
-            lambda done: None if done.cancelled() else done.exception()
-        )
+        self._turns[key] = unattended(env)  # nobody has to poll
         finished = [k for k, e in self._turns.items() if e.response.done()]
         for old in finished[: max(0, len(finished) - self._max_finished)]:
             del self._turns[old]
