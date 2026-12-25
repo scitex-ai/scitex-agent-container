@@ -220,6 +220,9 @@ the agent. `--engine KEY` ends it, and so does removing the key from the spec. A
 damaged file is reported, and the agent starts on the engine of its spec.
 `sac agents check <agent>` prints the engine.
 
+The change itself is made by `sac agents resume-rate-limited --switch-account
+--engine-when-used-up`; see [credentials.md](credentials.md).
+
 ### `spec.available_harnesses.claude-code.account`
 
 `account` pins a Claude Code harness to one saved Anthropic OAuth account by

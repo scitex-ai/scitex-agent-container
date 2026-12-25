@@ -162,6 +162,8 @@ def resume_pass(
     running: Callable[[Any], Any] | None = None,
     move_before_limit: bool = False,
     early_seams: dict[str, Any] | None = None,
+    engine_when_used_up: bool = False,
+    other_seams: dict[str, Any] | None = None,
     default_tz: timezone = timezone.utc,
     err_stream: Any = None,
 ) -> PassOutcome:
@@ -216,6 +218,7 @@ def resume_pass(
     from ._left_down import LeftDown
     from ._limit_age import real_limit_age
     from ._modelcap import observe_model_cap
+    from ._other_engine import OTHER_ENGINE, OtherEngine, keeping_stay
     from ._running import own_limit, real_running
     from ._switch import real_switch
     from ._switch_pass import (
@@ -315,6 +318,14 @@ def resume_pass(
             running=running or real_running,
             **(early_seams or {}),
         )
+    other = None
+    if switch_account and engine_when_used_up:
+        other = OtherEngine(
+            now=now,
+            budget=budget,
+            running=running or real_running,
+            **(other_seams or {}),
+        )
 
     reports: list[AgentReport] = []
     for spec in fleet_spec_paths(specs_dir):
@@ -409,22 +420,47 @@ def resume_pass(
                 process = (running or real_running)(config)
                 decision = own_limit(name, decision, process, pane2)
             woken = budget.history.get(name, []) if budget is not None else []
-            move = left_down.decide(name, decision, session_present) or decide_move(
+            find = find_account or partial(
+                find_free_account, spent=process.account if process else ""
+            )
+            down = left_down.decide(name, decision, session_present)
+            move = down or decide_move(
                 config,
                 decision,
-                find_account
-                or partial(find_free_account, spent=process.account if process else ""),
+                find,
                 woken_before=any(now - moment_s < 3600 for moment_s in woken),
                 age=limit_age or real_limit_age,
                 running=process,
             )
             if move is not None:
+                if other is not None and down is not None:
+                    move = other.when_down(config, move, find)
+                elif other is not None:
+                    move = other.instead(config, move)
                 decision = move
                 if move.reason == MOVE:
-                    act = move_fn or real_move
-                    if move.engine:
-                        act = partial(act, engine=move.engine)
-                    wake = left_down.noting(act)
+                    wake = left_down.noting(
+                        keeping_stay(
+                            config,
+                            move.engine,
+                            move_fn or real_move,
+                            running or real_running,
+                        )
+                    )
+                elif move.reason == OTHER_ENGINE:
+                    wake = left_down.noting(other.go(config))
+
+        if other is not None and decision.verdict is Verdict.NO_SESSION and apply:
+            other.forget_if_down(config)
+        if other is not None and decision.verdict is Verdict.NOT_LIMITED:
+            report = other.back(
+                config, (pane1, pane2), apply=apply, noting=left_down.noting
+            )
+            if report is not None:
+                if report.verdict in (Verdict.MOVED_EARLY, Verdict.FAILED):
+                    remember(name)
+                reports.append(report)
+                continue
 
         if early is not None and decision.verdict is Verdict.NOT_LIMITED:
             report = early.handle(

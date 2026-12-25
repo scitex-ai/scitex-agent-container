@@ -160,6 +160,23 @@ spec:
   once in three hours, and one pass sends at most one agent to the same account.
   An agent that is never idle in this sense moves at its limit, as before. Codex
   agents also move only at their limit.
+- When no Claude account can run, an agent can go on with Codex. This needs both:
+  the engine in its spec ([`engine_when_used_up`](spec-reference.md#specengine_when_used_up--where-to-go-when-every-account-is-used-up))
+  and a flag in the command:
+
+  ```bash
+  # changes no agent; says for each one what it would do and why
+  sac agents resume-rate-limited --switch-account --engine-when-used-up
+  sac agents resume-rate-limited --apply --switch-account --engine-when-used-up
+  ```
+
+  The conversation then goes to OpenAI. The agent comes back when it is idle, has
+  been on Codex for at least 5 hours, and a Claude account has 30% or more left.
+  When all GPT accounts are used up too, it comes back as soon as any Claude
+  account can run. This works for agents with `claude.token_file` and a `*` in it;
+  the `*` may stand for one account only. The host needs
+  `sac agents install-converter` once. Every change of the engine shortens long
+  tool output in the conversation.
 - After an account change the agent continues its conversation, also with browser
   logins: Claude Code then asks whether to copy the session to the new account,
   and sac answers yes. The new account can read the whole history, so name only
