@@ -13,6 +13,8 @@ home as a ``tmp_path``.
 
 from __future__ import annotations
 
+import pytest
+
 from scitex_agent_container._jobs._migrate import _selection
 
 
@@ -209,3 +211,21 @@ def test_explain_lists_the_selected_jobs() -> None:
     got = _selection.explain(chosen)
     # Assert
     assert "fleet-reconcile, worktree-gc" in got
+
+
+@pytest.mark.parametrize(
+    ("chosen", "runs"),
+    [
+        (None, False),
+        (frozenset({_selection.SELECT_ALL}), False),
+        (frozenset({"workspace-image-build"}), True),
+        (frozenset({_selection.SELECT_ALL, "workspace-image-build"}), True),
+    ],
+)
+def test_the_workspace_image_build_runs_only_by_its_name(chosen, runs) -> None:
+    # Arrange
+    name = "scitex-agent-container-workspace-image-build"
+    # Act
+    got = _selection.is_selected(name, chosen)
+    # Assert
+    assert got is runs

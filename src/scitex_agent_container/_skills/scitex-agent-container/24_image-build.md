@@ -79,6 +79,19 @@ A package that is not on PyPI yet can be tried with
 `--trial-source 'NAME @ git+https://...@TAG'`. The lowest versions still apply,
 the image is named `scitex-workspace-trial` and never replaces the real one.
 
+The build looks for secrets and own names itself (see below) and publishes nothing when
+it finds one. A good image is `built`, not yet current:
+
+```bash
+sac image list-versions                         # --json: the file the Hub reads
+sac image set-verdict VERSION --passed       # current; the one before: 30 days more
+sac image set-verdict VERSION --failed WHY   # was it current: the one before comes back
+sac image remove-ended-versions --in-use-command CMD   # --apply removes
+```
+
+The form of the list, the rules of the removal and the weekly job
+`workspace-image-build` (off by default) are in `docs/images.md`.
+
 ## Check an image before giving it to others
 
 ```bash

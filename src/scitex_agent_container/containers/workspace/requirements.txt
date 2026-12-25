@@ -4,11 +4,11 @@
 # SciTeX
 scitex>=2.31.0
 # 1.3.0 and older compute wrong p-values; 1.4.1 was never published.
-scitex-stats>=1.4.2
+scitex-stats>=1.5.0
 figrecipe[editor,graph,imaging,mcp,seaborn]>=0.57.2
 scitex-sdk>=0.5.39
-scitex-live-paper>=0.5.73
-scitex-clew[graph]>=0.74.0
+scitex-live-paper>=0.5.76
+scitex-clew[graph]>=0.75.0
 scitex-scholar>=1.34.0
 scitex-writer>=2.60.2
 scitex-dataset>=0.17.0

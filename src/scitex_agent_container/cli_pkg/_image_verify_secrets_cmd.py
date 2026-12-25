@@ -15,7 +15,7 @@ CLEAN, FOUND, NOT_CHECKED = 0, 1, 3
 _OWN_LIST = "~/.scitex/agent-container/image-own-names.yaml"
 
 
-def _own_names(own_list: Path | None, skip: bool) -> _image_secrets.OwnNames:
+def own_names(own_list: Path | None, skip: bool) -> _image_secrets.OwnNames:
     if skip:
         return _image_secrets.OwnNames()
     path = own_list or Path(_OWN_LIST).expanduser()
@@ -25,6 +25,16 @@ def _own_names(own_list: Path | None, skip: bool) -> _image_secrets.OwnNames:
             "--no-own-list to look for keys and tokens only"
         )
     return _image_secrets.OwnNames.load(path)
+
+
+def inspect(
+    image: Path, own: _image_secrets.OwnNames, internal: bool = False
+) -> _image_secrets.Report:
+    """Look through every file of *image*; raise when that is not possible."""
+    report = _image_secrets.inspect(_image_files.read_image(image), own, internal)
+    if not report.files:
+        raise _image_files.ImageUnreadable(f"{image} has no files")
+    return report
 
 
 @click.command("verify-no-secrets")
@@ -75,10 +85,8 @@ def image_verify_no_secrets(
         raise click.UsageError("--own-list and --no-own-list exclude each other.")
     problem, report = "", _image_secrets.Report()
     try:
-        own = _own_names(own_list, no_own_list)
-        report = _image_secrets.inspect(_image_files.read_image(image), own, internal)
-        if not report.files:
-            problem = f"{image} has no files"
+        own = own_names(own_list, no_own_list)
+        report = inspect(image, own, internal)
     except (_image_files.ImageUnreadable, _image_secrets.OwnListInvalid) as exc:
         problem = str(exc)
     status = NOT_CHECKED if problem else FOUND if report.findings else CLEAN
@@ -115,4 +123,4 @@ def image_verify_no_secrets(
     sys.exit(status)
 
 
-__all__ = ["image_verify_no_secrets"]
+__all__ = ["image_verify_no_secrets", "inspect", "own_names"]
