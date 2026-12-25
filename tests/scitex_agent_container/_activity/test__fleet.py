@@ -89,21 +89,52 @@ def test_an_older_sac_still_names_its_own_agents(fanout):
 
 
 @pytest.mark.parametrize(
-    ("answer", "listed"),
+    ("answer", "elsewhere"),
     [
         pytest.param((0, '{"agents": [], "problems": []}', ""), [], id="it answered"),
-        pytest.param(
-            (255, "", ""), [("b", "host-b", "unknown")], id="it did not answer"
-        ),
+        pytest.param((255, "", ""), [("b", "no answer")], id="it did not answer"),
     ],
 )
-def test_hearsay_counts_only_when_the_host_is_silent(fanout, answer, listed):
+def test_what_this_host_remembers_of_another_stands_beside_the_list(
+    fanout, answer, elsewhere
+):
     # Arrange
     heard = Agent("b", "host-b", sac=True, second_hand=True)
     # Act
     activity = everywhere([heard], answer)
     # Assert
-    assert names(activity) == listed
+    assert ([(a.name, a.note) for a in activity.elsewhere], names(activity)) == (
+        elsewhere,
+        [],
+    )
+
+
+def test_a_record_of_a_host_that_was_not_asked_says_so():
+    # Arrange
+    heard = Agent("c", "host-c", sac=True, second_hand=True)
+    # Act
+    activity = look_everywhere(lambda host: Look([heard]), targets=[HERE])
+    # Assert
+    assert [(a.name, a.note) for a in activity.elsewhere] == [("c", "not asked")]
+
+
+def test_records_of_an_asked_host_about_others_stand_beside_the_list_too(fanout):
+    # Arrange
+    heard = Agent("c", "host-c", sac=True, second_hand=True)
+    answer = {"agents": [], "elsewhere": [heard.to_dict()], "problems": []}
+    # Act
+    activity = everywhere([], (0, json.dumps(answer), ""))
+    # Assert
+    assert ([a.name for a in activity.elsewhere], names(activity)) == (["c"], [])
+
+
+def test_an_agent_of_an_asked_host_that_cannot_be_read_stays_in_the_list():
+    # Arrange
+    agent = Agent("a", "host-a", sac=True)
+    # Act
+    activity = look_everywhere(lambda host: Look([agent]), targets=[HERE])
+    # Assert
+    assert (names(activity), activity.elsewhere) == ([("a", "host-a", "unknown")], [])
 
 
 def test_who_needs_a_person_comes_first_and_the_longest_idle_next():

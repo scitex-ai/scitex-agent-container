@@ -14,7 +14,7 @@ _STYLES = {"question": "bold red", "idle": "yellow", "working": "green"}
 _PIPE_WIDTH = 150
 
 
-def _cells(agent, now: float) -> list[str]:
+def _cells(agent, now: float, short: dict[str, str], quota: bool) -> list[str]:
     from .._activity import _show as show
 
     return [
@@ -22,18 +22,19 @@ def _cells(agent, now: float) -> list[str]:
         f"{agent.state}: {agent.note}" if agent.note else agent.state,
         show.idle(agent),
         show.model(agent),
-        show.account(agent),
-        show.left(agent.used_5h),
-        show.left(agent.used_7d),
+        show.account(agent, short),
+        *([show.left(agent.used_5h), show.left(agent.used_7d)] if quota else []),
         show.clock(agent, now),
         agent.host,
         "sac" if agent.sac else "tmux",
     ]
 
 
-def _table(agents, now: float):
+def _table(agents, now: float, quota: bool):
     from rich.table import Table
     from rich.text import Text
+
+    from .._activity._show import short_names
 
     from ._terminal_text import terminal_safe
 
@@ -43,12 +44,15 @@ def _table(agents, now: float):
     table.add_column("Idle (min)", justify="right")
     for name in ("Model, effort", "Account"):
         table.add_column(name, overflow="fold")
-    for name in ("Left 5 h (%)", "Left 7 d (%)", "Last activity"):
+    left = ("Left 5 h (%)", "Left 7 d (%)") if quota else ()
+    for name in (*left, "Last activity"):
         table.add_column(name, justify="right")
     for name in ("Host", "In"):
         table.add_column(name, overflow="fold")
+    short = short_names(agents)
     for agent in agents:
-        cells = [Text(terminal_safe(cell)) for cell in _cells(agent, now)]
+        texts = _cells(agent, now, short, quota)
+        cells = [Text(terminal_safe(text)) for text in texts]
         cells[1].stylize(_STYLES.get(agent.state, "dim"))
         table.add_row(*cells)
     return table
@@ -56,6 +60,7 @@ def _table(agents, now: float):
 
 def _show_list(activity) -> None:
     """The table of the agents that run, and one line of stopped ones per host."""
+    from .._activity._show import elsewhere
     from .._logging import render_rich
     from ._helpers import console
     from ._terminal_text import terminal_safe
@@ -63,7 +68,7 @@ def _show_list(activity) -> None:
     up = [agent for agent in activity.agents if agent.state != "stopped"]
     if up:
         width = console.width if console.is_terminal else _PIPE_WIDTH
-        render_rich(_table(up, activity.at), __name__, width=width)
+        render_rich(_table(up, activity.at, activity.quota), __name__, width=width)
     else:
         click.echo("no agent runs")
     stopped: dict[str, list[str]] = {}
@@ -72,6 +77,8 @@ def _show_list(activity) -> None:
             stopped.setdefault(agent.host, []).append(agent.name)
     for host, names in sorted(stopped.items()):
         click.echo(terminal_safe(f"stopped on {host}: {', '.join(names)}"))
+    if activity.elsewhere:
+        click.echo(elsewhere(activity))
 
 
 @click.command("list-activity")
@@ -86,7 +93,7 @@ def _show_list(activity) -> None:
 @click.option(
     "--no-quota",
     is_flag=True,
-    help="Ask no account for its quota; it is then shown as unknown.",
+    help="Ask no account for its quota, and leave its columns out.",
 )
 @click.option(
     "--host",
@@ -130,8 +137,9 @@ def list_activity_cmd(
     a tmux session, on this host and on those of `sac host list`: its state
     (question, idle, unknown, working, stopped), model and effort of its last
     turn, what is left of its account's quota, and its last activity. "?" means
-    that it could not be read. Agents that were only defined and never started are
-    not listed; `sac agents list -v` has them.
+    that it could not be read. Agents that are only on record for a host that was
+    not asked or did not answer are counted below the list; --json names them.
+    Agents that were never started are not listed; `sac agents list -v` has them.
 
     It only reads: no key is typed and no agent is changed. Asking a one-year
     Claude login for its quota is one tiny request to a model, once per host and

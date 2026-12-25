@@ -25,15 +25,21 @@ States, in the order of the list: `question` (a menu waits for an answer), `idle
 `unknown`, `working`, `stopped`. A few words beside it say why, for example
 `usage limit`, `permission` or `login refused`.
 
+- An account that is called after a mail address is shown without the provider:
+  `jane-example-com` is `jane`, unless two accounts would look the same. `--json` has the
+  full name.
 - An account that is not stored in sac is called `own login`; a paid key is `API key` and
   has no quota.
 - Asking a one-year Claude login is one tiny request to a model. On an account that is
-  otherwise unused, that starts its 5-hour window. `--no-quota` sends none.
+  otherwise unused, that starts its 5-hour window. `--no-quota` sends none, and
+  leaves the quota out of the table and the page.
 - An agent whose subagent still writes counts as active a moment ago: `idle`, 0 minutes.
 - Agents that were defined and never started are not listed; `sac agents list -v` has
   them.
-- A host that does not answer is named below the list, and the agents this host knows to
-  be there are `unknown`. One with an older sac shows only
+- Each host decides about its own agents. What is only on record here for a host that was
+  not asked, or did not answer, is counted in one line below the list (`3 defined
+  elsewhere, not asked`); `--json` has them under `elsewhere`.
+- A host that does not answer is named below the list. One with an older sac shows only
   its own agents, without what they do.
 - `sac` must run on the host itself. In a container the tmux of the host is not visible,
   and the output says so.

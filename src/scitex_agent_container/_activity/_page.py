@@ -50,7 +50,7 @@ _SCRIPT = (
 )
 _HEAD = (
     '<th>Agent</th><th>State</th><th class="n">Idle (min)</th><th>Model, effort</th>'
-    '<th>Quota left (%)</th><th class="n">Last activity</th>'
+    '<th>{}</th><th class="n">Last activity</th>'
 )
 
 
@@ -68,7 +68,15 @@ def _bar(name: str, used: float | None) -> str:
     return f"<div><span>{name}</span>{bar}<span>{show.left(used)}</span></div>"
 
 
-def _row(agent: Agent, now: float, tz: tzinfo | None) -> str:
+def _account(agent: Agent, short: dict[str, str], quota: bool) -> str:
+    name = _e(show.account(agent, short))
+    if not quota:
+        return f'<td class="bars">{name}</td>'
+    bars = f"{_bar('5 h', agent.used_5h)}{_bar('7 d', agent.used_7d)}"
+    return f'<td class="bars"><small>{name}</small>{bars}</td>'
+
+
+def _row(agent: Agent, now: float, tz: tzinfo | None, account: str) -> str:
     state = agent.state if agent.state in STATES else UNKNOWN
     idle = show.idle(agent)
     minutes = f'{idle}<span class="unit"> min</span>' if idle else ""
@@ -78,9 +86,7 @@ def _row(agent: Agent, now: float, tz: tzinfo | None) -> str:
         f'<tr class="{state}"><td class="who"><i class="dot"></i><b>{_e(agent.name)}</b>'
         f'<small>{_e(who)}</small></td><td class="state">{state}{note}</td>'
         f'<td class="n min">{minutes}</td><td class="model">{_e(show.model(agent))}</td>'
-        f'<td class="bars"><small>{_e(show.account(agent))}</small>'
-        f"{_bar('5 h', agent.used_5h)}{_bar('7 d', agent.used_7d)}</td>"
-        f'<td class="n last">{_e(show.clock(agent, now, tz))}</td></tr>'
+        f'{account}<td class="n last">{_e(show.clock(agent, now, tz))}</td></tr>'
     )
 
 
@@ -96,8 +102,9 @@ def render_page(activity: Activity, *, tz: tzinfo | None = None) -> str:
         for state in STATES
         if count[state]
     )
+    short = show.short_names(activity.agents)
     rows = [
-        _row(agent, now, tz)
+        _row(agent, now, tz, _account(agent, short, activity.quota))
         for agent in activity.agents
         if agent.state != STOPPED_STATE
     ]
@@ -107,9 +114,12 @@ def render_page(activity: Activity, *, tz: tzinfo | None = None) -> str:
         for agent in activity.agents
         if agent.state == STOPPED_STATE
     ]
+    head = _HEAD.format("Quota left (%)" if activity.quota else "Account")
     table = (
-        f"<table><thead><tr>{_HEAD}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+        f"<table><thead><tr>{head}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
     )
+    records = show.elsewhere(activity)
+    records = [f"<small>{_e(records)}</small>"] if records else []
     problems = [f'<span class="bad">{_e(text)}</span>' for text in activity.problems]
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
@@ -118,7 +128,7 @@ def render_page(activity: Activity, *, tz: tzinfo | None = None) -> str:
         f"<title>Agents</title><style>{_STYLE}</style></head><body><main>"
         f'<header><h1>Agents</h1>{sums}<time data-at="{now:.0f}">'
         f"{show.local(now, tz):%m-%d %H:%M}</time></header>{table if rows else ''}"
-        f"{_rest(stopped)}{_rest(problems)}"
+        f"{_rest(stopped)}{_rest(records)}{_rest(problems)}"
         f"</main><script>{_SCRIPT}</script></body></html>\n"
     )
 

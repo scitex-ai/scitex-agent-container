@@ -61,3 +61,12 @@ def test_a_missing_folder_is_refused_before_the_look(run, tmp_path):
     result = run("--html", str(file))
     # Assert
     assert result.exit_code == 2
+
+
+def test_without_a_quota_the_table_has_no_column_for_it(run):
+    # Arrange
+    words = ["Account", "Left"]
+    # Act
+    result = run()
+    # Assert
+    assert [word for word in words if word in result.output] == ["Account"]

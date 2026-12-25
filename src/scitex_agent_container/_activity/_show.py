@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
+from collections.abc import Iterable
 from datetime import datetime, tzinfo
 
+from ._fleet import Activity
 from ._look import Agent
 from ._state import IDLE
 
 UNKNOWN = "?"
 _DATE = re.compile(r"-\d{8}$")
+#: A stored login is often called after its mail address, "jane-example-com".
+_MAIL = re.compile(
+    r"(.+?)-[^-]+(-(co|ac|ne|or|go|com|net|org|edu))?"
+    r"-(com|net|org|edu|gov|info|dev|app|cloud|[a-z]{2})"
+)
 
 
 def local(seconds: float, tz: tzinfo | None = None) -> datetime:
@@ -25,10 +33,27 @@ def model(agent: Agent) -> str:
     return f"{name} {agent.effort or UNKNOWN}"
 
 
-def account(agent: Agent) -> str:
+def short_names(agents: Iterable[Agent]) -> dict[str, str]:
+    """Each account without the provider of its mail address, unless two look the same."""
+    names = {agent.account for agent in agents if agent.account}
+    short = {n: m[1] if (m := _MAIL.fullmatch(n)) else n for n in names}
+    often = Counter(short.values())
+    return {n: s if often[s] == 1 else n for n, s in short.items()}
+
+
+def account(agent: Agent, short: dict[str, str]) -> str:
     if not agent.account:
         return UNKNOWN
-    return " ".join(dict.fromkeys(filter(None, (agent.vendor, agent.account))))
+    name = short.get(agent.account, agent.account)
+    return " ".join(dict.fromkeys(filter(None, (agent.vendor, name))))
+
+
+def elsewhere(activity: Activity) -> str:
+    """How many agents are only on record for other hosts, in one line."""
+    count = Counter(agent.note for agent in activity.elsewhere)
+    return " · ".join(
+        f"{number} defined elsewhere, {note}" for note, number in count.most_common()
+    )
 
 
 def clock(agent: Agent, now: float, tz: tzinfo | None = None) -> str:
@@ -51,4 +76,14 @@ def idle(agent: Agent) -> str:
     return UNKNOWN if agent.idle_minutes is None else str(agent.idle_minutes)
 
 
-__all__ = ["UNKNOWN", "account", "clock", "idle", "left", "local", "model"]
+__all__ = [
+    "UNKNOWN",
+    "account",
+    "clock",
+    "elsewhere",
+    "idle",
+    "left",
+    "local",
+    "model",
+    "short_names",
+]

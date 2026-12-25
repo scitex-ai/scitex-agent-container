@@ -23,11 +23,16 @@ class Activity:
     #: What could not be read, in words; also each host without an answer.
     problems: list[str] = field(default_factory=list)
     hosts: dict = field(default_factory=dict)
+    #: Only on record here, for hosts that did not say it themselves; the note says why.
+    elsewhere: list[Agent] = field(default_factory=list)
+    #: False when no account was asked.
+    quota: bool = True
 
     def to_dict(self) -> dict[str, object]:
         return {
             "at": self.at,
             "agents": [agent.to_dict() for agent in self.agents],
+            "elsewhere": [agent.to_dict() for agent in self.elsewhere],
             "problems": self.problems,
             "hosts": self.hosts,
         }
@@ -72,7 +77,9 @@ class _Peers:
             # The rows as sent: the probe rewrites fields that mean something else here.
             answer = json.loads(answers[-1].stdout)
             self.problems += [f"{target.name}: {p}" for p in answer["problems"]]
-            return report, [_agent(row) for row in answer["agents"]]
+            return report, [
+                _agent(row) for row in [*answer["agents"], *answer.get("elsewhere", [])]
+            ]
         if not (answers and "no such command" in (answers[-1].stderr or "").lower()):
             return report, []
         left = max(1.0, timeout_s - (time.monotonic() - started))
@@ -86,15 +93,24 @@ class _Peers:
         return report, [agent for agent in agents if agent]
 
 
-def _once(agents: list[Agent], answered: set[str]) -> list[Agent]:
-    """Without what a host only heard of an agent that another one has seen."""
+def _split(agents: list[Agent], reports) -> tuple[list[Agent], list[Agent]]:
+    """The agents that a host saw itself, and what is only on record for others.
+
+    A record counts for nothing when its host answered, or another one saw the agent.
+    """
     seen = {agent.name for agent in agents if not agent.second_hand}
-    kept: dict[tuple[str, str], Agent] = {}
+    answered = {report.host for report in reports if report.responded}
+    asked = {report.host for report in reports if report.status != fleet.NOT_QUERIED}
+    here: dict[tuple[str, str], Agent] = {}
+    elsewhere: dict[tuple[str, str], Agent] = {}
     for agent in agents:
-        heard = agent.second_hand and (agent.name in seen or agent.host in answered)
-        if not heard:
-            kept.setdefault((agent.host, agent.name), agent)
-    return list(kept.values())
+        key = (agent.host, agent.name)
+        if not agent.second_hand:
+            here.setdefault(key, agent)
+        elif agent.name not in seen and agent.host not in answered:
+            agent.note = "no answer" if agent.host in asked else "not asked"
+            elsewhere.setdefault(key, agent)
+    return list(here.values()), list(elsewhere.values())
 
 
 def _order(agent: Agent) -> tuple:
@@ -134,12 +150,14 @@ def look_everywhere(
         peer_probe=others,
     )
     silent = [f"{r.host}: no answer, {r.detail}" for r in listing.unanswered]
-    answered = {report.host for report in listing.reports if report.responded}
+    agents, elsewhere = _split(listing.agents, listing.reports)
     return Activity(
         time.time() if now is None else now,
-        sorted(_once(listing.agents, answered), key=_order),
+        sorted(agents, key=_order),
         [*silent, *others.problems],
         hosts_payload(listing),
+        sorted(elsewhere, key=_order),
+        ask_quota,
     )
 
 

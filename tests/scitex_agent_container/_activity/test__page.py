@@ -58,3 +58,25 @@ def test_stopped_agents_and_problems_stand_below():
     text = page(agent, problems=("host-b: no answer",))
     # Assert
     assert re.search(r"</header><p.*>a <small>host-a<.*host-b: no answer<", text)
+
+
+def test_without_a_quota_only_the_account_is_left_of_its_column():
+    # Arrange
+    agent = Agent("a", "host-a", vendor="Claude", account="jane-example-com")
+    # Act
+    text = render_page(Activity(NOW, [agent], quota=False))
+    # Assert
+    assert (">Account</th>" in text, ">Claude jane<" in text, "7 d" in text) == (
+        True,
+        True,
+        False,
+    )
+
+
+def test_agents_defined_elsewhere_are_one_line_and_no_row():
+    # Arrange
+    record = Agent("record", "host-c", note="not asked")
+    # Act
+    text = render_page(Activity(NOW, elsewhere=[record]))
+    # Assert
+    assert ("1 defined elsewhere, not asked" in text, "record" in text) == (True, False)
