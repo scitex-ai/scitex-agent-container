@@ -133,8 +133,8 @@ def resolve_caller_identity(
             identity=identity,
             refusal=(
                 "host_exec requires an agent token (listen.require_agent_tokens in "
-                f"config.yaml or {REQUIRE_AGENT_TOKEN_ENV}); caller {claimed_caller!r} sent only a name claim. "
-                "Restart the agent so it receives its token."
+                f"config.yaml or {REQUIRE_AGENT_TOKEN_ENV}); caller "
+                f"{claimed_caller!r} sent only a name claim. Restart the agent so it receives its token."
             ),
         )
     logger.warning(
