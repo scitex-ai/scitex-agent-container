@@ -2,7 +2,7 @@
 
 ``versions.json`` says which version is current, which ones may still be used
 and until when. The build adds a version as ``built``. The verdict of a trial
-(:func:`record_verdict`) makes it ``current`` or ``failed``. ``sac image
+(:func:`set_verdict`) makes it ``current`` or ``failed``. ``sac image
 list-versions`` prints the list and SciTeX Hub shows it. Its form is described in ``docs/images.md``; a change that
 breaks a reader needs a new ``SCHEMA``.
 """
@@ -129,7 +129,7 @@ def add_built(folder: Path, image: str, new: str, today: date) -> None:
     _save(folder, listed)
 
 
-def record_verdict(
+def set_verdict(
     containers_dir: Path, image: str, version: str, reason: str | None, today: date
 ) -> str:
     """Write down how the trial of a ``built`` version went; return its state.
@@ -258,6 +258,6 @@ __all__ = [
     "ask_command",
     "load",
     "plan_removal",
-    "record_verdict",
+    "set_verdict",
     "remove_ended",
 ]

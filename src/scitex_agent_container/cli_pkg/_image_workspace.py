@@ -12,7 +12,7 @@ beside it, for whoever hands the image out::
 The build happens in a folder of its own, ``scitex-workspace/new``. Only an
 image without secrets and own names leaves it. It is ``built`` in the list of
 versions and becomes the current one when a trial says that it works (``sac
-image record-verdict``). A refused one stays in ``new``, to be looked at,
+image set-verdict``). A refused one stays in ``new``, to be looked at,
 until the next build.
 """
 

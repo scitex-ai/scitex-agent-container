@@ -9,7 +9,7 @@ versioning follows [SemVer](https://semver.org/).
 ### Added
 - The Workspace image has a life cycle. `sac image build workspace` looks for secrets and
   own names itself, needs the list of own names, and publishes nothing when a check
-  fails. A new version is `built`; `sac image record-verdict VERSION --passed` makes it
+  fails. A new version is `built`; `sac image set-verdict VERSION --passed` makes it
   current, `--failed REASON` does not. `sac image list-versions [--json]` prints
   `versions.json`, which SciTeX Hub reads (form in `docs/images.md`).
   `sac image remove-ended-versions --in-use-command CMD [--apply]` removes versions that

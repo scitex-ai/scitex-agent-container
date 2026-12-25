@@ -332,7 +332,7 @@ sac image freeze  SANDBOX OUT.sif         # sandbox → SIF
 sac image list                            # installed versions
 sac image verify-no-secrets IMAGE         # keys, private packages, own addresses?
 sac image list-versions [--json]          # versions of the Workspace image
-sac image record-verdict VERSION --passed # its trial went well: make it current
+sac image set-verdict VERSION --passed    # its trial went well: make it current
 sac image remove-ended-versions --in-use-command CMD [--apply]
 sac image list-outdated [IMAGE ...]       # old packages, and which agents use them
 sac image switch VERSION [--layer base] --yes   # atomic dual-link flip

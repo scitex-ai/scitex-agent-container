@@ -100,8 +100,8 @@ published before this layer can build; publishing the SAC CLI or building
 ```bash
 sac image build workspace --yes                        # -> built
 sac image list-versions [--json]
-sac image record-verdict 2026-1227-223015 --passed     # -> current
-sac image record-verdict 2026-1227-223015 --failed "no PDF of a paper"
+sac image set-verdict 2026-1227-223015 --passed     # -> current
+sac image set-verdict 2026-1227-223015 --failed "no PDF of a paper"
 sac image remove-ended-versions --in-use-command CMD [--apply]
 ```
 

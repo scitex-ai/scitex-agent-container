@@ -12,7 +12,7 @@ Verbs:
   list         List installed SIF versions
   list-outdated  List images with old packages and the agents that use them
   list-versions  List the versions of the Workspace image
-  record-verdict  Say whether a new version of it passed its trial
+  set-verdict  Say whether a new version of it passed its trial
   remove-ended-versions  Remove old versions of it that no project uses
   switch       Atomically switch to a different version
   rollback     Restore the previous version

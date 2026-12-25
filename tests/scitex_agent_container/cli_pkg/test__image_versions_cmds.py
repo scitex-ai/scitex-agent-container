@@ -1,4 +1,4 @@
-"""``sac image list-versions``, ``record-verdict`` and ``remove-ended-versions``."""
+"""``sac image list-versions``, ``set-verdict`` and ``remove-ended-versions``."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def folder(tmp_path):
         os.utime(sif, (built, built))
         sif.with_suffix(".packages.json").write_text('{"sha256": "", "size_bytes": 5}')
         versions.add_built(path, IMAGE, version, LONG_AGO)
-        versions.record_verdict(tmp_path, IMAGE, version, None, LONG_AGO)
+        versions.set_verdict(tmp_path, IMAGE, version, None, LONG_AGO)
     try:
         yield path
     finally:
@@ -78,7 +78,7 @@ def test_a_list_that_cannot_be_read_gives_status_1(folder):
 )
 def test_one_clear_verdict_is_needed(folder, arguments):
     # Arrange
-    command = ["record-verdict", V3, *arguments]
+    command = ["set-verdict", V3, *arguments]
     # Act
     result = _run(*command)
     # Assert
@@ -90,7 +90,7 @@ def test_one_clear_verdict_is_needed(folder, arguments):
 )
 def test_a_second_verdict_must_be_the_same(folder, arguments, status):
     # Arrange
-    command = ["record-verdict", V3, *arguments]
+    command = ["set-verdict", V3, *arguments]
     # Act
     result = _run(*command)
     # Assert

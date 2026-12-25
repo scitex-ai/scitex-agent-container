@@ -1,4 +1,4 @@
-"""``sac image list-versions``, ``record-verdict`` and ``remove-ended-versions``."""
+"""``sac image list-versions``, ``set-verdict`` and ``remove-ended-versions``."""
 
 from __future__ import annotations
 
@@ -57,11 +57,11 @@ def image_list_versions(as_json: bool) -> None:
         click.echo(f"no version of {IMAGE_NAME} in {_folder()}")
 
 
-@click.command("record-verdict")
+@click.command("set-verdict")
 @click.argument("version")
 @click.option("--passed", is_flag=True, help="It works: make it the current one.")
 @click.option("--failed", "reason", metavar="REASON", help="It does not, and why.")
-def image_record_verdict(version: str, passed: bool, reason: str | None) -> None:
+def image_set_verdict(version: str, passed: bool, reason: str | None) -> None:
     """Say how the trial of a newly built VERSION of the Workspace image went.
 
     Passed: it becomes the current one, and the one before may be used for 30
@@ -73,15 +73,15 @@ def image_record_verdict(version: str, passed: bool, reason: str | None) -> None
 
     \b
     Examples:
-      $ sac image record-verdict 2026-1227-223015 --passed
-      $ sac image record-verdict 2026-1227-223015 --failed 'no PDF of a paper'
+      $ sac image set-verdict 2026-1227-223015 --passed
+      $ sac image set-verdict 2026-1227-223015 --failed 'no PDF of a paper'
     """
     reason = reason.strip() if reason is not None else None
     if passed == (reason is not None) or reason == "":
         raise click.UsageError("Give either --passed or --failed with a reason.")
     today = datetime.now(UTC).date()
     try:
-        state = _image_versions.record_verdict(
+        state = _image_versions.set_verdict(
             _folder().parent, IMAGE_NAME, version, reason, today
         )
     except (OSError, RuntimeError) as exc:
@@ -99,9 +99,16 @@ def image_record_verdict(version: str, passed: bool, reason: str | None) -> None
     'object, {"count": N}: how many projects use this version.',
 )
 @click.option(
-    "--apply", is_flag=True, help="Remove; without it only say what would go."
+    "--apply",
+    "--yes",
+    "-y",
+    is_flag=True,
+    help="Remove; without it only say what would go.",
 )
-def image_remove_ended_versions(in_use_command: str, apply: bool) -> None:
+@click.option("--dry-run", is_flag=True, help="Only say what would go (the default).")
+def image_remove_ended_versions(
+    in_use_command: str, apply: bool, dry_run: bool
+) -> None:
     """Remove versions of the Workspace image that are not needed any more.
 
     These are versions whose last day has passed, failed ones, and ones that a
@@ -120,6 +127,8 @@ def image_remove_ended_versions(in_use_command: str, apply: bool) -> None:
       $ sac image remove-ended-versions --in-use-command 'count-projects --json'
       $ sac image remove-ended-versions --in-use-command count-projects --apply
     """
+    if apply and dry_run:
+        raise click.UsageError("--apply and --dry-run exclude each other.")
     act = _image_versions.remove_ended if apply else _image_versions.plan_removal
     ask = partial(_image_versions.ask_command, in_use_command)
     try:
@@ -138,13 +147,13 @@ def image_remove_ended_versions(in_use_command: str, apply: bool) -> None:
 
 def register(group: click.Group) -> None:
     group.add_command(image_list_versions)
-    group.add_command(image_record_verdict)
+    group.add_command(image_set_verdict)
     group.add_command(image_remove_ended_versions)
 
 
 __all__ = [
     "image_list_versions",
-    "image_record_verdict",
+    "image_set_verdict",
     "image_remove_ended_versions",
     "register",
 ]

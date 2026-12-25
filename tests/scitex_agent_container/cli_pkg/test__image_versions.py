@@ -43,7 +43,7 @@ def _build(folder: Path, version: str) -> None:
 
 
 def _verdict(folder: Path, version: str, reason: str | None = None) -> str:
-    return versions.record_verdict(folder.parent, IMAGE, version, reason, DAY)
+    return versions.set_verdict(folder.parent, IMAGE, version, reason, DAY)
 
 
 def _pass(folder: Path, *names: str) -> None:
