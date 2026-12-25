@@ -222,11 +222,11 @@ async def host_exec(
     else:
         try:
             timeout_s = float(timeout_raw)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return JSONResponse(
                 {"error": "'timeout_s' must be a number if present"}, status_code=400
             )
-        if timeout_s <= 0 or timeout_s > _MAX_TIMEOUT_S:
+        if not 0 < timeout_s <= _MAX_TIMEOUT_S:  # false for NaN too
             return JSONResponse(
                 {"error": f"'timeout_s' must be in (0, {_MAX_TIMEOUT_S}]"},
                 status_code=400,

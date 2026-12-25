@@ -20,6 +20,8 @@ import time
 import types
 from typing import Any
 
+import pytest
+
 from scitex_agent_container._listen._host_exec import (
     ELIGIBLE_GROUPS,
     host_exec,
@@ -120,6 +122,27 @@ def test_host_exec_returns_400_when_timeout_out_of_range():
     )
     # Act
     resp = _run(host_exec(req))
+    # Assert
+    assert resp.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "timeout_s", [float("nan"), float("inf"), float("-inf"), 0, -1, 10**400]
+)
+def test_host_exec_accepts_only_finite_positive_time_limits(timeout_s):
+    # Arrange
+    req = _FakeRequest(
+        {"argv": ["true"], "timeout_s": timeout_s}, authenticated_node="dev"
+    )
+    # Act
+    resp = _run(
+        host_exec(
+            req,
+            group_resolver=lambda name: {"developer"},
+            audit_writer=_noop_audit,
+            program_resolver=_no_list,
+        )
+    )
     # Assert
     assert resp.status_code == 400
 

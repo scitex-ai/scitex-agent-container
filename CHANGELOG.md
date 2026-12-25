@@ -181,6 +181,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `host_exec` takes only finite, positive time limits.
+- The clean-up of worktrees keeps a worktree with untracked files also when git is
+  configured to hide them (`status.showUntrackedFiles=no`).
 - A `host_exec` command that restarts the listener is in the log before it starts, and runs
   in the folder the request names.
 - `sac listen` goes on answering other requests, `/v1/health` too, while it checks that an

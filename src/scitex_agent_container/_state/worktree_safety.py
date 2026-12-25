@@ -93,7 +93,7 @@ def is_safe_to_reap(path: Path) -> bool:
             return False
         # Clean tree: porcelain output empty.
         porcelain = subprocess.run(
-            ["git", "-C", str(path), "status", "--porcelain"],
+            ["git", "-C", str(path), "status", "--porcelain", "--untracked-files=all"],
             capture_output=True,
             text=True,
             check=True,

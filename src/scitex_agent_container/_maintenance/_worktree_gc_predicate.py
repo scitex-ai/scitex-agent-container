@@ -2,7 +2,8 @@
 
 A worktree is removable **iff ALL FOUR** legs pass:
 
-1. **CLEAN** — ``git status --porcelain --ignored`` is empty. Untracked
+1. **CLEAN** — ``git status --porcelain --ignored --untracked-files=all`` is
+   empty. Untracked
    AND IGNORED files count as DIRTY: either one is work saved nowhere
    else, which makes it the most expensive thing in the tree, not the
    cheapest. ``--ignored`` was missing until 2026-08-20 and its absence
@@ -95,7 +96,10 @@ def is_clean(path: str) -> tuple[bool | None, str]:
     untracked file on a merge and silently overwrites an ignored one) to this
     package rather than only acknowledging it.
     """
-    ok, out = run_git(path, "status", "--porcelain", "--ignored")
+    # Named, not left to git's default: status.showUntrackedFiles=no hides them.
+    ok, out = run_git(
+        path, "status", "--porcelain", "--ignored", "--untracked-files=all"
+    )
     if not ok:
         return None, KEEP_DIRTY
     return (True, "") if not out.strip() else (False, KEEP_DIRTY)
