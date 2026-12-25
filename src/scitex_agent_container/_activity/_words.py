@@ -1,0 +1,83 @@
+"""Every word of the page, once per language."""
+
+from __future__ import annotations
+
+WORDS = {
+    "en": {
+        "title": "Agents",
+        "agent": "Agent",
+        "state": "State",
+        "idle": "Idle (min)",
+        "minutes": "{count} min",
+        "model": "Model, effort",
+        "account": "Account",
+        "last": "Last activity",
+        "quota": "Quota left (%)",
+        "week": "7 d",
+        "hours": "5 h",
+        "unread": "{count} not readable",
+        "stopped": "{count} stopped",
+        "recorded": "{count} on record",
+        "silent": "no answer",
+        "partly": "partly read",
+        "elsewhere": "{count} defined elsewhere, not asked",
+        "join": ", ",
+        "states": {
+            "question": "question",
+            "idle": "idle",
+            "working": "working",
+            "done": "just finished",
+            "unknown": "unknown",
+        },
+        # Other words of the list are shown as they are.
+        "terms": {
+            "usage limit": "usage limit",
+            "permission": "permission",
+            "how to resume": "how to resume",
+            "queued input": "queued input",
+            "login refused": "login refused",
+            "own login": "own login",
+            "API key": "API key",
+            "other provider": "other provider",
+        },
+    },
+    "ja": {
+        "title": "エージェント",
+        "agent": "名前",
+        "state": "状態",
+        "idle": "待機（分）",
+        "minutes": "{count} 分",
+        "model": "モデル、思考量",
+        "account": "アカウント",
+        "last": "最後の動き",
+        "quota": "枠の残り（%）",
+        "week": "7 日",
+        "hours": "5 時間",
+        "unread": "不明 {count}",
+        "stopped": "終了 {count}",
+        "recorded": "記録のみ {count}",
+        "silent": "応答なし",
+        "partly": "一部不明",
+        "elsewhere": "ほかのホスト {count}（未確認）",
+        "join": "、",
+        "states": {
+            "question": "質問",
+            "idle": "待機",
+            "working": "作業中",
+            "done": "終わったところ",
+            "unknown": "不明",
+        },
+        "terms": {
+            "usage limit": "使用上限",
+            "permission": "許可待ち",
+            "how to resume": "再開方法",
+            "queued input": "未送信の入力",
+            "login refused": "ログイン拒否",
+            "own login": "未登録",
+            "API key": "API キー",
+            "other provider": "他社",
+        },
+    },
+}
+
+__all__ = ["WORDS"]
