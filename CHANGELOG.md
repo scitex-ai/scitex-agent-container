@@ -42,7 +42,8 @@ versioning follows [SemVer](https://semver.org/).
   of an agent is in it, or when scitex-writer cannot make a PDF of a new paper. A package list and a sha256 are written beside the image.
 - `sac image verify-no-secrets IMAGE [--json]` reads every file of an image and reports
   keys, tokens, git histories, private packages and own addresses by path, never by
-  value. Exit status 0 clean, 1 found, 3 could not check.
+  value. Exit status 0 clean, 1 found, 3 could not check. `--internal`, for an image
+  that stays with you, leaves out own addresses inside installed packages.
 - Skill page `36_agent-names.md`: an agent that works on a schedule has its rhythm as the
   first word of its name (`daily-scitex-tester`).
 - The agent image can compile Japanese and Chinese papers: `texlive-lang-cjk`,

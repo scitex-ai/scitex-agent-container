@@ -202,9 +202,10 @@ def rules_of_text(entry: Entry, own: OwnNames) -> set[str]:
     return found
 
 
-def _reason(rule: str, path: str) -> str:
+def _reason(rule: str, path: str, internal: bool) -> str:
     """Why this is no secret, or ``""``."""
-    if rule == "own address" and re.search(r"/(site|dist)-packages/", path):
+    in_a_package = re.search(r"/(site|dist)-packages/", path)
+    if internal and rule == "own address" and in_a_package:
         return "in an installed package; private ones have a rule of their own"
     for known in KNOWN:
         if rule in known.rules and known.path.search(path):
@@ -212,15 +213,19 @@ def _reason(rule: str, path: str) -> str:
     return ""
 
 
-def inspect(entries: Iterable[Entry], own: OwnNames) -> Report:
-    """Apply every rule to every entry."""
+def inspect(entries: Iterable[Entry], own: OwnNames, internal: bool = False) -> Report:
+    """Apply every rule to every entry.
+
+    *internal*: the image stays with us, so own addresses inside installed
+    packages are known. In an image for others they are findings.
+    """
     report = Report()
     for entry in entries:
         if entry.chunks is not None:
             report.files += 1
             report.size_bytes += entry.size
         for rule in {*rules_of_path(entry, own), *rules_of_text(entry, own)}:
-            reason = _reason(rule, entry.path)
+            reason = _reason(rule, entry.path, internal)
             finding = Finding(rule, entry.path, reason)
             (report.known if reason else report.findings).append(finding)
     report.findings.sort()

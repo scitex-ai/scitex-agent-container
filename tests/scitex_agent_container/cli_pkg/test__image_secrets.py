@@ -164,17 +164,21 @@ def own_list(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("path", "found", "known"),
+    ("path", "internal", "found", "known"),
     [
-        ("/etc/hosts", 1, 0),
-        ("/usr/local/lib/python3.12/site-packages/public/x.py", 0, 1),
+        ("/etc/hosts", False, 1, 0),
+        ("/etc/hosts", True, 1, 0),
+        ("/usr/local/lib/python3.12/site-packages/public/x.py", False, 1, 0),
+        ("/usr/local/lib/python3.12/site-packages/public/x.py", True, 0, 1),
     ],
 )
-def test_own_addresses_count_outside_of_packages(own_list, path, found, known):
+def test_own_addresses_in_packages_are_known_only_in_an_internal_image(
+    own_list, path, internal, found, known
+):
     # Arrange
     own = secrets.OwnNames.load(own_list)
     # Act
-    report = secrets.inspect([_file(path, b"db.corp.example")], own)
+    report = secrets.inspect([_file(path, b"db.corp.example")], own, internal)
     # Assert
     assert (len(report.findings), len(report.known)) == (found, known)
 
