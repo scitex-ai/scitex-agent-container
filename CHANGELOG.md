@@ -205,6 +205,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- The check whether an agent runs on another host, and the start there, refuse a host whose
+  SSH key is not in `known_hosts`. For a host outside the table of peers, or when that table
+  could not be read, any key was accepted. An unreadable table is now named in the log.
 - A message queued for a working agent (`sac agents send --queue`) is sent only while the
   input box holds that message and nothing else. Before, Enter could also send a line that
   a person had begun there. Nothing is typed while somebody scrolls in the pane: Enter
