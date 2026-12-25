@@ -303,6 +303,8 @@ class AgentConfig:
     # Which engine key this config resolved to. "" = no engines block;
     # provenance for the launch env and the birth certificate.
     engine_key: str = ""
+    # ``spec.engine_when_used_up``: "" = never change the engine by itself.
+    engine_when_used_up: str = ""
     # PER-ENGINE PARAMETERS (operator answer Q4 — parameters per model,
     # reasoning_effort above all). They live on AgentConfig rather than
     # on ClaudeSpec on purpose: ``_explicit_fields._claude_fields``

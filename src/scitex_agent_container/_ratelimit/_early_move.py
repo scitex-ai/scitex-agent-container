@@ -22,13 +22,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Callable
 
 from .._account.quota_pace import RESERVE
 from .._reconcile._budget import Budget, read_history, save_history
 from ._account_move import NotQuiet, real_move
 from ._outcome import AgentReport
 from ._rule import Verdict
+from ._running import Running, real_running
 
 #: The other account must have this much more of its quota left.
 CLEARLY_MORE = 0.2
@@ -50,44 +51,6 @@ _WAITS_FOR = re.compile(
     r"\b(?:waiting for \d+|\d+ local agents?(?: still)? running)", re.I
 )
 _LAST_ROWS = 15
-
-
-@dataclass(frozen=True)
-class Running:
-    """What the running process was started with."""
-
-    token_file: str
-    engine: str
-
-
-def running_from_birth(snapshot: Mapping[str, Any] | None) -> Running | None:
-    """The account in a birth record; ``None`` when it is no Claude account."""
-    from .._lifecycle._runtime_identity import _is_claude_harness
-
-    if not snapshot or not _is_claude_harness(snapshot):
-        return None
-    claude = snapshot.get("claude") or {}
-    token_file = str(claude.get("token_file") or "")
-    if claude.get("provider") or not token_file:
-        return None
-    return Running(token_file, str(snapshot.get("engine_key") or ""))
-
-
-def real_running(config: Any) -> Running | None:
-    """Read the birth record of the running process of ``config``."""
-    from .._lifecycle._runtime_identity import (
-        _birth_snapshot,
-        resolve_bound_birth_records,
-    )
-    from .._state.registry import Registry
-    from .._state.state_store import _resolve_host, list_active_instances
-
-    births = resolve_bound_birth_records(
-        [{**(Registry().get(config.name) or {}), "name": config.name}],
-        active_instances=list_active_instances(host=None),
-        local_host=_resolve_host(None),
-    )
-    return running_from_birth(_birth_snapshot(births.get(config.name)))
 
 
 def why_not_quiet(pane: str | None) -> str | None:
@@ -242,7 +205,7 @@ class EarlyMoves:
             return _Plan("not-idle", busy)
 
         running = self._running(config)
-        if running is None:
+        if running is None or not running.token_file:
             return _Plan("account-not-known", "no record of a Claude account it uses")
         if running.engine != str(getattr(config, "engine_key", "") or ""):
             return _Plan(
@@ -299,9 +262,6 @@ __all__ = [
     "COOLDOWN_S",
     "EARLY_MESSAGE",
     "EarlyMoves",
-    "Running",
     "real_early_move",
-    "real_running",
-    "running_from_birth",
     "why_not_quiet",
 ]

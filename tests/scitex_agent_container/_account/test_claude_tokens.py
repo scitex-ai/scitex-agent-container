@@ -180,3 +180,13 @@ def test_a_pattern_without_tokens_names_the_command(tmp_path: Path):
     # Assert
     with pytest.raises(FileNotFoundError, match="accounts add-token"):
         pick_token_file(pattern)
+
+
+def test_a_spent_account_without_an_answer_is_not_taken_again(three_accounts: Path):
+    # Arrange
+    used_up = TokenState(False, used_7d=1.0)
+    ask = _answers(full=used_up, half=used_up, low=TokenState(None))
+    # Act
+    # Assert
+    with pytest.raises(RuntimeError, match="only low is left"):
+        pick_token_file(three_accounts, ask=ask, spent="low")

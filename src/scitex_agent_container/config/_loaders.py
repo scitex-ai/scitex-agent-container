@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ._engine_library import resolve_engine_namespace
-from ._engine_types import apply_default_engine
+from ._engine_types import ENGINE_WHEN_USED_UP_KEY, apply_default_engine
 from ._explicit_validation import validate as _validate_explicit_fields
 from ._harness_types import resolve_spec_harness, uses_legacy_harness_key
 from ._hermes_background_review import parse_selected_hermes_background_review
@@ -380,12 +380,12 @@ def load_v3(raw: dict, path: Path) -> AgentConfig:
     # UNION the spec's own ``engines:`` block, spec-local winning a
     # collision. Merged here so ``--engine <key>`` can select a fleet
     # engine without the spec having to copy it first.
-    engines = resolve_engine_namespace(spec)
     config = AgentConfig(
         name=name,
         uuid=spec_uuid,
         runtime=str(spec.get("runtime") or "tui"),
-        engines=engines,
+        engines=resolve_engine_namespace(spec),
+        engine_when_used_up=str(spec.get(ENGINE_WHEN_USED_UP_KEY) or "").strip(),
         # HARNESS — which agent SDK runs the session. NOT
         # spec.claude.provider (the inference backend). ``spec.harness``
         # is canonical; ``spec.provider`` is the deprecated alias, and a
@@ -473,7 +473,7 @@ def load_v3(raw: dict, path: Path) -> AgentConfig:
     # this agent starts on. PURE: no warning, no probe, no network (see
     # ``_engine_types.apply_default_engine`` for why those belong on the
     # START path instead).
-    apply_default_engine(config, engines, spec)
+    apply_default_engine(config, config.engines, spec)
     validate_hermes_goal_engine(config)
     return config
 

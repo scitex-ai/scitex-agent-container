@@ -173,5 +173,7 @@ preview and never bypasses auth report-only admission or rate-limit guards.
 With `--switch-account` the pass restarts an agent at its limit on another account
 that its spec names. `--move-before-limit` does so before the limit, for idle Claude
 Code agents only; without `--apply` it names for every agent why it would or would
-not move.
+not move. `--engine-when-used-up` lets an agent whose spec names `engine_when_used_up`
+go on with Codex while no Claude account can run, and brings it back later; its
+conversation then goes to OpenAI.
 See [recovery modes](../../../../docs/systemic-recovery.md#recovery-command-modes).

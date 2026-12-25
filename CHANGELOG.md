@@ -7,6 +7,15 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `sac agents resume-rate-limited --switch-account --engine-when-used-up` lets an agent go
+  on with Codex, with its conversation, when no Claude account can run. Only agents whose
+  spec names `engine_when_used_up` change. The agent comes back while it is idle, after
+  at least 5 hours, when a Claude account has 30% or more left, or at once when all GPT
+  accounts are used up and a Claude account can run. Off by default.
+- `spec.engine_when_used_up: KEY` names the Codex engine an agent may go on with when no
+  account of its own engine can run. The conversation then goes to OpenAI. Empty or absent
+  means never. An agent that is on it stays on it at every start and restart until
+  `--engine` names another. `sac agents check` prints the engine.
 - `sac agents resume-rate-limited --switch-account --move-before-limit` moves an idle
   Claude Code agent to another account before its own is used up: when less than 10%
   of its quota is left and the account a start would take has at least 20 percentage
@@ -197,6 +206,18 @@ versioning follows [SemVer](https://semver.org/).
   could not read it. The login now changes only when the agent really starts.
 - A Codex agent started with `CODEX_HOME` set to the folder of a stored account no longer
   destroys that login. sac had replaced the file by a link to itself.
+- sac recognizes the input prompt of Codex 0.180.0. That version writes the model as
+  "GPT-6.3 Astra"; sac expected one word and took the idle agent for blocked.
+- `sac agents resume-rate-limited --switch-account` no longer restarts an agent at its
+  limit on the same account while telling it that it has another. That happened when
+  all other accounts were used up and the quota of its own could not be read. The agent
+  is reported as NO-FREE-ACCOUNT instead.
+- `sac agents resume-rate-limited --switch-account` looks at the engine an agent runs
+  on, not only at its spec. An agent that was started on Codex with `--engine` and
+  reached the limit of its GPT account was judged by the old limit of its time on
+  Claude: it was only told to go on. Now it moves to another GPT account, or to the
+  engine of its spec when none is free. A Claude limit that Codex shows from the taken
+  over conversation counts no more.
 - An agent whose spec names its worktree starts again after it changed to another topic
   branch there. The start was refused with "worktree ownership conflict". Another agent's
   worktree and protected branches are refused as before.

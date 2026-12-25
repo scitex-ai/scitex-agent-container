@@ -89,6 +89,7 @@ from ._provider_types import ProviderSpec
 __all__ = [
     "ENGINES_KEY",
     "ENGINE_PIN_KEY",
+    "ENGINE_WHEN_USED_UP_KEY",
     "ENGINE_ENTRY_KEYS",
     "MIGRATION_END_CONDITION",
     "EngineDefaultError",
@@ -116,6 +117,10 @@ ENGINES_KEY = "engines"
 #: agent onto another backend is this ONE line; flipping the whole fleet
 #: is this ONE line in the library.
 ENGINE_PIN_KEY = "engine"
+
+#: The engine sac may continue an agent on when no account of its own engine can
+#: run. Absent or empty = never. See ``_lifecycle._engine_used_up``.
+ENGINE_WHEN_USED_UP_KEY = "engine_when_used_up"
 
 #: The keys ONE engine entry may carry. ``harness`` / ``model`` /
 #: ``provider`` are the single-backend surface's own words; the rest are

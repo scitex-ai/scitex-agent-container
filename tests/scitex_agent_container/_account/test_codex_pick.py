@@ -78,3 +78,21 @@ def test_an_unusable_login_gives_a_reason_not_a_number(home: Path):
     quota = read_quota(login)
     # Assert
     assert quota == Quota(None, "subscription-auth-unavailable")
+
+
+def test_a_spent_account_without_an_answer_is_not_taken_again(home: Path):
+    # Arrange
+    ask = _answers(full=100.0, half=100.0, idle=None)
+    # Act
+    # Assert
+    with pytest.raises(RuntimeError, match="only openai:idle is left"):
+        pick_codex_account(home, ask=ask, spent="openai:idle")
+
+
+def test_a_spent_account_that_has_quota_again_is_taken(home: Path):
+    # Arrange
+    ask = _answers(full=100.0, half=100.0, idle=3.0)
+    # Act
+    picked, _ = pick_codex_account(home, ask=ask, spent="openai:idle")
+    # Assert
+    assert picked == "openai:idle"

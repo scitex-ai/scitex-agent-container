@@ -2,27 +2,22 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
 import yaml
 
 from scitex_agent_container._account.claude_tokens import TokenState
-from scitex_agent_container._lifecycle._birth_certificate import compiled_spec_snapshot
 from scitex_agent_container._ratelimit._early_move import (
     COOLDOWN_S,
-    Running,
-    running_from_birth,
     why_not_quiet,
 )
 from scitex_agent_container._ratelimit._left_down import LeftDown
 from scitex_agent_container._ratelimit._limit_age import LimitAge
 from scitex_agent_container._ratelimit._pass import resume_pass
 from scitex_agent_container._ratelimit._rule import Verdict
+from scitex_agent_container._ratelimit._running import Running
 from scitex_agent_container.config import load_config
-from scitex_agent_container.config._claude_spec import ClaudeSpec
-from scitex_agent_container.config._types import AgentConfig
 from tests.scitex_agent_container._reconcile._fleet import Recorder, write_spec
 
 NOW = 1_800_000_000.0
@@ -73,7 +68,7 @@ def run(tmp_path: Path):
 
         engine = load_config(tmp_path / "agents" / names[0] / "spec.yaml").engine_key
         running = options.pop(
-            "running", Running(str(logins / "work" / "token"), engine)
+            "running", Running("anthropic", engine, str(logins / "work" / "token"))
         )
         panes = pane if isinstance(pane, tuple) else (pane, pane)
         outcome = resume_pass(
@@ -89,11 +84,11 @@ def run(tmp_path: Path):
             events_path=tmp_path / "events.jsonl",
             capture_fn=lambda: {name: panes for name in names},
             limit_age=lambda config: LimitAge.CURRENT,
+            running=lambda config: running,
             find_account=lambda config: "private",
             move_fn=Recorder(),
             resume_fn=Recorder(),
             early_seams={
-                "running": lambda config: running,
                 "states": lambda path: states,
                 "move": move,
             },
@@ -124,7 +119,7 @@ def test_an_idle_agent_moves_before_its_account_is_used_up(run):
         pytest.param({"token_file": "~/one/token"}, "one-account", id="one account"),
         pytest.param({"running": None}, "account-not-known", id="no record"),
         pytest.param(
-            {"running": Running("~/work/token", "other")}, "other-engine", id="engine"
+            {"running": Running("anthropic", "other", "~/work/token")}, "other-engine", id="engine"
         ),
         pytest.param(
             {"accounts": _used(work=0.85, private=0.1)}, "enough-left", id="enough left"
@@ -273,25 +268,3 @@ def test_a_screen_that_cannot_be_read_is_not_quiet():
     why = why_not_quiet(pane)
     # Assert
     assert why == "its screen could not be read"
-
-
-@pytest.mark.parametrize(
-    ("changes", "expected"),
-    [
-        pytest.param({}, Running("/logins/work/token", "opus"), id="Claude account"),
-        pytest.param({"harness": "codex"}, None, id="Codex"),
-        pytest.param({"claude": ClaudeSpec(account="work")}, None, id="no token file"),
-    ],
-)
-def test_the_account_is_read_from_the_birth_record(changes, expected):
-    # Arrange
-    config = AgentConfig(
-        name="alpha",
-        harness="anthropic",
-        engine_key="opus",
-        claude=ClaudeSpec(token_file="/logins/work/token"),
-    )
-    # Act
-    running = running_from_birth(compiled_spec_snapshot(replace(config, **changes)))
-    # Assert
-    assert running == expected
