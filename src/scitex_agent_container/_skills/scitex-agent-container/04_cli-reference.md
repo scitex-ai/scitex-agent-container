@@ -41,9 +41,8 @@ Delegates the heavy lifting to [`scitex-container`](https://github.com/ywatanabe
 
 | Command | Purpose |
 |---|---|
-| `sac image build [base\|scitex\|workspace] [--sandbox]` | Build an Apptainer image. Default: `base`. `workspace`: for Hub customers. `--sandbox`: writable directory. |
+| `sac image build [base\|scitex\|workspace] [--sandbox]` | Build an image. Default: `base`. `workspace`: for Hub customers; versions: page 24. `--sandbox`: writable directory. |
 | `sac image verify-no-secrets IMAGE` | Look for keys and own names. |
-| `sac image list-versions` | Versions of the Workspace image; also `set-verdict`, `remove-ended-versions`. |
 | `sac image create-sandbox SOURCE --yes` | Create sandbox; `--dry-run` previews arguments. |
 | `sac image update SANDBOX [-p PKG] --yes` | Upgrade sandbox packages (default `scitex[all]`); `--dry-run` previews arguments offline. |
 | `sac image freeze SANDBOX OUT.sif` | Bake a sandbox back into an immutable SIF. |
@@ -57,7 +56,7 @@ Delegates the heavy lifting to [`scitex-container`](https://github.com/ywatanabe
 Typical "scitex updates often" cycle:
 
 ```
-sac image build base -y                # create a managed timestamped artifact
+sac image build base -y                # create a timestamped artifact
 sac image status                       # read its active version
 sac image switch 2026-0914-152140 --layer base --yes
 sac image rollback --layer base --yes

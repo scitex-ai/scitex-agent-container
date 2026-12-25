@@ -67,7 +67,7 @@ def recorded_build():
 
 def _own_list(output: Path) -> Path:
     path = output.parent / "own.yaml"
-    path.write_text("private_packages: [ours]\nprivate_text: []\n")
+    path.write_text("private_packages: [ours]\nprivate_text: [ours]\n")
     return path
 
 
