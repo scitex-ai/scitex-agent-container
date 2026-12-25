@@ -7,6 +7,8 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The agent image has `zstd` and `unar`. `unar` opens ZIP files with Japanese file names
+  written on Windows, which `unzip` turns into unreadable names.
 - `sac image build workspace` builds `scitex-workspace`, the image that customers of
   SciTeX Hub get in the Workspace console: JupyterLab, the SciTeX packages, TeX with
   Japanese fonts, and no agent program. The build stops when a package is older than
@@ -120,6 +122,9 @@ versioning follows [SemVer](https://semver.org/).
   `/opt/python-packages.txt`.
 
 ### Changed
+- Starting an agent with a full home folder is much faster: the search for its prompt
+  files looks at names first. In one home with large package caches: 32 s before, 2 s
+  now, and a start searches several times.
 - **Upgrade step**: `node_comms_policy` has the new column `host_programs`. In a
   database where sac may not change tables, add it before the first host gets this
   release; otherwise no agent starts and no message is delivered there. The command
