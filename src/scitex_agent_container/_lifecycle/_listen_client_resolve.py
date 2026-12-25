@@ -25,10 +25,14 @@ another move.
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
+
+from .._listen.agent_tokens import AGENT_TOKEN_ENV, AGENT_TOKEN_HEADER
 
 __all__ = [
     "SpawnRequestError",
+    "_listen_headers",
     "_parse_body",
     "_read_bearer_token_file",
     "_resolve_base_url",
@@ -166,6 +170,33 @@ def _resolve_caller(explicit: str | None) -> str | None:
     from ._spawn_gate import resolve_spawn_caller
 
     return resolve_spawn_caller()
+
+
+def _listen_headers(
+    bearer: str | None, *, agent_token: str | None = None, json_body: bool = True
+) -> dict[str, str]:
+    """Return the headers of a request to ``sac listen``: the one place for them.
+
+    The host-wide ``bearer`` opens the listener. The agent's own token says
+    which agent asks. An explicit ``agent_token`` wins, ``""`` sends none;
+    otherwise it is the one sac put into this container at agent start. An
+    agent started by an older sac has none, and its request goes out as before.
+    """
+    headers: dict[str, str] = {}
+    if json_body:
+        headers["Content-Type"] = "application/json"
+        headers["Accept"] = "application/json"
+    if bearer:
+        headers["Authorization"] = f"Bearer {bearer}"
+    if agent_token is None:
+        agent_token = os.environ.get(AGENT_TOKEN_ENV, "")
+    own = agent_token.strip()
+    if own:
+        # http.client would quote an unusable value in its error text.
+        if not (own.isascii() and own.isprintable()):
+            raise ValueError(f"{AGENT_TOKEN_ENV} holds no usable token value")
+        headers[AGENT_TOKEN_HEADER] = own
+    return headers
 
 
 def _parse_body(raw: bytes) -> Any:

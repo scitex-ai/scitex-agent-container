@@ -181,6 +181,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- Inside a container, starting, restarting and deleting an agent, and the other requests of
+  the `sac` command to `sac listen`, send the agent's own token, as `host_exec` does. An
+  agent started by an older version has no token; its requests go out as before.
 - The session-start hook that removes old worktrees keeps a worktree that holds ignored
   files other than caches, such as notes under `GITIGNORED/` or a `.env`, and one that a
   process works in.

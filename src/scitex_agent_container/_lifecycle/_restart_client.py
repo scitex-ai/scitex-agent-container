@@ -43,6 +43,8 @@ from urllib import request as urlrequest
 
 import scitex_logging as slogging
 
+from ._listen_client_resolve import _listen_headers
+
 logger = slogging.getLogger(__name__)
 
 __all__ = ["RestartRequestError", "request_restart"]
@@ -263,9 +265,7 @@ def request_restart(
 
     payload = json.dumps(body).encode("utf-8")
     url = f"{base}/agents/{name}/restart"
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
-    if tok:
-        headers["Authorization"] = f"Bearer {tok}"
+    headers = _listen_headers(tok)
 
     req = urlrequest.Request(url, data=payload, method="POST", headers=headers)
     opener_fn = opener if opener is not None else urlrequest.urlopen

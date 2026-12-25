@@ -63,6 +63,7 @@ __all__ = ["HostListenTransportError", "host_listen_call"]
 # STRICTEST route it is used on; the extra ~10s costs nothing on the fast ones,
 # where it only ever lengthens an already-failing wait.
 from .._listen._handler_deadline import client_timeout_for
+from ._listen_client_resolve import _listen_headers
 
 
 class HostListenTransportError(RuntimeError):
@@ -213,12 +214,9 @@ def host_listen_call(
     rel = path if path.startswith("/") else f"/{path}"
     url = f"{resolved_base}{rel}"
 
-    headers: dict[str, str] = {}
-    if resolved_bearer:
-        headers["Authorization"] = f"Bearer {resolved_bearer}"
+    headers = _listen_headers(resolved_bearer, json_body=body is not None)
     data: bytes | None = None
     if body is not None:
-        headers["Content-Type"] = "application/json"
         data = json.dumps(body).encode("utf-8")
 
     req = urlrequest.Request(url, method=method.upper(), data=data, headers=headers)

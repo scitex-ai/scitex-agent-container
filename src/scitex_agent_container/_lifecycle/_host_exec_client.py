@@ -28,9 +28,8 @@ from urllib import request as urlrequest
 
 import scitex_logging as slogging
 
-from .._listen.agent_tokens import AGENT_TOKEN_ENV, AGENT_TOKEN_HEADER
-
 from ._listen_client_resolve import (
+    _listen_headers,
     _parse_body,
     _resolve_base_url,
     _resolve_bearer,
@@ -187,18 +186,7 @@ def request_host_exec(
 
     payload = json.dumps(body).encode("utf-8")
     url = f"{base}/v1/host_exec"
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
-    if tok:
-        headers["Authorization"] = f"Bearer {tok}"
-    # Explicit argument wins; else the env var sac injects at agent start.
-    # Absent (an agent started by an older sac) -> no header, legacy path.
-    agent_tok = (
-        agent_token
-        if agent_token is not None
-        else os.environ.get(AGENT_TOKEN_ENV, "").strip()
-    )
-    if agent_tok:
-        headers[AGENT_TOKEN_HEADER] = agent_tok
+    headers = _listen_headers(tok, agent_token=agent_token)
 
     req = urlrequest.Request(url, data=payload, method="POST", headers=headers)
     opener_fn = opener if opener is not None else urlrequest.urlopen
