@@ -140,7 +140,20 @@ spec:
       token_file: ~/.scitex/agent-container/claude-login/*/token
   ```
 
-  A running agent keeps its account until its next restart.
+- Quota that is not used before the weekly reset is lost. To hear of it in time:
+
+  ```bash
+  sac accounts check-tokens --left-over-above 30 --within 24h \
+      --alarm-command /home/me/bin/send-alarm
+  ```
+
+  An account with more than 30 % left at most 24 hours before its weekly reset is
+  `left-over`. The alarm command gets one line of text for it on standard input, once per
+  account and reset; when it fails, the next run tries again. An account whose quota or
+  reset time could not be read is `unknown`; that is only in the output and the exit
+  status, not in the alarm. Exit status: 0 all accounts were read, 1 the alarm command
+  failed, 2 an account is unknown. Only accounts of `add-token` are looked at, not Codex.
+- A running agent keeps its account until its next restart.
   `sac agents resume-rate-limited --apply --switch-account` restarts agents that
   are at their limit on an account with quota left. They keep their conversation.
   An agent that runs on another engine than its spec names (`restart --engine`)
