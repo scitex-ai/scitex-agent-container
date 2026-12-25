@@ -157,6 +157,17 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac agents relocate` refuses before it stops the agent when the agent's worktree on
+  the target is on a branch the start there would refuse, such as `develop`.
+- A restart no longer kills a container that is unmounting when its agent ended only
+  during the 15 seconds the restart waits. It gets the same 3 minutes as an agent
+  that ended earlier.
+- `sac agents restart NAME --engine KEY` converts the conversation on trial before it
+  stops the agent. An empty or unreadable conversation, a failing converter or a
+  folder without write permission now refuses while the agent still runs.
+- `sac agents start NAME --fresh`, and `session: fresh` in the definition, begin a new
+  conversation for a headless agent too. Before, a stopped agent went on with its
+  saved conversation. The old conversation stays on disk.
 - An agent whose spec names its worktree starts again after it changed to another topic
   branch there. The start was refused with "worktree ownership conflict". Another agent's
   worktree and protected branches are refused as before.

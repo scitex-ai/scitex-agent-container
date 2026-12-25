@@ -7,8 +7,9 @@ it in ``runtime/<agent>/worktree-owner.json`` (:mod:`._worktree_policy`).
 
 THE SOURCE is read from that record, because it says what the last start did.
 
-THE TARGET is asked. ``sac agents start`` there calls ``plan_task_worktree``,
-so the same function is run on the target with ``provision=False``: it creates
+THE TARGET is asked. ``sac agents start`` there calls
+``enforce_task_worktree_policy``, so the same function is run on the target with
+``provision=False``: it creates
 nothing, and it names the folder the start will use, or why the start would
 refuse. The name is a hash of the agent name, so both hosts usually get the same
 folder below their repository; asking also covers the other cases (an older
@@ -159,17 +160,16 @@ import json, sys
 from types import SimpleNamespace as NS
 q = json.loads(sys.argv[1])
 try:
-    from scitex_agent_container._lifecycle._worktree_policy import plan_task_worktree
-    plan = plan_task_worktree(
-        NS(
-            name=q["name"],
-            kind=q["kind"],
-            workdir=q["workdir"],
-            expanded_workdir=q["workdir"],
-            worktree=NS(authority_branch=q["authority_branch"]),
-        ),
-        provision=False,
+    from scitex_agent_container._lifecycle import _worktree_policy
+    agent = NS(
+        name=q["name"],
+        kind=q["kind"],
+        workdir=q["workdir"],
+        expanded_workdir=q["workdir"],
+        worktree=NS(authority_branch=q["authority_branch"]),
     )
+    _worktree_policy.enforce_task_worktree_policy(agent, provision=False)
+    plan = agent._worktree_plan
 except Exception as exc:
     print("{MARK_REFUSED}" + " ".join(f"{{type(exc).__name__}}: {{exc}}".split()))
 else:

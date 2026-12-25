@@ -51,11 +51,15 @@ from ._start_supervision import start_background_supervision
 from ._worktree_policy import check_task_worktree_policy, enforce_task_worktree_policy
 
 
-def _should_clear_persisted_session(
-    *, force: bool, explicit_session_override: str | None
-) -> bool:
-    """Separate process replacement from explicit conversation replacement."""
-    return force and explicit_session_override == "fresh"
+def _should_clear_persisted_session(*, session: str | None, dry_run: bool) -> bool:
+    """Whether this start begins a new conversation.
+
+    The headless runners continue whatever the marker names, so ``fresh`` has to
+    remove it. ``session`` is the mode of this start: the command line, else the
+    spec. A replaced process alone (``force``) keeps the conversation.
+    """
+    mode = str(session or "").strip().lower()
+    return not dry_run and mode in ("fresh", "new-session")
 
 
 def agent_start(
@@ -407,12 +411,9 @@ def agent_start(
         resolve_a2a_port(config)
 
     # Process replacement and conversation replacement are independent.
-    # Internal restart cleanup replaces the process; only an explicitly
-    # requested ``--fresh`` session override may wipe the conversation.
-    if _should_clear_persisted_session(
-        force=force,
-        explicit_session_override=session_override,
-    ):
+    # Internal restart cleanup replaces the process; only ``fresh``, from the
+    # command line or the spec, wipes the conversation.
+    if _should_clear_persisted_session(session=config.claude.session, dry_run=dry_run):
         _clear_persisted_session_id(config.name)
 
     # Hook env vars — let hooks know about the agent context

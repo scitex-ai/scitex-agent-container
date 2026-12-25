@@ -131,6 +131,31 @@ def test_a_restart_does_not_kill_a_container_that_is_unmounting(
     assert killed == []
 
 
+def test_a_restart_does_not_kill_an_agent_that_ends_during_the_grace(
+    runtime, spawn, tmp_path
+):
+    # Arrange -- the exit record appears while the restart already polls.
+    _record_launch(tmp_path, spawn(1.5).pid)
+    spec = Path(__file__).parents[3] / "examples/agents/minimal-agent/spec.yaml"
+    killed = []
+
+    def sleep_while_the_agent_ends(seconds: float) -> None:
+        _record_exit(tmp_path, time.time() + 1)
+        time.sleep(seconds)
+
+    # Act
+    ensure_previous_runtime_down(
+        "ag",
+        str(spec),
+        runtime_factory=lambda config: runtime,
+        sleep_fn=sleep_while_the_agent_ends,
+        timeout_s=0.2,
+        kill_fn=lambda pid, sig: killed.append(pid),
+    )
+    # Assert
+    assert killed == []
+
+
 @pytest.mark.parametrize("harness", ["anthropic", "codex"])
 def test_the_runtime_a_start_selects_waits_as_well(harness, spawn):
     """``start`` talks to a wrapper, which has to pass the wait on."""
