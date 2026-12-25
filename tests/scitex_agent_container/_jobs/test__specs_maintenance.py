@@ -21,6 +21,8 @@ jobs_mod = pytest.importorskip(
 )
 
 
+from scitex_agent_container._jobs._jobs_plugin import provide_jobs  # noqa: E402
+
 from ._jobspec_helpers import _job, _split_command  # noqa: E402
 
 
@@ -192,3 +194,39 @@ def test_spartan_sif_bake_timeout_outlives_two_bakes_and_a_pull() -> None:
     job = _job("scitex-agent-container-spartan-sif-bake")
     # Assert
     assert job.command.startswith("/usr/bin/timeout 14400 ")
+
+
+def _workspace_job():
+    env = {"SAC_JOBS_ENABLED": "workspace-image-build"}
+    (job,) = provide_jobs(env=env)
+    return job
+
+
+def test_workspace_image_build_is_off_by_default() -> None:
+    # Arrange
+    name = "scitex-agent-container-workspace-image-build"
+    # Act
+    names = [job.name for job in provide_jobs(env={"SAC_JOBS_ENABLED": "*"})]
+    # Assert
+    assert name not in names
+
+
+def test_workspace_image_build_runs_on_sunday_night_in_japan() -> None:
+    # Arrange
+    systemd = pytest.importorskip("scitex_dev.jobs._systemd")
+    # Act
+    text = systemd.build_timer_unit(_workspace_job())
+    # Assert
+    assert "OnCalendar=Sun *-*-* 22:00:00 Asia/Tokyo" in text
+
+
+def test_workspace_image_build_tells_about_a_failure() -> None:
+    # Arrange
+    job = _workspace_job()
+    # Act
+    bound, _payload, rest = _split_command(job.command)
+    # Assert
+    assert (bound, rest) == (
+        "/usr/bin/timeout 14400",
+        "image build workspace --yes --alarm",
+    )

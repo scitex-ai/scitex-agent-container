@@ -239,6 +239,7 @@ def _add_list_command(grp, group: str) -> None:
                             "command": j.command,
                             "description": j.description,
                             "on_unit_active_sec": j.on_unit_active_sec,
+                            "on_calendar": j.on_calendar,
                         }
                         for j in jobs
                     ]
@@ -249,8 +250,12 @@ def _add_list_command(grp, group: str) -> None:
             click.echo(f"No sac {group} jobs.")
             return
         for j in jobs:
-            cadence = j.on_unit_active_sec or j.schedule
-            click.echo(f"  {_names.local(j.name):24s} every {cadence}")
+            cadence = (
+                f"at {j.on_calendar}"
+                if j.on_calendar
+                else f"every {j.on_unit_active_sec or j.schedule}"
+            )
+            click.echo(f"  {_names.local(j.name):24s} {cadence}")
             click.echo(f"  {'':24s} {j.command}")
             click.echo(f"  {'':24s} {j.description}")
 
