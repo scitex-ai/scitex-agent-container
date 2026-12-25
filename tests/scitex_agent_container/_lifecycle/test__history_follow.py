@@ -268,3 +268,54 @@ def test_no_converter_is_needed_without_a_change(agent: Agent):
     )
     # Assert
     assert checked is None
+
+
+def _check(agent: Agent, harness: str = "codex") -> None:
+    check_history_can_follow(
+        agent.config(harness), agent.state, converter=agent.program, sha256=agent.digest
+    )
+
+
+def test_an_empty_conversation_is_reported_before_the_stop(agent: Agent):
+    # Arrange
+    agent.say_in_claude(100).write_text("")
+    # Act
+    refusal = pytest.raises(HistoryError, match="is empty.*--fresh")
+    # Assert
+    with refusal:
+        _check(agent)
+
+
+def test_a_conversation_the_converter_rejects_is_reported_before_the_stop(
+    agent: Agent,
+):
+    # Arrange
+    agent.say_in_claude(100)
+    agent.program.write_text("#!/bin/sh\necho unknown record >&2\nexit 3\n")
+    agent.digest = hashlib.sha256(agent.program.read_bytes()).hexdigest()
+    # Act
+    refusal = pytest.raises(HistoryError, match="unknown record")
+    # Assert
+    with refusal:
+        _check(agent)
+
+
+def test_a_store_that_takes_no_files_is_reported_before_the_stop(agent: Agent):
+    # Arrange -- a file where the folder of the sessions has to be.
+    agent.say_in_claude(100)
+    (agent.state / "codex-home").write_text("")
+    # Act
+    refusal = pytest.raises(HistoryError, match="cannot be written to")
+    # Assert
+    with refusal:
+        _check(agent)
+
+
+def test_the_check_before_the_stop_changes_nothing(agent: Agent):
+    # Arrange
+    agent.say_in_claude(100)
+    before = sorted(agent.state.rglob("*"))
+    # Act
+    _check(agent)
+    # Assert
+    assert sorted(agent.state.rglob("*")) == before
