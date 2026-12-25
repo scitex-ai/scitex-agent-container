@@ -197,7 +197,8 @@ def admit_start(config: Any, config_path: str) -> None:
 
     _check_spec_source_drift_at_launch(config_path, config.name, None)
     check_to_home_layers_at_launch(config)
-    select_engine_at_start(config, None)
+    # The stay on another engine is one of the long-running agent, not of a task.
+    select_engine_at_start(config, None, follow_stay=False)
     _rotate_to_healthy_account(config)
     enforce_spawn_gate(config.name)
 

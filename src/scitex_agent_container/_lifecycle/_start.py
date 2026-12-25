@@ -19,6 +19,7 @@ from ..config import AgentConfig, load_config, resolve_config
 # pre-launch region moved to ``_start_prelaunch`` (512-line cap), and callers /
 # tests import them from here. The CALLS now live in that module.
 from ._a2a_port import resolve_a2a_port  # noqa: F401
+from ._engine_used_up import end_stay
 from ._handover_loader import _load_handover_module
 from ._hook_runner import _fire_forget_hook, _run_hooks
 from ._identity_drift import check_board_identity_at_launch  # noqa: F401
@@ -546,6 +547,8 @@ def agent_start(
         config_path=str(Path(config_path).resolve()),
         screen_name=config.screen_name,
     )
+    if engine_override:
+        end_stay(config.name)
 
     # Record the state.db ``instances`` row for a LOCAL start. The
     # cross-host dispatcher (cli_pkg/lifecycle/_dispatch.py) writes the

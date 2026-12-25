@@ -111,6 +111,9 @@ entry serve a Claude-Code agent and a Codex agent unchanged.
 #### Precedence — five steps, first hit wins, nothing falls back
 
 1. `--engine <key>` on the command line (start time only).
+   Without it, an agent that went to its
+   [`engine_when_used_up`](spec-reference.md#specengine_when_used_up--where-to-go-when-every-account-is-used-up)
+   stays there until it goes back.
 2. `spec.engine: <key>` — the spec pins itself, immune to any fleet edit.
 3. A legacy backend declaration in `spec.claude` (`model` and/or `provider`) —
    **also a pin**. COMPAT ONLY; deleted when the migration ends.

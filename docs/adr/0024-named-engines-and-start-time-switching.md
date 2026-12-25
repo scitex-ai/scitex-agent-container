@@ -253,4 +253,9 @@ engine silently:
 * A per-turn or mid-session engine switch (Q2).
 * Any fallback: to the default when an explicit `--engine` was given, to
   another engine when one cannot be honoured, or to plain Anthropic (Q3).
+  *Amended 2026-12-25:* one exception, which a spec must ask for by name.
+  `engine_when_used_up: KEY` allows a change to that one Codex engine when no
+  account of the agent's own engine can run. The operator wants agents to keep
+  working until all Claude and GPT accounts are used up. A start still refuses
+  an engine that cannot be honoured, and an explicit `--engine` always wins.
 * Reading `could-not-tell` as honourable.

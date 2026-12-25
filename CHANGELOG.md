@@ -7,6 +7,10 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `spec.engine_when_used_up: KEY` names the Codex engine an agent may go on with when no
+  account of its own engine can run. The conversation then goes to OpenAI. Empty or absent
+  means never. An agent that is on it stays on it at every start and restart until
+  `--engine` names another. `sac agents check` prints the engine.
 - `sac agents resume-rate-limited --switch-account --move-before-limit` moves an idle
   Claude Code agent to another account before its own is used up: when less than 10%
   of its quota is left and the account a start would take has at least 20 percentage

@@ -59,6 +59,7 @@ from ..config._engine_types import (
     apply_engine,
     select_engine,
 )
+from ._engine_used_up import read_stay
 
 __all__ = [
     "EngineNotHonourableError",
@@ -142,6 +143,7 @@ def select_engine_at_start(
     probe: bool | None = None,
     timeout_s: float = PROBE_TIMEOUT_S,
     log: bool = True,
+    follow_stay: bool = True,
 ) -> EngineSpec | None:
     """Resolve THIS start's engine onto ``config``, or refuse.
 
@@ -152,7 +154,9 @@ def select_engine_at_start(
     Raises :class:`config._engine_types.UnknownEngineError` when
     ``requested`` names an engine the spec does not declare, and
     :class:`EngineNotHonourableError` when the selected engine cannot be
-    honoured. Emits a LOUD warning — never a silent pass — when the
+    honoured. Without ``requested`` an agent whose accounts are used up stays on
+    ``spec.engine_when_used_up`` (:mod:`._engine_used_up`); ``follow_stay=False``
+    ignores that. Emits a LOUD warning — never a silent pass — when the
     optional probe could not reach a verdict.
     """
     engines = dict(getattr(config, "engines", {}) or {})
@@ -183,8 +187,19 @@ def select_engine_at_start(
     # Raises UnknownEngineError listing the declared keys. Deliberately
     # NOT caught: degrading to the default here is the exact silent
     # fallback the operator ruled out.
-    selected_key = requested if explicit else spec_default or None
-    engine = select_engine(engines, selected_key)
+    stay = None if explicit or not follow_stay else read_stay(config)
+    if stay is not None and log:
+        _logger().warning(
+            "agent %r: starting on engine %r instead of %r, because no account of "
+            "its own engine could run (spec.engine_when_used_up). `--engine %s` "
+            "ends that",
+            getattr(config, "name", "<unknown>"),
+            stay.engine,
+            spec_default,
+            spec_default,
+        )
+    selected_key = requested if explicit else (stay and stay.engine) or spec_default
+    engine = select_engine(engines, selected_key or None)
     if engine is None:
         return None
 
