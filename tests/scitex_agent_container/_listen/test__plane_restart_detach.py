@@ -22,8 +22,12 @@ failed on 2026-08-09 (``exit_code -15``, empty stdout, outcome unknowable):
 
 from __future__ import annotations
 
+import asyncio
 import time
+import types
+from typing import Any
 
+from scitex_agent_container._listen._host_exec import host_exec
 from scitex_agent_container._listen._plane_restart_detach import (
     PLANE_RESTART_DELAY_S,
     build_detached_command,
@@ -137,3 +141,77 @@ def test_the_detached_command_runs_in_the_requested_folder(tmp_path) -> None:
         time.sleep(0.05)
     # Assert
     assert seen.read_text().strip() == str(folder)
+
+
+# --------------------------------------------------------------------------
+# A command that restarts the listener runs detached: audit line first
+# --------------------------------------------------------------------------
+
+
+class _DevRequest:
+    """A request of the agent ``dev``: only what the handler reads."""
+
+    def __init__(self, body: dict[str, Any]) -> None:
+        self._body = body
+        self.state = types.SimpleNamespace(authenticated_node="dev")
+
+    async def json(self) -> dict[str, Any]:
+        return self._body
+
+
+def _restart_listener(*, cwd=None, fails=False):
+    """Ask for a listener restart; return (response, what happened in order)."""
+    events: list[tuple[str, dict[str, Any]]] = []
+
+    def spawner(argv, **kwargs):
+        events.append(("start", {"argv": argv, **kwargs}))
+        if fails:
+            raise FileNotFoundError("no such folder")
+
+    body = {"argv": ["systemctl", "--user", "restart", "sac-listen"], "cwd": cwd}
+    resp = asyncio.run(
+        host_exec(
+            _DevRequest(body),
+            group_resolver=lambda name: {"developer"},
+            audit_writer=lambda entry: events.append(("audit", entry)),
+            program_resolver=lambda name: None,
+            plane_spawner=spawner,
+        )
+    )
+    return resp, events
+
+
+def test_detached_command_is_audited_before_it_starts():
+    # Arrange
+    cwd = None
+    # Act
+    _, events = _restart_listener(cwd=cwd)
+    # Assert
+    assert [kind for kind, _ in events] == ["audit", "start"]
+
+
+def test_detached_command_audit_line_names_caller_and_command():
+    # Arrange
+    cwd = None
+    # Act
+    _, events = _restart_listener(cwd=cwd)
+    # Assert
+    assert (events[0][1]["caller"], events[0][1]["argv"][0]) == ("dev", "systemctl")
+
+
+def test_detached_command_gets_the_requested_folder():
+    # Arrange
+    cwd = "/tmp"
+    # Act
+    _, events = _restart_listener(cwd=cwd)
+    # Assert
+    assert events[1][1]["cwd"] == "/tmp"
+
+
+def test_detached_command_that_fails_to_start_is_audited_as_failed():
+    # Arrange
+    fails = True
+    # Act
+    _, events = _restart_listener(fails=fails)
+    # Assert
+    assert "FileNotFoundError" in events[-1][1]["exec_error"]

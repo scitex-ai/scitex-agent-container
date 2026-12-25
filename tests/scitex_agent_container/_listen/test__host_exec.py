@@ -114,20 +114,8 @@ def test_host_exec_returns_400_when_argv_element_not_string():
     assert resp.status_code == 400
 
 
-def test_host_exec_returns_400_when_timeout_out_of_range():
-    # Arrange
-    req = _FakeRequest(
-        {"argv": ["echo", "hi"], "timeout_s": -1.0},
-        authenticated_node="dev",
-    )
-    # Act
-    resp = _run(host_exec(req))
-    # Assert
-    assert resp.status_code == 400
-
-
 @pytest.mark.parametrize(
-    "timeout_s", [float("nan"), float("inf"), float("-inf"), 0, -1, 10**400]
+    "timeout_s", [float("nan"), float("inf"), float("-inf"), 0, -1.0, 10**400]
 )
 def test_host_exec_accepts_only_finite_positive_time_limits(timeout_s):
     # Arrange
@@ -514,66 +502,3 @@ def test_ineligible_named_group_still_reports_the_group():
     response = _deny_reason(caller, group="guest", registered=True)
     # Assert
     assert "'guest'" in json.loads(response.body)["reason"]
-
-
-# --------------------------------------------------------------------------
-# A command that restarts the listener runs detached: audit line first
-# --------------------------------------------------------------------------
-
-
-def _restart_listener(*, cwd=None, fails=False):
-    """Ask for a listener restart; return (response, what happened in order)."""
-    events: list[tuple[str, dict[str, Any]]] = []
-
-    def spawner(argv, **kwargs):
-        events.append(("start", {"argv": argv, **kwargs}))
-        if fails:
-            raise FileNotFoundError("no such folder")
-
-    body = {"argv": ["systemctl", "--user", "restart", "sac-listen"], "cwd": cwd}
-    resp = _run(
-        host_exec(
-            _FakeRequest(body, authenticated_node="dev"),
-            group_resolver=lambda name: {"developer"},
-            audit_writer=lambda entry: events.append(("audit", entry)),
-            program_resolver=_no_list,
-            plane_spawner=spawner,
-        )
-    )
-    return resp, events
-
-
-def test_detached_command_is_audited_before_it_starts():
-    # Arrange
-    cwd = None
-    # Act
-    _, events = _restart_listener(cwd=cwd)
-    # Assert
-    assert [kind for kind, _ in events] == ["audit", "start"]
-
-
-def test_detached_command_audit_line_names_caller_and_command():
-    # Arrange
-    cwd = None
-    # Act
-    _, events = _restart_listener(cwd=cwd)
-    # Assert
-    assert (events[0][1]["caller"], events[0][1]["argv"][0]) == ("dev", "systemctl")
-
-
-def test_detached_command_gets_the_requested_folder():
-    # Arrange
-    cwd = "/tmp"
-    # Act
-    _, events = _restart_listener(cwd=cwd)
-    # Assert
-    assert events[1][1]["cwd"] == "/tmp"
-
-
-def test_detached_command_that_fails_to_start_is_audited_as_failed():
-    # Arrange
-    fails = True
-    # Act
-    _, events = _restart_listener(fails=fails)
-    # Assert
-    assert "FileNotFoundError" in events[-1][1]["exec_error"]
