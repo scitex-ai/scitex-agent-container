@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -63,9 +62,13 @@ class Watch:
             agent_account=lambda name: "",
             memory=self.tmp_path / "memory.json",
             now=T0 + minutes * MINUTE,
-            sleep=lambda seconds: time.sleep(0.4),
+            sleep=lambda seconds: self.drawn.settle(),
             **options,
         )
+
+    def keys(self, name: str) -> list[str]:
+        self.drawn.settle()
+        return self.drawn.keys(name)
 
     @property
     def heard(self) -> list[str]:
@@ -84,7 +87,7 @@ def test_the_limit_menu_is_closed_with_esc_and_nothing_else(watch):
     # Act
     watch.look()
     # Assert
-    assert (watch.drawn.keys("cc-a"), watch.heard) == ([ESC], [])
+    assert (watch.keys("cc-a"), watch.heard) == ([ESC], [])
 
 
 def test_the_output_says_what_was_done(watch):
@@ -103,7 +106,7 @@ def test_a_plain_session_named_like_a_defined_agent_uses_the_given_account(watch
     # Act
     watch.look()
     # Assert
-    assert watch.drawn.keys("cc-a") == [ESC]
+    assert watch.keys("cc-a") == [ESC]
 
 
 def test_a_session_that_does_not_go_on_after_esc_is_told(watch):
@@ -125,7 +128,7 @@ def test_the_menu_stays_without_quota(watch, state):
     # Act
     watch.look()
     # Assert
-    assert watch.drawn.keys("cc-a") == []
+    assert watch.keys("cc-a") == []
 
 
 def test_a_look_without_apply_presses_and_tells_nothing(watch):
@@ -136,7 +139,7 @@ def test_a_look_without_apply_presses_and_tells_nothing(watch):
     watch.look(apply=False)
     written = (watch.tmp_path / "memory.json").exists()
     # Assert
-    assert (watch.drawn.keys("cc-a"), watch.heard, written) == ([], [], False)
+    assert (watch.keys("cc-a"), watch.heard, written) == ([], [], False)
 
 
 @pytest.mark.parametrize("now_shown", [WORKING, PERMISSION, RESUME])
@@ -147,7 +150,7 @@ def test_no_key_when_the_menu_changes_between_look_and_key(watch, now_shown):
     # Act
     watch.look()
     # Assert
-    assert watch.drawn.keys("cc-a") == []
+    assert watch.keys("cc-a") == []
 
 
 def test_a_menu_inside_a_conversation_gets_no_key(watch):
@@ -157,7 +160,7 @@ def test_a_menu_inside_a_conversation_gets_no_key(watch):
     # Act
     watch.look(0)
     watch.look(11)
-    keys = watch.drawn.keys("cc-a") + watch.drawn.keys("cc-b")
+    keys = watch.keys("cc-a") + watch.keys("cc-b")
     # Assert
     assert (keys, watch.heard) == ([], [])
 
@@ -243,7 +246,7 @@ def test_a_permission_question_gets_no_key_before_ten_minutes(watch):
     watch.look(0)
     watch.look(9)
     # Assert
-    assert watch.drawn.keys("cc-a") == []
+    assert watch.keys("cc-a") == []
 
 
 def test_a_permission_question_is_answered_no_after_ten_minutes(watch):
@@ -253,7 +256,7 @@ def test_a_permission_question_is_answered_no_after_ten_minutes(watch):
     watch.look(0)
     watch.look(10)
     # Assert
-    assert (watch.drawn.keys("cc-a"), watch.heard[-1]) == (
+    assert (watch.keys("cc-a"), watch.heard[-1]) == (
         ["2"],
         "cc-a: sac answered No to a permission question after 10 min; works again\n",
     )
@@ -267,7 +270,7 @@ def test_another_permission_question_starts_its_own_ten_minutes(watch):
     # Act
     watch.look(10)
     # Assert
-    assert watch.drawn.keys("cc-a") == []
+    assert watch.keys("cc-a") == []
 
 
 def test_the_end_is_told_once(watch):
@@ -301,7 +304,7 @@ def test_the_full_session_is_resumed(watch):
     # Act
     watch.look()
     # Assert
-    assert watch.drawn.keys("cc-a") == ["2"]
+    assert watch.keys("cc-a") == ["2"]
 
 
 def test_a_menu_that_needs_enter_after_the_number_gets_it(watch):
@@ -310,7 +313,7 @@ def test_a_menu_that_needs_enter_after_the_number_gets_it(watch):
     # Act
     watch.look()
     # Assert
-    assert watch.drawn.keys("cc-a") == ["2", "''"]
+    assert watch.keys("cc-a") == ["2", "''"]
 
 
 def test_an_agent_of_sac_gets_time_to_answer_the_resume_question_itself(watch):
@@ -319,10 +322,10 @@ def test_an_agent_of_sac_gets_time_to_answer_the_resume_question_itself(watch):
     watch.drawn.add("cc-a", RESUME, after=WORKING)
     # Act
     watch.look(0)
-    first = watch.drawn.keys("cc-a")
+    first = watch.keys("cc-a")
     watch.look(5)
     # Assert
-    assert (first, watch.drawn.keys("cc-a")) == ([], ["2"])
+    assert (first, watch.keys("cc-a")) == ([], ["2"])
 
 
 def test_a_failing_alarm_command_is_tried_again(watch):
@@ -371,7 +374,7 @@ def test_an_unreadable_session_does_not_stop_the_others(watch):
     # Act
     outcome = watch.look(screens=OneCloses(watch.drawn.socket))
     # Assert
-    assert (outcome.exit_code(), watch.drawn.keys("cc-b")) == (2, [ESC])
+    assert (outcome.exit_code(), watch.keys("cc-b")) == (2, [ESC])
 
 
 def test_sessions_with_other_names_are_left_alone(watch):
@@ -380,7 +383,7 @@ def test_sessions_with_other_names_are_left_alone(watch):
     # Act
     watch.look(0, "cc-*", "priv")
     # Assert
-    assert watch.drawn.keys("private") == []
+    assert watch.keys("private") == []
 
 
 def test_a_session_with_an_old_status_file_is_silent_until_it_writes(watch):

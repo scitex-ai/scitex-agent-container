@@ -50,10 +50,11 @@ WORKING = "✻ Wandering… (12s · ↓ 815 tokens)\n" + INPUT_BOX
 
 _PROGRAM = r"""
 cd "$1"; shown=
-stty -echo
+stty -echo -icanon min 1 time 0  # like Claude Code; else a key can get lost
 while :; do
     now=$(cat screen; echo .)
     [ "$now" = "$shown" ] || { shown=$now; printf '\033[H\033[2J\033[3J%s' "${now%.}"; }
+    [ -f asked ] && mv asked answered
     IFS= read -rsn1 -t 0.05 key; rc=$?
     [ $rc -gt 128 ] && continue
     [ $rc -ne 0 ] && exit
@@ -111,6 +112,19 @@ class DrawnSessions:
             if time.monotonic() > end:
                 raise RuntimeError(f"{name} shows {shown!r}")
             time.sleep(0.05)
+
+    def settle(self) -> None:
+        """Wait until every program has read its keys and drawn its screen."""
+        for name in self.tmux("list-sessions", "-F", "#{session_name}").split():
+            for _ in range(3):
+                asked = self.folder / name / "asked"
+                asked.touch()
+                end = time.monotonic() + 20
+                while asked.exists():
+                    if time.monotonic() > end:
+                        raise RuntimeError(f"{name} does not run")
+                    time.sleep(0.02)
+            self.wait_until_drawn(name)
 
     def keys(self, name: str) -> list[str]:
         """The keys in the words of bash: ``$'\\E'`` is Esc, ``''`` is Enter."""

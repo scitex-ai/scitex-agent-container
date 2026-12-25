@@ -19,8 +19,7 @@ def test_a_key_reaches_the_program_of_the_session(drawn):
     screens = Screens(drawn.socket)
     # Act
     screens.press(screens.read("alpha"), "Escape")
-    while (drawn.folder / "alpha" / "after").exists():
-        pass
+    drawn.settle()
     # Assert
     assert drawn.keys("alpha") == [r"$'\E'"]
 
