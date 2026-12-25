@@ -54,6 +54,21 @@ with `--except NAME`. Sessions whose name ends in `-plain` are always left out. 
 still reported for both. Without any known trace a session is not named; the output shows
 its state.
 
+## Agents that finished and wait for nobody
+
+`--idle-after 10 --idle-message go-on.txt` types the text of the file into the session of
+an agent that has stood at its empty prompt for ten minutes, and sends it. The time comes
+only from the transcript, with those of its subagents. A status file does not count: a
+timer may renew it while the agent does nothing.
+
+- No key is sent while a question is open, while text that somebody typed stands in the
+  input box, while somebody scrolls there, or when the transcript is unknown.
+- When the agent is idle again after three messages, each less than an hour after the
+  last, the alarm says so: it needs new work, not another message.
+- `--except NAME` and names that end in `-plain` are left out.
+- An agent that a timer wakes every few minutes only to look at its mail does not count
+  as idle.
+
 ## Is the watcher itself alive?
 
 Every run with `--apply` writes its time and result into

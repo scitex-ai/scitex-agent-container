@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import click
 
@@ -52,11 +53,26 @@ from ._helpers import _json_flag
     "be given several times. Needs --silent-after.",
 )
 @click.option(
+    "--idle-after",
+    type=click.FloatRange(min=1),
+    default=None,
+    metavar="MINUTES",
+    help="Tell an agent to go on that finished and has stood at its empty prompt for "
+    "so long, its subagents too. Needs --idle-message.",
+)
+@click.option(
+    "--idle-message",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    default=None,
+    metavar="FILE",
+    help="Text file with the words for --idle-after.",
+)
+@click.option(
     "--except",
     "left_out",
     multiple=True,
     metavar="NAME",
-    help="Session that may be silent; so may every session that ends in -plain.",
+    help="Session that may be silent or idle; so may every session that ends in -plain.",
 )
 @click.option(
     "--socket",
@@ -75,6 +91,8 @@ def check_screens_cmd(
     alarm_command: str,
     silent_after: float | None,
     status_files: tuple[str, ...],
+    idle_after: float | None,
+    idle_message: Path | None,
     left_out: tuple[str, ...],
     socket_name: str | None,
     as_json: bool,
@@ -93,6 +111,8 @@ def check_screens_cmd(
                             never Yes
       resume question       the full session is chosen
       any other question    reported after 10 minutes
+      finished, no work     with --idle-after: gets the text of --idle-message;
+                            reported when it is idle again after three of them
 
     The alarm names a session at most once an hour, and once when it is over.
 
@@ -105,10 +125,17 @@ def check_screens_cmd(
     Exit status: 0 looked at everything, 1 the alarm command failed, 2 tmux or
     a session could not be read.
     """
-    from .._screens import Life, Login, Screens, ScreenUnreadable, check_screens
+    from .._screens import Idle, Life, Login, Screens, ScreenUnreadable, check_screens
 
     if status_files and silent_after is None:
         raise click.UsageError("--report-age-file needs --silent-after")
+    if (idle_after is None) != (idle_message is None):
+        raise click.UsageError("--idle-after and --idle-message need each other")
+    words = idle_message.read_text(encoding="utf-8").strip() if idle_message else ""
+    if idle_message and not words:
+        raise click.UsageError("the file of --idle-message is empty")
+    life = Life(status_files)
+    idle = Idle(idle_after, words, life, left_out) if idle_after else None
     if any("{name}" not in pattern for pattern in status_files):
         raise click.UsageError("--report-age-file needs {name} in its path")
     try:
@@ -119,8 +146,9 @@ def check_screens_cmd(
             apply=apply,
             alarm_command=alarm_command,
             silent_after=silent_after,
-            life=Life(status_files),
+            life=life,
             left_out=left_out,
+            idle=idle,
         )
     except ScreenUnreadable as exc:
         click.echo(f"tmux could not be read: {exc}", err=True)

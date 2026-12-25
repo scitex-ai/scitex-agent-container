@@ -28,6 +28,7 @@ import scitex_logging as slogging
 from .._ratelimit._tell import run_alarm
 from ..runtimes._pane_acceptance import is_busy
 from ..runtimes.prompts import respond_modal
+from ._idle import Idle
 from ._life import IDLE_SUFFIX, Life, Signs
 from ._memory import Record, load, memory_path, only_one, save
 from ._quota import Login, Quota, login_of_session, started_by_sac
@@ -298,6 +299,7 @@ def check_screens(
     silent_after: float | None = None,
     life: Life | None = None,
     left_out: Sequence[str] = (),
+    idle: Idle | None = None,
     quota: Quota | None = None,
     is_agent: Callable[[str], bool] = started_by_sac,
     login_of: Callable[[str], Login | None] = login_of_session,
@@ -309,7 +311,8 @@ def check_screens(
 
     ``login`` is that of the sessions which sac does not run. After
     ``silent_after`` minutes without a trace in ``life`` a session is named too;
-    not those in ``left_out`` and those that end in ``-plain``.
+    not those in ``left_out`` and those that end in ``-plain``. ``idle`` tells agents
+    that finished to go on, see :mod:`._idle`.
 
     Without ``apply`` nothing is pressed, sent or written down, and no account is
     asked for its quota. Raises
@@ -332,7 +335,7 @@ def check_screens(
         )
         silence = _Silence(silent_after, life or Life(), left_out)
         try:
-            told = _look_at_all(look, patterns, silence)
+            told = _look_at_all(look, patterns, silence, idle)
         except ScreenUnreadable as exc:
             if apply:
                 save(memory, look.records, _last_run(look.now, 2, error=str(exc)))
@@ -421,7 +424,9 @@ class _Findings:
 
 def _worth_keeping(look: _Look) -> dict[str, Record]:
     def fresh(record: Record) -> bool:
-        last = max(record.over_at, record.told_at, record.note_told_at)
+        last = max(
+            record.over_at, record.told_at, record.note_told_at, record.nudged_at
+        )
         return look.now - last < _FORGET_S
 
     return {
@@ -431,7 +436,9 @@ def _worth_keeping(look: _Look) -> dict[str, Record]:
     }
 
 
-def _look_at_all(look: _Look, patterns: Sequence[str], silence: _Silence) -> _Findings:
+def _look_at_all(
+    look: _Look, patterns: Sequence[str], silence: _Silence, idle: Idle | None
+) -> _Findings:
     def watched(name: str) -> bool:
         return any(fnmatchcase(name, pattern) for pattern in patterns)
 
@@ -451,6 +458,11 @@ def _look_at_all(look: _Look, patterns: Sequence[str], silence: _Silence) -> _Fi
         if session.unreadable:
             continue
         record = look.records[session.name]
+        if idle and not (session.question or session.works or session.pressed):
+            told = idle.go_on(
+                look.screens, session.name, session.pid, record, look.now, look.apply
+            )
+            session.details += [told] if told else []
         kind = session.question.kind if session.question else ""
         urgent = silence.judge(session, record, look.now) or kind == PERMISSION
         line = _line(session, record, urgent, look.now)

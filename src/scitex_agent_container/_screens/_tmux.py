@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import secrets
 import subprocess
 from dataclasses import dataclass
 
@@ -38,12 +40,13 @@ class Screens:
 
     socket_name: str | None = None
 
-    def _tmux(self, *args: str) -> str:
+    def _tmux(self, *args: str, given: str | None = None) -> str:
         # -u: without a UTF-8 locale (a systemd unit) tmux would print "_" for signs.
         server = ["-u", *(["-L", self.socket_name] if self.socket_name else [])]
         try:
             done = subprocess.run(
                 ["tmux", *server, *args],
+                input=given,
                 capture_output=True,
                 encoding="utf-8",
                 errors="replace",
@@ -83,8 +86,21 @@ class Screens:
             pid=int(pid) if pid.isdigit() else None,
         )
 
+    def styled(self, pane: str) -> str:
+        """The text of ``pane`` with its colours and styles as escape codes."""
+        return self._tmux("capture-pane", "-p", "-e", "-J", "-t", pane)
+
     def press(self, screen: Screen, key: str) -> None:
-        self._tmux("send-keys", "-t", screen.pane, key)
+        self.press_in(screen.pane, key)
+
+    def press_in(self, pane: str, key: str) -> None:
+        self._tmux("send-keys", "-t", pane, key)
+
+    def paste(self, pane: str, text: str) -> None:
+        """Put ``text`` into the pane as one paste, without Enter."""
+        name = f"sac-{os.getpid()}-{secrets.token_hex(4)}"
+        self._tmux("load-buffer", "-b", name, "-", given=text)
+        self._tmux("paste-buffer", "-d", "-p", "-r", "-b", name, "-t", pane)
 
 
 __all__ = ["Screen", "ScreenUnreadable", "Screens"]

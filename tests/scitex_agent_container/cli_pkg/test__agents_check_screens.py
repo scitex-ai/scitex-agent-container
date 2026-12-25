@@ -90,6 +90,8 @@ def test_a_pattern_without_a_session_is_said(drawn):
         [],
         ["x", "--report-age-file", "/tmp/{name}.md"],
         ["x", "--report-age-file", "/tmp/status.md", "--silent-after", "90"],
+        ["x", "--idle-after", "10"],
+        ["x", "--idle-after", "10", "--idle-message", "/dev/null/none"],
     ],
 )
 def test_half_an_instruction_is_refused(args):
