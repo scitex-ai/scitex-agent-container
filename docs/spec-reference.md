@@ -736,7 +736,8 @@ against an attacker.
   `sac agents fork --ttl`), which are refused for such an agent. NOT covered:
   - starting, restarting, stopping or deleting agents (`/agents…`). The spec of
     a new agent can name host commands in `hooks` and need not have a list.
-    `lineage.may_spawn: false` closes this only for requests that name the caller;
+    `lineage.may_spawn: false` closes this only for requests that carry the agent's
+    token or name the caller;
   - messages to other agents, which may run host commands themselves;
   - `sac host exec` and `ssh` from inside the container, if it has SSH keys;
   - `sac` started on the host itself, where nobody is asked.

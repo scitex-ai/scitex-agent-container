@@ -29,6 +29,7 @@ from ._agent_exec_liveness import (
 )
 from ._agent_exec_send import _find_claude_binary, agent_exchange, agent_send
 from ._inline_spec import materialize_inline_spec
+from ._request_caller import resolve_request_caller
 
 __all__ = [
     "_find_claude_binary",
@@ -38,7 +39,7 @@ __all__ = [
 ]
 
 
-async def agents_start(request: Request) -> JSONResponse:
+async def agents_start(request: Request, *, spawn_gate=check_spawn) -> JSONResponse:
     """POST /agents — start one or more agents.
 
     Body shapes:
@@ -57,12 +58,12 @@ async def agents_start(request: Request) -> JSONResponse:
         }
 
     WI-2 spawn-permission gate (limited scope per lead 2026-05-20):
-    the optional ``caller`` field carries the spawning node's name
-    (same self-claimed-identity caveat as ``message:send``'s
-    ``metadata.from_agent``). The gate is **root-only** today —
+    the caller is the agent whose own token the request carries; with
+    the host-wide key alone it is the optional ``caller`` field, a
+    claim (:mod:`._request_caller`). The gate is **root-only** today —
     a node with no parent in the ``lineage`` table may spawn; a
-    child gets a clear 403. ``caller`` omitted = administrative /
-    human-operator path → allowed.
+    child gets a clear 403. Neither token nor ``caller`` =
+    administrative / human-operator path → allowed.
 
     On allow, the parent → child edge is recorded in ``lineage``
     so the new agent inherits the spawner's group.
@@ -85,6 +86,10 @@ async def agents_start(request: Request) -> JSONResponse:
         return JSONResponse(
             {"error": "'caller' must be a string if present"}, status_code=400
         )
+    who = resolve_request_caller(request.state, caller)
+    if who.refusal:
+        return deny_response(who.refusal)
+    caller = who.caller
 
     # PR-α (lead msg d96a468c 2026-06-06): cohort one-shot diagnostic.
     # When the parent's ``sac agents start`` carried --foreground /
@@ -143,7 +148,7 @@ async def agents_start(request: Request) -> JSONResponse:
         return JSONResponse(
             {"error": str(exc), "kind": "spec_invalid"}, status_code=400
         )
-    decision, reason = check_spawn(caller=caller)
+    decision, reason = spawn_gate(caller=caller)
     if decision == "deny":
         return deny_response(reason or "spawn denied")
 

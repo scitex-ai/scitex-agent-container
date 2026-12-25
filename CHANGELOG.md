@@ -181,6 +181,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- When a request to `sac listen` carries an agent's own token, starting and restarting
+  agents go by the rights of that agent. A `caller` field that names another agent, or a
+  token that is not recognised, is refused with a message. A request with the host-wide
+  key alone works as before.
 - `AgentConfig(...)`, `ClaudeSpec(...)` and `ApptainerSpec(...)` with values by position
   give the same result as in 0.47.2. The new fields had shifted the ones after them.
 - `sac agents relocate` refuses before it stops the agent when the agent's worktree on
