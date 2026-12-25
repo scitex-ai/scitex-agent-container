@@ -152,6 +152,8 @@ versioning follows [SemVer](https://semver.org/).
 - `sac image verify-no-secrets` reports a password in the environment script of a sandbox
   folder. It read the folder `.singularity.d` under a wrong name and said "nothing found".
   Image files (`.sif`) were read correctly.
+- The build of the agent image and the Workspace image stops when the English test paper
+  cannot be made. Before, only the text of the Japanese one decided.
 - An agent whose spec names its worktree starts again after it changed to another topic
   branch there. The start was refused with "worktree ownership conflict". Another agent's
   worktree and protected branches are refused as before.
