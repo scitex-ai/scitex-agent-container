@@ -13,6 +13,7 @@ from typing import Callable
 from ._env_snapshot import env_snapshot_shell_line
 from ._host_cwd import resolve_host_cwd
 from ._target import exact_target
+from ._unscrolled import UnscrolledInput
 
 # Inter-keystroke delay inside send_keys() and settle delay before
 # Enter inside send_text_and_submit(). These defeat the race where
@@ -66,7 +67,7 @@ class TmuxPasteError(RuntimeError):
     """Raised when tmux cannot load or atomically paste a text buffer."""
 
 
-class TmuxManager:
+class TmuxManager(UnscrolledInput):
     """Helpers for tmux session lifecycle."""
 
     @staticmethod

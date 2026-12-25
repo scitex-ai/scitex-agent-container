@@ -7,6 +7,7 @@ What sac does by itself is small on purpose:
   choices costs money.
 * A permission is never granted. A question that stands unchanged for
   :data:`STAND_S` gets the answer "No", so that the agent can look for another way.
+  A person hears of it only when that did not help, or when it happens often.
 * The question how to resume gets "Resume full session as-is", with the keys of
   :mod:`..runtimes.prompts`.
 
@@ -28,7 +29,8 @@ import scitex_logging as slogging
 from .._ratelimit._tell import run_alarm
 from ..runtimes._pane_acceptance import is_busy
 from ..runtimes.prompts import respond_modal
-from ._idle import Idle
+from ._idle import Idle, IdleRound
+from ._japanese import in_japanese
 from ._life import IDLE_SUFFIX, Life, Signs
 from ._memory import Record, load, memory_path, only_one, save
 from ._quota import Login, Quota, login_of_session, started_by_sac
@@ -41,6 +43,8 @@ STAND_S = 600.0
 REPEAT_S = 3600.0
 SETTLE_S = 12.0
 _BETWEEN_LOOKS_S = 3.0
+#: So many permission questions within :data:`REPEAT_S` are told as well.
+OFTEN = 3
 #: A limit menu that is back this soon is the same standstill, not a new one.
 _BACK_AGAIN_S = 1800.0
 _FORGET_S = 7 * 86400.0
@@ -151,6 +155,9 @@ class _Look:
             if not back_again:
                 record.since = self.now
             record.kind, record.mark, record.pane = stands
+            if question.kind == PERMISSION:
+                hour = [at for at in record.asked_at if self.now - at < REPEAT_S]
+                record.asked_at = [*hour, self.now]
         session.minutes = int(self.age(record) // 60)
 
     def age(self, record: Record) -> float:
@@ -175,6 +182,8 @@ class _Look:
                 return
             would = "close the menu with Esc if it has quota"
         elif question.kind == PERMISSION and self.age(record) >= STAND_S:
+            # Also when the key cannot be sent: then a person must know as well.
+            record.no_at = record.no_at or self.now
             would = "answer No"
         elif question.kind == RESUME:
             # The start of an agent answers this itself within seconds.
@@ -223,8 +232,7 @@ class _Look:
         before = {session.name: self._text(session) for session in pressed}
         self.sleep(_BETWEEN_LOOKS_S)
         for session in pressed:
-            asked, minutes = session.question, session.minutes
-            pane = session.pane
+            asked, pane = session.question, session.pane
             assert asked is not None
             self.see(session)
             if session.unreadable:
@@ -238,13 +246,9 @@ class _Look:
             goes_on = "it works" if session.works else "it does not work yet"
             done = f"sac answered the {asked.kind}, {goes_on}"
             session.details = [] if session.question else [done]
-            note = ""
-            if asked.kind == PERMISSION:
-                note = f"sac answered No to a permission question after {minutes} min"
-            elif asked.kind == LIMIT and not session.works:
+            if asked.kind == LIMIT and not session.works:
                 note = "sac closed the usage-limit menu, but it does not work yet"
-            record = self.records[session.name]
-            record.note = note or record.note
+                self.records[session.name].note = note
 
     def _text(self, session: Session) -> str:
         try:
@@ -264,13 +268,23 @@ def _line(
         done |= {"note": "", "note_told_at": now}
     if session.question:
         kind = session.question.kind
-        long_enough = urgent or now - record.since >= STAND_S
-        if long_enough and now - record.told_at >= REPEAT_S:
+        stands, often = now - record.since >= STAND_S, 0
+        if kind == PERMISSION:
+            # sac answers it alone; a person is needed when that did not help.
+            stands = bool(record.no_at) and now - record.no_at >= STAND_S
+            often = len(record.asked_at) if len(record.asked_at) >= OFTEN else 0
+        if (urgent or stands or often) and now - record.told_at >= REPEAT_S:
             text = f"{_STANDS[kind]} ({session.minutes} min)"
             if kind == SILENT:
                 text = f"{_STANDS[kind]} for {session.minutes} min"
+            if often:
+                text = (
+                    f"asked for a permission {often} times within an hour, "
+                    "nothing was granted"
+                )
             parts.append(f"{text}, {session.detail}" if session.details else text)
-            done |= {"told_at": now, "open": kind}
+            # Often is not a standstill, so there is no end to tell.
+            done |= {"told_at": now} | ({"open": kind} if urgent or stands else {})
     elif record.open:
         if record.open == SILENT:
             parts.append("shows signs of life again")
@@ -296,6 +310,7 @@ def check_screens(
     login: Login = Login(),
     apply: bool = False,
     alarm_command: str = "",
+    alarm_language: str = "en",
     silent_after: float | None = None,
     life: Life | None = None,
     left_out: Sequence[str] = (),
@@ -312,7 +327,8 @@ def check_screens(
     ``login`` is that of the sessions which sac does not run. After
     ``silent_after`` minutes without a trace in ``life`` a session is named too;
     not those in ``left_out`` and those that end in ``-plain``. ``idle`` tells agents
-    that finished to go on, see :mod:`._idle`.
+    that finished to go on, see :mod:`._idle`. The alarm is English, or Japanese with
+    ``alarm_language="ja"``.
 
     Without ``apply`` nothing is pressed, sent or written down, and no account is
     asked for its quota. Raises
@@ -340,6 +356,8 @@ def check_screens(
             if apply:
                 save(memory, look.records, _last_run(look.now, 2, error=str(exc)))
             raise
+        if alarm_language == "ja":
+            told.outcome.alarm = [in_japanese(line) for line in told.outcome.alarm]
         if apply:
             told.tell(look, memory, alarm_command)
         return told.outcome
@@ -432,7 +450,7 @@ def _worth_keeping(look: _Look) -> dict[str, Record]:
     return {
         name: record
         for name, record in look.records.items()
-        if record.kind or record.open or record.note or fresh(record)
+        if record.kind or record.open or record.note or record.nudges or fresh(record)
     }
 
 
@@ -448,23 +466,26 @@ def _look_at_all(
         look.see(session)
         if not session.unreadable:
             look.remember(session)
+            if not session.question or session.question.kind != PERMISSION:
+                look.records[session.name].no_at = 0.0
             look.act(session)
     pressed = [session for session in outcome.sessions if session.pressed]
     if pressed:
         look.look_again(pressed)
 
     findings = _Findings(outcome)
+    seen = [s for s in outcome.sessions if not s.unreadable]
+    tell = idle and IdleRound(idle, [(s.pane, look.records[s.name]) for s in seen])
     for session in outcome.sessions:
         if session.unreadable:
             continue
         record = look.records[session.name]
-        if idle and not (session.question or session.works or session.pressed):
-            told = idle.go_on(
-                look.screens, session.name, session.pid, record, look.now, look.apply
+        if tell and not (session.question or session.works or session.pressed):
+            told = tell.go_on(
+                look.screens, session.name, session.pane, record, look.now, look.apply
             )
             session.details += [told] if told else []
-        kind = session.question.kind if session.question else ""
-        urgent = silence.judge(session, record, look.now) or kind == PERMISSION
+        urgent = silence.judge(session, record, look.now)
         line = _line(session, record, urgent, look.now)
         if line:
             outcome.alarm.append(line[0])
