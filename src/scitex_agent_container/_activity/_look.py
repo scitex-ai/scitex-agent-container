@@ -63,11 +63,14 @@ class Look:
 
 
 def rows_of_sac() -> list[dict]:
-    """The rows of ``sac agents list``."""
+    """The rows of ``sac agents list``, without a question to another host."""
     from .._state.registry import Registry
     from ..cli_pkg._helpers._agent_list import get_agent_list_data
+    from ..cli_pkg._helpers._agent_list_remote_rows import not_asked
 
-    return get_agent_list_data(Registry(), detail_level=0)
+    return get_agent_list_data(
+        Registry(), detail_level=0, remote_status_probe=not_asked
+    )
 
 
 @dataclass

@@ -8,6 +8,9 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- `sac agents list --no-fanout` and `sac agents list-activity` no longer sign in to the
+  host of every agent that was started elsewhere. A listing of this host asks this host
+  only; such an agent is listed with its host and the status `unknown`.
 - A release no longer fails because removing the job's own temporary folder takes
   longer than 10 s on a busy machine; it may take 120 s.
 
