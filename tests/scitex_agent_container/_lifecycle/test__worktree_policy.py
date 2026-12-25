@@ -243,7 +243,37 @@ def test_primary_owned_explicit_refresh_preserves_owner_root(
     assert json.loads(owner.read_text())["repo_root"] == str(repo)
 
 
-@pytest.mark.parametrize("key", ["agent", "repo_root", "worktree", "branch"])
+def _switch(linked: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(linked), "switch", "-q", *args], check=True)
+
+
+def test_explicit_worktree_starts_again_on_its_next_topic_branch(
+    explicit_linked_context,
+):
+    # Arrange: the agent went on to another branch in its own worktree
+    _, linked, config = explicit_linked_context
+    _switch(linked, "-c", "feature/next-topic")
+    # Act
+    enforce_task_worktree_policy(_config(linked))
+    # Assert
+    owner = json.loads(Path(config._worktree_plan.owner_file).read_text())
+    assert owner["branch"] == "feature/next-topic"
+
+
+def test_explicit_worktree_still_refuses_a_protected_branch(explicit_linked_context):
+    # Arrange: the primary checkout leaves develop free for the worktree
+    repo, linked, _ = explicit_linked_context
+    _switch(repo, "-c", "feature/elsewhere")
+    _switch(linked, "develop")
+    # Act
+    error = _captured_policy_error(
+        lambda: enforce_task_worktree_policy(_config(linked))
+    )
+    # Assert
+    assert error
+
+
+@pytest.mark.parametrize("key", ["agent", "repo_root", "worktree"])
 def test_primary_owned_explicit_reuse_refuses_foreign_owner_fields(
     primary_owned_explicit_context, real_policy_cli, key
 ):
