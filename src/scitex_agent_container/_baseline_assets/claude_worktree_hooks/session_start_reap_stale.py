@@ -23,8 +23,9 @@ Safety asymmetry (matches the predicate's doctrine):
 * **Age-gated**: only entries older than ``--age-hours`` (default 24h)
   are considered. A worktree the agent created in the last 24h is
   presumed in-flight, never touched.
-* **Predicate-gated**: ``is_safe_to_reap`` requires a clean tree AND
-  HEAD not ahead of ``develop``. Any failure of the predicate → SKIP.
+* **Predicate-gated**: ``_is_safe_to_reap`` requires a tree without
+  unsaved files (ignored ones count, caches do not), HEAD not ahead of
+  ``develop``, and no process working inside. Any failure → SKIP.
 * **Fail-open**: any error reaping ONE worktree is logged + skipped;
   the hook NEVER exits non-zero on a reap miss. Wedging
   ``SessionStart`` would brick the entire SDK session — far worse than
@@ -103,6 +104,12 @@ _CANONICAL_ROOT_RELS_FROM_GIT_ROOT = (".worktrees",)
 _CANONICAL_ROOT_RELS_FROM_HOME = (".claude/worktrees",)
 
 
+# Folders that tools fill again by themselves; losing them loses no work.
+_CACHE_DIRS = frozenset(
+    {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
+)
+
+
 def _run_git(*args: str, cwd: str) -> tuple[bool, str]:
     """Run ``git -C cwd <args>``; return (ok, stdout-or-stderr).
 
@@ -123,35 +130,82 @@ def _run_git(*args: str, cwd: str) -> tuple[bool, str]:
     return False, (res.stderr or res.stdout).strip()
 
 
-def _is_safe_to_reap(worktree_path: Path) -> bool:
-    """Mirror of :func:`scitex_agent_container._state.worktree_safety.is_safe_to_reap`.
+def _holds_only_caches(worktree_path: Path) -> bool:
+    """Is there nothing in the worktree but committed files and caches?
 
-    Re-implemented inline so the hook script has ZERO scitex import
-    dependency at runtime — the hook runs from ``$HOME/.claude/hooks/``
-    where the sac package may or may not be on ``sys.path`` depending
-    on which venv launched Claude. The semantics are identical:
+    Untracked AND ignored files count: notes under ``GITIGNORED/`` or a ``.env``
+    exist nowhere else, and ``git worktree remove`` deletes ignored files without
+    asking. The options are named so that git's settings do not change the answer.
+    """
+    ok, out = _run_git(
+        "status",
+        "--porcelain",
+        "--ignored",
+        "--untracked-files=all",
+        cwd=str(worktree_path),
+    )
+    if not ok:
+        return False
+    return all(
+        line.startswith("!! ")
+        and _CACHE_DIRS.intersection(line[3:].strip('"').split("/"))
+        for line in out.splitlines()
+    )
+
+
+def _is_in_use(worktree_path: Path) -> bool:
+    """Does a process work inside the worktree? Unknown counts as yes.
+
+    Reads the working folder of every process this user may see.
+    """
+    try:
+        resolved = worktree_path.resolve()
+        entries = [e for e in Path("/proc").iterdir() if e.name.isdigit()]
+    except (OSError, RuntimeError):
+        # stx-allow: fallback (reason: no /proc means the signal is not there;
+        # keeping the worktree is the safe answer)
+        return True
+    seen_any = False
+    for entry in entries:
+        try:
+            cwd = (entry / "cwd").resolve(strict=True)
+        except (OSError, RuntimeError):
+            # stx-allow: fallback (reason: another user's process, or it ended
+            # during the scan; the others still count)
+            continue
+        seen_any = True
+        if cwd == resolved or resolved in cwd.parents:
+            return True
+    return not seen_any
+
+
+def _is_safe_to_reap(worktree_path: Path) -> bool:
+    """The check of ``sac``'s worktree clean-up, written out for this hook.
+
+    The legs are those of ``_maintenance/_worktree_gc_predicate.py`` (nothing
+    unsaved, merged, not in use; the age is checked by the caller). They are
+    re-implemented so that the hook has ZERO scitex import dependency at
+    runtime: it runs from ``$HOME/.claude/hooks/``, where the sac package may or
+    may not be on ``sys.path``. One difference: a worktree whose only ignored
+    files are caches (``_CACHE_DIRS``) may go.
 
     Returns True iff ALL of:
       * ``worktree_path/.git`` exists (it really IS a worktree).
-      * ``git -C <path> status --porcelain`` is empty (clean tree).
+      * No changed, untracked or ignored files other than caches.
       * ``git -C <path> rev-list develop..HEAD`` is empty (not ahead).
+      * No process has its working folder inside.
 
     Any error or ambiguity → False (default-False = annoying-but-safe,
     NEVER destructive — matches lead-learnings/19 doctrine).
     """
     if not (worktree_path / ".git").exists():
         return False
-    ok_status, status_out = _run_git("status", "--porcelain", cwd=str(worktree_path))
-    if not ok_status:
-        return False
-    if status_out.strip():
+    if not _holds_only_caches(worktree_path):
         return False
     ok_ahead, ahead_out = _run_git("rev-list", "develop..HEAD", cwd=str(worktree_path))
-    if not ok_ahead:
+    if not ok_ahead or ahead_out.strip():
         return False
-    if ahead_out.strip():
-        return False
-    return True
+    return not _is_in_use(worktree_path)
 
 
 def _candidate_roots(cwd: str) -> list[Path]:

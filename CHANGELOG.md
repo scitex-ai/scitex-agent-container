@@ -181,6 +181,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- The session-start hook that removes old worktrees keeps a worktree that holds ignored
+  files other than caches, such as notes under `GITIGNORED/` or a `.env`, and one that a
+  process works in.
 - `host_exec` takes only finite, positive time limits.
 - The clean-up of worktrees keeps a worktree with untracked files also when git is
   configured to hide them (`status.showUntrackedFiles=no`).
