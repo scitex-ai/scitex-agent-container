@@ -134,7 +134,7 @@ def test_root_json_reports_approved_activation_without_rich_text(layer_store, ar
     # Act
     result = CliRunner().invoke(main, ["--json", "image", *args, "--yes"])
     # Assert
-    assert (result.exit_code, json.loads(result.output)["layer"]) == (0, "base")
+    assert (result.exit_code, json.loads(result.stdout)["layer"]) == (0, "base")
 
 
 @pytest.mark.parametrize("args", [["switch", "2026-0101-010000"], ["rollback"]])

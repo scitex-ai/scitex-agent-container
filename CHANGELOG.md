@@ -144,6 +144,8 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A start task that fails no longer leaves Python's message "Future exception was never
+  retrieved" behind. It came at some later moment, once in the middle of JSON output.
 - The dialogs of Claude Code are recognised whatever their capitals. Newer versions write
   "enter to confirm", so a start with a long conversation waited at "Resume from summary /
   Resume full session" until somebody answered.
