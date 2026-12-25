@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Mapping
 
+from ._tools import validate_tools
+
 __all__ = [
     "SAC_WIRING",
     "allowed_env_names",
@@ -39,7 +41,8 @@ SAC_WIRING = frozenset(
         "SCITEX_AGENT_CONTAINER_MODEL",
         "UV_PROJECT_ENVIRONMENT",
         "CLAUDE_CONFIG_DIR",
-        "CLAUDE_DISABLE_AUTO_UPDATE",
+        "CODEX_HOME",
+        "DISABLE_AUTOUPDATER",
     }
 )
 
@@ -103,6 +106,7 @@ def validate_sandbox_config(config: Any) -> None:
     for flag in (
         "--net",
         "--network",
+        "--dns",
         "--overlay",
         "--workdir",
         "--writable",
@@ -113,6 +117,7 @@ def validate_sandbox_config(config: Any) -> None:
                 f"{name}: spec.apptainer.raw_args sets {flag}, which spec.sandbox controls"
             )
     _require_tui_runtime(config, name)
+    validate_tools(config)
     failover = getattr(config, "hermes_failover", None)
     accounts = getattr(failover, "accounts", None) or {}
     pool = sorted({str(k) for keys in accounts.values() for k in (keys or [])})

@@ -15,10 +15,11 @@ import json
 import subprocess
 from pathlib import Path
 
+import click
 import pytest
 from click.testing import CliRunner
 
-from scitex_agent_container.cli_pkg.doctor_cmds import doctor
+from scitex_agent_container.cli_pkg.doctor_cmds import _render_local, doctor
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -171,6 +172,37 @@ def test_local_strict_exits_nonzero_on_drift(local_drifted_source):
     result = CliRunner().invoke(doctor, ["--strict"])
     # Assert
     assert result.exit_code == 1
+
+
+def _strict_drift_exit_code() -> int:
+    """Exit code of the drift check alone, without the other host checks."""
+    return _render_local(
+        click.Context(doctor),
+        True,
+        True,
+        with_pollers=False,
+        with_collisions=False,
+        with_node=False,
+        with_image_venv=False,
+    )
+
+
+def test_local_strict_fails_when_the_drift_is_unknown(local_drifted_source):
+    # Arrange: without an upstream nobody can tell if the source is current.
+    _git(local_drifted_source, "branch", "--unset-upstream")
+    # Act
+    code = _strict_drift_exit_code()
+    # Assert
+    assert code == 1
+
+
+def test_local_strict_passes_when_the_source_is_current(local_drifted_source):
+    # Arrange
+    _git(local_drifted_source, "pull", "--ff-only")
+    # Act
+    code = _strict_drift_exit_code()
+    # Assert
+    assert code == 0
 
 
 def test_local_json_carries_state_field(local_drifted_source):

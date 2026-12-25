@@ -46,6 +46,7 @@ from typing import Callable
 
 from ._relocate_effects_handover import HandoverEffects
 from ._relocate_effects_handshake import HandshakeEffects
+from ._relocate_effects_memory import MemoryEffects
 from ._relocate_effects_source import SourceEffects
 from ._relocate_effects_standby import StandbyEffects
 from ._relocate_effects_transport import TransportEffects
@@ -63,6 +64,7 @@ __all__ = ["RelocateAdapters", "adapters_for", "build_effects"]
 class RelocateAdapters(
     SourceEffects,
     TransportEffects,
+    MemoryEffects,
     StandbyEffects,
     HandshakeEffects,
     HandoverEffects,
@@ -104,6 +106,12 @@ class RelocateAdapters(
 
     source_dir: str = ""
     target_dir: str = ""
+    #: The main checkout on each host, set only for an agent that has its own
+    #: recorded worktree; see :mod:`_relocate_agent_cwd`.
+    source_repo_root: str = ""
+    target_repo_root: str = ""
+    #: Where the memory of the main checkout landed on the target, if any did.
+    repo_memory_dir: str = ""
     carried: tuple[str, ...] = ()
     sent: tuple[TranscriptFile, ...] = ()
     landed: tuple[TranscriptFile, ...] = ()
@@ -127,6 +135,19 @@ class RelocateAdapters(
     # decisions and each was a named refusal until it was built; keeping them
     # apart means a reader looking for "what does the handover do" finds a file
     # about the handover rather than a method in the middle of the transport.
+
+    def go_on_after_handover(self) -> None:
+        """Take over what an earlier run confirmed before the lease moved.
+
+        A phase is recorded only after its effect said yes, and the lease moves
+        only after the arrival and the handshake. The folder is asked again.
+        """
+        path, _encoded, why = self.source_transcript_dir()
+        if path is None:
+            self.log.append(f"done: the folder to retire is not known: {why}")
+            return
+        self.source_dir = path
+        self.arrival_confirmed = self.handshake_confirmed = True
 
     # -- done --------------------------------------------------------------
 

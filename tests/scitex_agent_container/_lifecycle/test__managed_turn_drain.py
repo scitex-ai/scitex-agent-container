@@ -19,6 +19,9 @@ from scitex_agent_container.config import AgentConfig
 from scitex_agent_container.runtimes._hermes_tui_rpc import HermesTurnActivity
 from scitex_agent_container.runtimes.hermes_tui import HermesTuiSessionRuntime
 from tests.scitex_agent_container._helpers.explicit_spec import explicitize_yaml
+from tests.scitex_agent_container._helpers.spec_authority import (
+    establish_test_spec_authority,
+)
 
 
 def _config(harness: str = "hermes") -> AgentConfig:
@@ -246,9 +249,12 @@ def test_remote_force_stop_is_refused():
 
 
 @pytest.mark.parametrize("session_override", [None, "fresh"])
-def test_restart_preserves_active_turn_guard(tmp_path, session_override, env_save_restore):
-    # Arrange
-    spec = _hermes_spec(tmp_path)
+def test_restart_preserves_active_turn_guard(
+    tmp_path, session_override, env_save_restore, pg_schema
+):
+    # Arrange — a restart proves its spec and opens the policy table before
+    # its stop leg.
+    spec = establish_test_spec_authority(_hermes_spec(tmp_path))
     # Admin path: no SAC_NAME, so the spawn gate takes the admin branch
     # and skips the lineage Postgres write (this host has no DB for it).
     env_save_restore.delete("SAC_NAME")

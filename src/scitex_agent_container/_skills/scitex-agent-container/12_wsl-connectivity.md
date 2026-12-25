@@ -9,15 +9,14 @@ tags: [scitex-agent-container-wsl-connectivity]
 
 ## Problem
 
-`ywata-note-win` (Windows 11 + WSL2) periodically drops WSL-side
+`my-wsl-host` (Windows 11 + WSL2) periodically drops WSL-side
 internet connectivity. The fleet sees this as "SSH dead" (banner-
 exchange timeout, then connection-refused), which is indistinguish-
 able from "host asleep" unless the WSL side leaves a local trail.
 
 ## Baseline
 
-**Wired LAN + mirrored mode** (as of 2026-04-21, ywatanabe
-msg#15405). The host has been moved off Wi-Fi onto a stable wired
+**Wired LAN + mirrored mode** (as of 2026-04-21). The host has been moved off Wi-Fi onto a stable wired
 Ethernet link; SSID-roam and 2.4 vs 5 GHz hand-off are no longer
 in scope. Remaining live failure modes are NIC-level power-save
 and DHCP lease churn.
@@ -26,14 +25,14 @@ and DHCP lease churn.
 
 One-shot diagnostics on 2026-04-21:
 
-- `/sbin/ip addr` → `eth0` has `192.168.11.28/24`, a LAN IP (NOT
+- `/sbin/ip addr` → `eth0` has `192.0.2.28/24`, a LAN IP (NOT
   the WSL NAT `172.x.x.x` range). This proves
   **`networkingMode=mirrored` is already active** — the
-  `.wslconfig` at `/mnt/c/Users/wyusu/.wslconfig` contains
+  `.wslconfig` at `/mnt/c/Users/<windows-user>/.wslconfig` contains
   `[wsl2] networkingMode=mirrored`. Under mirrored mode WSL's
   `eth0` reflects whichever Windows NIC is carrying traffic —
   currently the wired Ethernet adapter.
-- `/sbin/ip route` → default via `192.168.11.1` (the home router)
+- `/sbin/ip route` → default via `192.0.2.1` (the home router)
   on `eth0`. No separate WSL-bridge hop.
 - `/etc/resolv.conf` → `nameserver 8.8.8.8 / 8.8.4.4` (Google DNS,
   static). `/etc/wsl.conf` has `generateResolvConf = false`, so
@@ -52,11 +51,11 @@ One-shot diagnostics on 2026-04-21:
 |---|---|---|
 | 1 | WSL2 NAT bridge instability | **Eliminated.** Mirrored mode removes the NAT bridge. |
 | 2 | Hyper-V vswitch desync on NIC change | **Partly eliminated.** Mirrored mode uses the host's NIC directly; wired LAN means no Wi-Fi-driven NIC swaps. |
-| 3 | cloudflared tunnel uplink expiry | **N/A for this host.** No cloudflared service runs here. Belongs to head-nas. |
+| 3 | cloudflared tunnel uplink expiry | **N/A for this host.** No cloudflared service runs here. It belongs to another host. |
 | 4 | Windows NIC power-save | **Still live.** Applies equally to the wired Ethernet adapter — if Windows powers it down (selective-suspend / "allow the computer to turn off this device to save power"), WSL loses connectivity immediately. |
 | 5 | DHCP lease churn | **Still live, reduced scope.** With the host on a single wired link (no Wi-Fi roam), only lease-renewal on the Ethernet adapter remains. A static reservation removes this entirely. |
 
-## Mitigations that require ywatanabe-side Windows action
+## Mitigations on the Windows side
 
 These cannot be done from inside WSL. They are the actual root-
 cause fixes; everything below the line is WSL-side visibility.
@@ -99,7 +98,7 @@ Output (when healthy):
   "ok": true,
   "probes": [
     {"name": "dns", "ok": true, "latency_ms": 4.1, "extra": {"addrs": ["104.19.xx.xx", "172.67.xx.xx"]}},
-    {"name": "gateway", "ok": true, "latency_ms": 1.3, "extra": {"gateway": "192.168.11.1"}},
+    {"name": "gateway", "ok": true, "latency_ms": 1.3, "extra": {"gateway": "192.0.2.1"}},
     {"name": "tcp", "ok": true, "latency_ms": 13.2},
     {"name": "https", "ok": true, "latency_ms": 45.0, "extra": {"status": 200}}
   ]
@@ -127,15 +126,15 @@ To leave a timeline the fleet can grep after the next incident,
 run the probe every minute from WSL's user systemd / cron:
 
 ```cron
-* * * * * /home/ywatanabe/.venv/bin/scitex-agent-container probe-network \
-            --agent head-ywata-note-win --quiet >/dev/null 2>&1
+* * * * * $HOME/.venv/bin/scitex-agent-container probe-network \
+            --agent head-my-wsl-host --quiet >/dev/null 2>&1
 ```
 
 Or via tmux/screen one-liner for a single session:
 
 ```bash
 while true; do
-  scitex-agent-container probe-network --agent head-ywata-note-win --quiet
+  scitex-agent-container probe-network --agent head-my-wsl-host --quiet
   sleep 60
 done &
 ```
@@ -146,14 +145,14 @@ Pass `--exit-nonzero-on-fail` if you want a wrapper script to alert
 on sustained failure:
 
 ```bash
-scitex-agent-container probe-network --agent head-ywata-note-win \
+scitex-agent-container probe-network --agent head-my-wsl-host \
     --quiet --exit-nonzero-on-fail \
     || notify-send "WSL→hub down"
 ```
 
 ## Correlating with fleet-side SSH-dead events
 
-When the fleet reports `ssh ywata-note-win` timing out, the fleet
+When the fleet reports `ssh my-wsl-host` timing out, the fleet
 cannot tell whether:
 
 - the laptop lid is closed (Windows asleep),

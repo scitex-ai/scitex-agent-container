@@ -17,6 +17,12 @@ from tests.scitex_agent_container._runners._a2a_proxy_main_fixture import (
 )
 from tests.scitex_agent_container._runners._a2a_proxy_workspace import proxy_workspace
 
+# Upper limits, not delays: every wait returns as soon as the child is ready or
+# gone. On #1854 the runner's disk held a stopping child (kernel state
+# "disk-sleep") for over 2 s; a killed child cannot exit during such a stall either.
+START_BUDGET_S = 30.0
+EXIT_BUDGET_S = 30.0
+
 
 @contextmanager
 def _native_child(upstream):
@@ -45,7 +51,7 @@ def _native_child(upstream):
                 try:
                     if child.poll() is None:
                         child.send_signal(signal.SIGTERM)
-                        child.wait(timeout=2)
+                        child.wait(timeout=EXIT_BUDGET_S)
                 except Exception as exc:
                     snapshot = _snapshot(child, state_dir)
                     output.seek(0, 2)
@@ -58,7 +64,7 @@ def _native_child(upstream):
                 finally:
                     if child.poll() is None:
                         child.kill()
-                        child.wait(timeout=2)
+                        child.wait(timeout=EXIT_BUDGET_S)
 
 
 @pytest.fixture
@@ -101,7 +107,7 @@ def still_fetching_proxy():
     try:
         with _native_child(base) as (child, state_dir):
             try:
-                if not entered.wait(5):
+                if not entered.wait(START_BUDGET_S):
                     raise RuntimeError("Owned proxy did not request its upstream card")
                 opener = build_opener(ProxyHandler({}))
                 with opener.open(
@@ -115,8 +121,8 @@ def still_fetching_proxy():
             finally:
                 release.set()
                 # This control intentionally observed the child BEFORE startup.
-                # Drain that startup before applying the unchanged shutdown budget.
-                wait_for_proxy(child, state_dir, base, timeout=5)
+                # Drain that startup before the shutdown wait begins.
+                wait_for_proxy(child, state_dir, base, timeout=START_BUDGET_S)
     finally:
         release.set()
         for server in servers:
@@ -143,7 +149,7 @@ def test_actual_proxy_health_must_identify_the_expected_upstream(real_upstream_s
     # Arrange — start the real native child with a kernel-selected port.
     base, _recorder = real_upstream_server
     with _native_child(base) as (child, state_dir):
-        wait_for_proxy(child, state_dir, base, timeout=5)
+        wait_for_proxy(child, state_dir, base, timeout=START_BUDGET_S)
 
         # Act
         def wait():

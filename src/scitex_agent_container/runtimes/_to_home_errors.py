@@ -48,8 +48,8 @@ class WorkspaceMcpMergeError(RuntimeError):
     claude-code-telegrammer) and the agent's own both survive. The deploy is
     hard-aborted (no silent fallback) when a source ``.mcp.json`` is not valid
     JSON — guessing/overwriting could drop server wiring an agent needs. A
-    genuine same-name server conflict surfaces as ``_mcp_merge.McpMergeConflict``
-    (the operator resolves it explicitly).
+    server that both define is no error: the per-agent value wins and
+    ``_mcp_merge`` logs a warning.
     """
 
 
@@ -112,8 +112,13 @@ class WorkspaceSettingsMergeError(RuntimeError):
     """
 
 
+class MissingHookFiles(RuntimeError):
+    """The settings name a hook script that the agent's home does not hold."""
+
+
 __all__ = [
     "LayerMergeConflict",
+    "MissingHookFiles",
     "UndeclaredToHomeLayers",
     "UnknownToHomeLayer",
     "WorkspaceSettingsMergeError",

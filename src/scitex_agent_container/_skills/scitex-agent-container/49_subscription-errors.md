@@ -123,7 +123,10 @@ replenish the account. The implemented bounds are:
   cannot authorize a quota restart.
 - Select running consumers of confirmed exhausted declared slots, not every
   stopped agent and not a guessed in-memory active key.
-- A successfully handled cap event is fingerprinted and not restarted again.
+- A successfully handled cap is remembered per slot and quota window and not
+  restarted again. Only an `alive` verdict for that slot or the end of the
+  recorded reset time ends the memory; an unknown probe or an absent agent does
+  not. A cap without a reset time is remembered until the slot is `alive`.
   Failed/refused attempts still consume the persisted restart budget.
 - At most two attempts per sweep, a 1,800-second per-agent debounce, and at most
   two per agent per rolling hour. The callback uses a 30-second drain request;
@@ -167,4 +170,10 @@ semantics; the host checkout alone does not establish what an existing SIF runs.
 health or reset eligibility. Default/`--check` observes and can record pass
 state. `--yes`/`-y` aliases existing `--apply`; approval conflicts with check or
 preview and never bypasses auth report-only admission or rate-limit guards.
+With `--switch-account` the pass restarts an agent at its limit on another account
+that its spec names. `--move-before-limit` does so before the limit, for idle Claude
+Code agents only; without `--apply` it names for every agent why it would or would
+not move. `--engine-when-used-up` lets an agent whose spec names `engine_when_used_up`
+go on with Codex while no Claude account can run, and brings it back later; its
+conversation then goes to OpenAI.
 See [recovery modes](../../../../docs/systemic-recovery.md#recovery-command-modes).

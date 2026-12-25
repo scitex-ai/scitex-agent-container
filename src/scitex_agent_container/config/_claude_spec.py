@@ -124,4 +124,9 @@ class ClaudeSpec:
     # Anthropic OAuth. ``None`` = default Anthropic backend. Mutually
     # exclusive with ``account`` (an API-key backend needs no OAuth).
     provider: ProviderSpec | None = None
-
+    # Host path to a file that holds one long-lived token from
+    # ``claude setup-token``. It is never renewed, so many agents can share
+    # it. ``claude-login/*/token`` names all accounts: each start takes the
+    # one with the most quota left. Mutually exclusive with every other login
+    # field and ``provider``.
+    token_file: str = ""

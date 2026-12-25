@@ -38,6 +38,7 @@ from ._relocate_target_ssh import (
     SID_ABSENT,
     list_tree,
     read_session_marker,
+    start_report,
     start_standby,
     target_home,
     write_session_marker,
@@ -330,9 +331,7 @@ class StandbyEffects:
         run = start_standby(
             self.target, self.agent, self.session_uuid, exec_fn=self.exec_fn
         )
-        self.log.append(
-            f"standby: start exit {run.exit_code} — {run.stdout.strip()[:400]}"
-        )
+        self.log.append(f"standby: {start_report(run)}")
         if run.stderr.strip():
             self.log.append(f"standby: start stderr {run.stderr.strip()[:300]}")
 

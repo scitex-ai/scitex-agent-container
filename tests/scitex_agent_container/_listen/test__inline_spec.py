@@ -178,7 +178,7 @@ class TestMaterializeOverwriteSemantics:
         replacement = _valid_spec()
         replacement["metadata"]["name"] = "alpha-v2"
         # Act
-        result = materialize_inline_spec("alpha", replacement, overwrite=True)
+        result = materialize_inline_spec("alpha", replacement, overwrite=True, operator=True)
         # Assert
         assert result is None
 
@@ -191,7 +191,7 @@ class TestMaterializeOverwriteSemantics:
             home_root / ".scitex" / "agent-container" / "agents" / "alpha" / "spec.yaml"
         )
         # Act
-        materialize_inline_spec("alpha", replacement, overwrite=True)
+        materialize_inline_spec("alpha", replacement, overwrite=True, operator=True)
         loaded = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
         # Assert
         assert loaded["spec"]["role"] == "worker"
@@ -211,7 +211,7 @@ class TestMaterializeOverwriteSemantics:
         replacement["spec"] = {"role": "worker"}
         # Act — even the legacy overwrite escape hatch must not write through
         # the authority link.
-        result = materialize_inline_spec("alpha", replacement, overwrite=True)
+        result = materialize_inline_spec("alpha", replacement, overwrite=True, operator=True)
         # Assert
         assert result.status_code == 409
 
@@ -226,7 +226,7 @@ class TestMaterializeOverwriteSemantics:
         agents.mkdir(parents=True)
         (agents / "alpha").symlink_to(authority, target_is_directory=True)
         # Act
-        result = materialize_inline_spec("alpha", _valid_spec(), overwrite=True)
+        result = materialize_inline_spec("alpha", _valid_spec(), overwrite=True, operator=True)
         # Assert — existing clients already branch on this stable 409 kind.
         assert _body(result)["kind"] == "already_exists"
 
@@ -243,7 +243,7 @@ class TestMaterializeOverwriteSemantics:
         agents.mkdir(parents=True)
         (agents / "alpha").symlink_to(authority, target_is_directory=True)
         # Act
-        materialize_inline_spec("alpha", _valid_spec(), overwrite=True)
+        materialize_inline_spec("alpha", _valid_spec(), overwrite=True, operator=True)
         # Assert — the incident was mutation of a supposedly immutable git
         # snapshot, so byte preservation is the primary regression contract.
         assert spec_path.read_bytes() == original_bytes
@@ -259,7 +259,7 @@ class TestMaterializeOverwriteSemantics:
         primary.mkdir(parents=True)
         (primary / "spec.yaml").symlink_to(source)
         # Act
-        result = materialize_inline_spec("alpha", _valid_spec(), overwrite=True)
+        result = materialize_inline_spec("alpha", _valid_spec(), overwrite=True, operator=True)
         # Assert
         assert result.status_code == 409
 
@@ -318,3 +318,61 @@ class TestMaterializeStartupCommandsLintWireIn:
         result = materialize_inline_spec("alpha", spec, overwrite=False)
         # Assert
         assert result is None
+
+
+class TestReplacingADefinitionAsksForItsCreator:
+    """``overwrite`` by an agent: only the agent that made ``name`` may do it."""
+
+    @staticmethod
+    def _replace(home_root: Path, *, caller, creator, operator=False):
+        """Put a definition in place, then try to replace it as ``caller``."""
+        folder = home_root / ".scitex" / "agent-container" / "agents" / "alpha"
+        folder.mkdir(parents=True)
+        (folder / "spec.yaml").write_text("original: true\n", encoding="utf-8")
+        answer = materialize_inline_spec(
+            "alpha",
+            _valid_spec(),
+            overwrite=True,
+            caller=caller,
+            creator_of=lambda name: creator,
+            operator=operator,
+        )
+        kept = "original" in (folder / "spec.yaml").read_text(encoding="utf-8")
+        return answer, kept
+
+    @pytest.mark.parametrize("creator", [None, "boss", "alpha"])
+    def test_another_agent_leaves_it_as_it_was(self, home_root: Path, creator):
+        # Arrange
+        caller = "limited"
+        # Act
+        _, kept = self._replace(home_root, caller=caller, creator=creator)
+        # Assert
+        assert kept is True
+
+    def test_another_agent_gets_an_acl_answer(self, home_root: Path):
+        # Arrange
+        caller = "limited"
+        # Act
+        answer, _ = self._replace(home_root, caller=caller, creator="boss")
+        # Assert
+        assert (answer.status_code, _body(answer)["kind"]) == (403, "acl_deny")
+
+    @pytest.mark.parametrize("caller", ["boss", None])
+    def test_creator_and_operator_replace_it(self, home_root: Path, caller):
+        # Arrange
+        by = {"caller": caller, "operator": caller is None}
+        # Act
+        _, kept = self._replace(home_root, creator="boss", **by)
+        # Assert
+        assert kept is False
+
+    @pytest.mark.parametrize("creator", [None, "boss"])
+    def test_request_that_names_nobody_and_is_no_operator_leaves_it(
+        self, home_root: Path, creator
+    ):
+        # Arrange
+        caller = None
+        # Act
+        _, kept = self._replace(home_root, caller=caller, creator=creator)
+        # Assert
+        assert kept is True

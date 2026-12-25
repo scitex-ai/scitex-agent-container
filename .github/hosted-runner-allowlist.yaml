@@ -18,6 +18,14 @@
 #     argument for it, and the argument lives HERE. Two exist today: cla.yml
 #     (security — see below) and the nightly 3.12/3.13 matrix (cost).
 #
+# AMENDED 2026-12-25. The operator was asked whether the checks of PUBLIC
+# repositories may run on GitHub's free machines, because ours had a queue of
+# hours, and said yes: faster, and safer for pull requests from strangers. This
+# replaces the first point above for public repositories. The four checks in
+# ci.yml follow the organization variable CI_CHECKS_RUNS_ON. Unchanged: private
+# repositories, releases, and jobs that need our network or our secrets stay on
+# our pool, and a job written directly on a hosted label still needs an entry here.
+#
 # "No hosted runners, no exceptions" is therefore now spelled "no hosted runners
 # outside this file". The enforcement did not change: an entry still needs a
 # reason of substance, and a stale entry still fails the guard.

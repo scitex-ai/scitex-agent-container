@@ -50,6 +50,9 @@ def _run_header(run) -> str:
 def why(ctx: click.Context, target: str, repo: str, as_json: bool) -> None:
     """Extract the real failure(s) from a red CI run — compactly.
 
+    A run that failed or is still going, but has no failed job, is an error
+    with the link of the run, never "no failures".
+
     \b
     TARGET may be:
       * a PR number   -> the run(s) behind its failing checks

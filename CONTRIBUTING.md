@@ -46,7 +46,8 @@ enforced by nothing — which is why the CI ruff job exists at all
 
 ## Branch model
 
-- `main` — release-only; tags cut from here.
+- `main` — release-only; takes a published release from `develop`. A release tag
+  must be a commit in `develop`'s history (see [Release](#release)).
 - `develop` — default integration branch; PRs from feature branches land here.
 - `feat/<short-name>` / `fix/<short-name>` — feature branches; merge into
   `develop` once tests are green.

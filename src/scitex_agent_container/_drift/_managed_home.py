@@ -6,10 +6,9 @@ create`` (via ``cli_pkg._create.scaffold_agent``) and the launch gate (via
 ``_lifecycle._start_preflight``) funnel through :func:`ensure_home_managed`
 so the authority proof in ``._authority`` never meets an unmanaged home.
 
-``scitex-dev`` is imported LAZILY and its absence is fatal and loud — the
-floor (``scitex-dev>=0.61.0``, first release carrying ``scitex_dev.home``)
-belongs in ``pyproject.toml`` dependencies once that release ships; until
-then this ImportError is the pin.
+``scitex-dev`` is imported LAZILY and its absence is fatal and loud. 0.73.0 is
+the first release that takes ``migrate_packages`` and locks the home, so that
+two agents can start at the same moment.
 """
 
 from __future__ import annotations
@@ -37,6 +36,11 @@ SAC_TRACK = (
 SAC_EXTRA_IGNORE = (
     "agent-container/containers/",
 )
+
+
+#: Only sac's own stray runtime files may be moved by a start. Other packages
+#: can have live writers on theirs.
+SAC_MIGRATE_PACKAGES = ("agent-container",)
 
 
 #: Leaf directory name every scitex package manages under the user's home.
@@ -92,10 +96,14 @@ def ensure_home_managed(
         from scitex_dev.home import ensure_dotscitex_managed_by_git
     except ImportError as exc:
         raise RuntimeError(
-            "sac needs scitex-dev>=0.61.0 (scitex_dev.home) to manage "
+            "sac needs scitex-dev>=0.73.0 (scitex_dev.home) to manage "
             f"~/.scitex for spec authority: {exc}"
         ) from exc
-    kwargs: dict = {"track": SAC_TRACK, "extra_ignore": SAC_EXTRA_IGNORE}
+    kwargs: dict = {
+        "track": SAC_TRACK,
+        "extra_ignore": SAC_EXTRA_IGNORE,
+        "migrate_packages": SAC_MIGRATE_PACKAGES,
+    }
     if commit_message is not None:
         kwargs["commit_message"] = commit_message
     return ensure_dotscitex_managed_by_git(home, **kwargs)
@@ -104,6 +112,7 @@ def ensure_home_managed(
 __all__ = [
     "DOTSCITEX_DIRNAME",
     "SAC_EXTRA_IGNORE",
+    "SAC_MIGRATE_PACKAGES",
     "SAC_TRACK",
     "ensure_home_managed",
     "home_for_spec",

@@ -11,7 +11,8 @@ command deletes NOTHING unless ``--yes`` is given; ``--dry-run`` prints
 the plan; bare ``prune`` refuses. Only dated ``*.sif`` regular files
 directly under a layer dir are ever candidates — symlinks, sidecar logs,
 locks, build-contexts, sandboxes and hand-placed undated SIFs are never
-touched. Each deleted SIF takes its ``.sha256`` sidecar with it.
+touched. Each deleted SIF takes its ``.sha256`` sidecar with it. The
+Workspace image is left out: customers use its older versions.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from pathlib import Path
 import click
 
 from .._logging import render_rich
+from . import _image_workspace
 
 # Dated build artefacts look like ``sac-base-2026-1015-180450.sif``.
 # A hand-placed custom SIF (``my-test.sif``) never matches and is never
@@ -131,6 +133,8 @@ def image_prune(keep: int, dry_run: bool, yes: bool) -> None:
     total_bytes = 0
     total_files = 0
     for layer_dir in layer_dirs:
+        if layer_dir.name == _image_workspace.IMAGE_NAME:
+            continue  # projects use these: `sac image remove-ended-versions`
         current, files = _scan_layer(layer_dir)
         if not files:
             continue

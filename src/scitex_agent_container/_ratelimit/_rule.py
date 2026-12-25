@@ -77,6 +77,13 @@ class Verdict(str, Enum):
     WAITING = "WAITING"  # walled, and the wall has NOT lifted yet → hold
     RESET_UNKNOWN = "RESET-UNKNOWN"  # walled, reset unreadable → hold + report
     RESUME = "RESUME"  # walled, the wall HAS lifted → wake it
+    ONE_ACCOUNT = "ONE-ACCOUNT"  # walled, and the spec names no other account
+    NO_FREE_ACCOUNT = "NO-FREE-ACCOUNT"  # walled, and no other account can run
+
+    # --- moving an agent that still works (:mod:`._early_move`) -----------
+    KEEPS_ACCOUNT = "KEEPS-ACCOUNT"  # stays where it is; the reason says why
+    WOULD_MOVE = "WOULD-MOVE"  # --check: reported, not performed
+    MOVED_EARLY = "MOVED-EARLY"  # moved before it reached its limit
 
     # --- reachable only by the pass (what it did with a RESUME) -----------
     WOULD_RESUME = "WOULD-RESUME"  # --check: reported, not performed
@@ -114,6 +121,8 @@ class Decision:
     verdict: Verdict
     reason: str
     detail: str
+    #: Name this engine in the restart; empty = take what a start would take.
+    engine: str = ""
 
 
 def decide(

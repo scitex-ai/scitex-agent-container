@@ -165,7 +165,8 @@ logger.info('diagnostic before')
 render_rich('requested result', 'output-contract')
 logger.info('diagnostic after [Errno 98]')
 slogging.set_level(slogging.ERROR)
-render_rich('hidden by quiet threshold', 'output-contract')
+render_rich('result above the threshold', 'output-contract')
+logger.info('diagnostic above the threshold')
 render_content('{"status":"accepted"}')
 """
     env = dict(os.environ)
@@ -189,7 +190,8 @@ render_content('{"status":"accepted"}')
     observed = {
         "requested_result": "requested result" in result.stdout,
         "diagnostic_stdout": "diagnostic" in result.stdout,
-        "quiet_output": "hidden by quiet threshold" in result.stdout,
+        "result_above_threshold": "result above the threshold" in result.stdout,
+        "stderr_above_threshold": "diagnostic above" in result.stderr,
         "protocol": json.loads(result.stdout.splitlines()[-1]),
         "stderr_before": "diagnostic before" in result.stderr,
         "stderr_after": "diagnostic after [Errno 98]" in result.stderr,
@@ -201,7 +203,8 @@ render_content('{"status":"accepted"}')
     assert observed == {
         "requested_result": True,
         "diagnostic_stdout": False,
-        "quiet_output": False,
+        "result_above_threshold": True,
+        "stderr_above_threshold": False,
         "protocol": {"status": "accepted"},
         "stderr_before": True,
         "stderr_after": True,

@@ -148,7 +148,7 @@ class TestRequesterThreading:
         assert (
             status,
             [(env.text, env.dispatch_id, env.from_agent) for env in captured],
-        ) == (200, [(body["text"], "d-1", "lead")])
+        ) == (202, [(body["text"], "d-1", "lead")])
 
     @pytest.mark.parametrize(
         "extra",
@@ -189,4 +189,4 @@ def test_owned_listener_receives_request_without_rebinding() -> None:
         # Act
         status, captured = asyncio.run(_run_request(body, listener=listener))
     # Assert
-    assert (status, len(captured)) == (200, 1)
+    assert (status, len(captured)) == (202, 1)

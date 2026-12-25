@@ -82,6 +82,15 @@ def test_an_unmeasured_repo_answers_unknown_rather_than_clean() -> None:
     assert answer is None
 
 
+def test_one_measured_zero_does_not_make_a_repo_clean() -> None:
+    # Arrange: no uncommitted file, and nobody could count the commits.
+    repo = RepoWork(path="/repo", uncommitted=0, unpushed=None)
+    # Act
+    answer = repo.has_work
+    # Assert
+    assert answer is None
+
+
 def test_a_repo_with_no_path_is_unrepresentable() -> None:
     # Arrange
     build = lambda: RepoWork(path="")  # noqa: E731

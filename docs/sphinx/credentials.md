@@ -21,6 +21,14 @@ from the local ID token: email, display name, ChatGPT account ID, plan,
 organization, subscription dates, and last refresh time. This decoding is for
 status display only and is never used as an authorization decision.
 
+Codex agents on the same account share this stored file: the agent's
+`CODEX_HOME/auth.json` is a symlink to it and the account folder is mounted in
+the container, so a login renewed by one agent reaches the others. Sessions stay
+in the agent's own `CODEX_HOME`. `codex logout` inside one agent logs out every
+agent on that account. The `~/.codex` login on the host stays a separate copy,
+and a Codex refresh token works once, so give sac its own login instead of
+sharing the one you use directly.
+
 The extractor returns an explicit allowlist. It never returns the ID, access,
 or refresh token, and never returns `OPENAI_API_KEY`. API-key login mode shows
 only that the mode is configured because no user identity claims are available.
@@ -65,6 +73,26 @@ rotates away from temporary rate limits. Therefore Codex account files are
 configured on the gateway, not repeated in each agent's
 `claude.credentials_files`. The gateway key authenticates only the local SAC
 to gateway hop; Codex OAuth tokens remain in each `auth.json`.
+
+## One Claude login for several agents
+
+`claude setup-token` prints a one-year token for a Claude subscription. Unlike
+a `.credentials.json`, it is never renewed, so any number of agents can use it
+at the same time. Store it in a file only you can read and name the file:
+
+```yaml
+spec:
+  claude:
+    token_file: ~/.scitex/agent-container/claude-login/token
+```
+
+- It cannot be combined with `account`, `credentials_file`, `credentials_files`
+  or `provider`.
+- sac refuses to start when the file is missing, readable by others, or holds
+  anything but one token.
+- `ANTHROPIC_API_KEY` from the host is not passed on, because Claude Code would
+  use it instead of the token.
+- Remote Control and claude.ai connectors do not work with such a token.
 
 The remainder of this document is **Claude Code-specific reference
 material**: the on-disk files Claude Code manages for a user, and which

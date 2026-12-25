@@ -35,7 +35,9 @@ from starlette.routing import Route
 from .._runners._session_state import state_dir_for
 from .._state.registry import Registry
 from ..config._resolve import AmbiguousRegistryScope, resolve_config
+from ._agent_name import checks_agent_name, is_agent_name
 from ._nodes import Broker, NodeRegistry
+from ._store_not_ready_answer import STORE_EXCEPTION_HANDLERS
 from .auth import BearerAuthMiddleware
 
 # Re-exported under the module's public surface so unit tests can patch
@@ -119,6 +121,7 @@ def _runtime_liveness(cfg, *, runtime_factory=None) -> tuple[bool, str, dict[str
     )
 
 
+@checks_agent_name
 async def agent_status(request: Request) -> JSONResponse:
     """GET /agents/<name>/status — the fleet's authoritative "does X exist".
 
@@ -347,7 +350,7 @@ async def agent_card(request: Request) -> JSONResponse:
 
     # 1) sac-managed (YAML-backed) — preserve the existing behaviour.
     try:
-        spec_path = resolve_config(name)
+        spec_path = resolve_config(name) if is_agent_name(name) else None
     except Exception:
         spec_path = None
     if spec_path is not None:
@@ -491,8 +494,7 @@ def create_app(
 
     WI-2 chained a ``NodeAuthMiddleware`` after
     :class:`BearerAuthMiddleware` to resolve a per-node bearer to a
-    node identity; it was removed 2026-08-28 (nothing ever minted one
-    — see the comment at the ``add_middleware`` call below).
+    node identity; it was removed 2026-08-28 (nothing ever minted one).
     :class:`BearerAuthMiddleware` and the host-wide token are the
     whole perimeter. Sender identity for the ACL gate in
     :func:`node_message_send` comes from ``metadata.from_agent``, and
@@ -581,6 +583,7 @@ def create_app(
     app = Starlette(
         routes=routes,
         lifespan=build_listen_lifespan(health_watchdog_port=health_watchdog_port),
+        exception_handlers=STORE_EXCEPTION_HANDLERS,
     )
     # Per-app shared state for the WI-3 inbox surface.
     app.state.inbox = Broker()
@@ -588,16 +591,6 @@ def create_app(
     # WI-4 — per-app local host name. May be ``None``; the forwarder
     # then falls back to the env-based resolver.
     app.state.local_host = local_host
-    # A second, inner ``NodeAuthMiddleware`` sat here until 2026-08-28.
-    # It re-read the Bearer the outer middleware had already validated
-    # and tagged ``request.state.authenticated_node`` with the node name
-    # that bearer resolved to in the ``node_tokens`` table. Nothing ever
-    # wrote that table, so the tag was ``None`` on every request the
-    # fleet has ever served; the handlers that read it all do so through
-    # ``getattr(request.state, "authenticated_node", None)`` and go on
-    # getting ``None`` with the layer removed. One middleware fewer per
-    # request, and no layer left claiming to establish an identity it
-    # could not establish.
     # Perimeter — admits the host-wide token, rejects everything else.
     app.add_middleware(BearerAuthMiddleware, token=token)
     return app

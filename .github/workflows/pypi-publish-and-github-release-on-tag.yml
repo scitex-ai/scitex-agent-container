@@ -71,12 +71,12 @@ jobs:
   # 0.38.4 to 0.39.0. The full supported set is a LITERAL input so a release can
   # never inherit a narrowed list (tests/integration/test_ci_python_matrix_shape.py).
   test:
-    uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@7dcc970a0424d379c6190e826b881850c7c79f9b
+    uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@68e52b9831957de7043e0355f795e20b7f14af6a
     with:
       runs_on: ${{ vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
       full_python_versions: '["3.11","3.12","3.13"]'
-      # Same per-leg limit as ci.yml (operator 2026-11-18; shared default 30).
-      timeout_minutes: 45
+      # Same per-leg limit as ci.yml (operator 2026-12-22; shared default 30).
+      timeout_minutes: 60
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
@@ -98,11 +98,19 @@ jobs:
     steps:
       - name: Resolve version
         id: ver
+        # The typed version reaches bash as data, never as script text.
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then
             v="${GITHUB_REF#refs/tags/}"
           else
-            v="${{ inputs.version }}"
+            v="$REQUESTED_VERSION"
+          fi
+          # Same pattern as TAG in .github/ci/release-identity.py.
+          if ! [[ "$v" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::the version must be an existing vX.Y.Z tag"
+            exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
       # The shared test gate tests github.ref. A manual dispatch must therefore

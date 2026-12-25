@@ -157,9 +157,11 @@ From: ./sac-base.sif
             "pytest>=7.0.0,<9.0.0" pytest-cov \
             "build>=1.0" "hatchling>=1.20" \
             claude-agent-sdk "openai-agents>=0.19.0" xarray \
-            "scitex-dev>=0.56.8" "scitex-writer>=2.29.0" \
+            "scitex-dev>=0.56.8" "scitex-writer>=2.60.2" \
             "scitex-audio>=0.3.0" "scitex-cv>=0.2.0" \
-            "scitex-storage>=0.3.0"
+            "scitex-storage>=0.3.0" "figrecipe>=0.57.2" \
+            "scitex-stats>=1.4.2" "scitex-session>=0.9.3" \
+            "scitex-live-paper>=0.5.72"
     else
         /opt/venv-sac/bin/pip install --no-cache-dir --upgrade \
             pip setuptools wheel
@@ -171,9 +173,11 @@ From: ./sac-base.sif
             "pytest>=7.0.0,<9.0.0" pytest-cov \
             "build>=1.0" "hatchling>=1.20" \
             claude-agent-sdk "openai-agents>=0.19.0" xarray \
-            "scitex-dev>=0.56.8" "scitex-writer>=2.29.0" \
+            "scitex-dev>=0.56.8" "scitex-writer>=2.60.2" \
             "scitex-audio>=0.3.0" "scitex-cv>=0.2.0" \
-            "scitex-storage>=0.3.0"
+            "scitex-storage>=0.3.0" "figrecipe>=0.57.2" \
+            "scitex-stats>=1.4.2" "scitex-session>=0.9.3" \
+            "scitex-live-paper>=0.5.72"
     fi
     # A successful installer is insufficient evidence of a coherent inherited
     # environment. Refuse the image before symbol checks or system provisioning
@@ -403,7 +407,7 @@ if failures:
 
 print("OK: scitex-cards WIP-gate + sac overlay + staged-source content present and correct.")
 EOF
-    test "$(cat /opt/scitex-cards-src/SAC_UPSTREAM_COMMIT)" = "1a3815aac3b4162cf3adea29344deea280d3aab8"
+    test "$(cat /opt/scitex-cards-src/SAC_UPSTREAM_COMMIT)" = "881d8f9d43253b72bee121ef9973d6e387b371ab"
     /opt/venv-sac/bin/python /tmp/sac-assert-image-fresh.py \
         || { echo "FATAL: stale or wrong-tree package baked into this image (see above). Raise the floor / fix the staging; do NOT weaken this gate." >&2; exit 1; }
 
@@ -424,31 +428,15 @@ EOF
     # installed, so a leaf accidentally dropping a declaration fails the
     # BUILD here rather than silently shipping a SIF missing pdflatex /
     # cv2's libs / ffmpeg (which would re-park paper + ripple-wm lanes).
-    # The 17-name baseline is the audio + LaTeX set the two deleted apt blocks
+    # The baseline is the audio + LaTeX set the two deleted apt blocks
     # carried; cv's old X-libs (libxcb1/libgl1/libglib2.0-0) are intentionally
     # ABSENT — scitex-cv went opencv-python-headless (cv2 libs bundled, zero
     # apt deps), so the federated set no longer carries them and the guard
-    # must not demand them. Written to a temp file via heredoc (self-contained
-    # — no committed baseline file to drift).
-    cat > /tmp/sac-baseline-apt.txt <<'EOF'
-ffmpeg
-portaudio19-dev
-texlive-latex-base
-texlive-latex-recommended
-texlive-latex-extra
-texlive-pictures
-texlive-plain-generic
-texlive-lang-english
-texlive-bibtex-extra
-biber
-texlive-fonts-recommended
-texlive-fonts-extra
-texlive-science
-texlive-publishers
-texlive-luatex
-texlive-xetex
-latexmk
-EOF
+    # must not demand them. The TeX part of the list is shared with the
+    # Workspace image (containers/parts).
+    PARTS=/opt/scitex-agent-container-src/src/scitex_agent_container/containers/parts
+    { printf "ffmpeg\nportaudio19-dev\n"; cat "$PARTS/tex-packages.txt"; } \
+        > /tmp/sac-baseline-apt.txt
     # Superset guard via the keystone's OWN verb (scitex-dev #256, shipped in
     # 0.20.1): ``check-superset`` reads the baseline file, compares it to the
     # aggregated federated set, and exits 0 GREEN / 1 RED (printing the
@@ -472,6 +460,9 @@ EOF
     # the real proof the headless wheel works with zero apt X-libs.
     pdflatex --version
     latexmk --version
+    # Japanese fonts as the default of XeLaTeX, then an English and a Japanese
+    # paper to PDF.
+    sh "$PARTS/japanese-papers.sh"
     ffmpeg -version
     /opt/venv-sac/bin/python -c 'import cv2; print(cv2.__version__)'
 
@@ -498,6 +489,27 @@ EOF
         | /opt/venv-sac/bin/python -c 'import json,sys; rows=[r for r in json.load(sys.stdin) if str(r.get("name","")).lower().replace("_","-").split("-")[0]=="scitex"]; json.dump(sorted(rows,key=lambda r:str(r.get("name","")).lower()), sys.stdout, indent=2)' \
         > /opt/scitex-versions.json
     cat /opt/scitex-versions.json
+    # The manifest above lists scitex-* only. Record every exact version too
+    # (figrecipe, matplotlib, ...), so two images can be compared.
+    /opt/venv-sac/bin/pip list --format=freeze > /opt/python-packages.txt
+
+    # SciTeX Hub Workspaces run this image with /opt/venv-sac/bin/python and
+    # call the MCP tools in process. Fail the build if that entry point moves.
+    test -x /opt/venv-sac/bin/scitex
+    /opt/venv-sac/bin/python -c 'from scitex._mcp import get_server; assert callable(get_server)'
+
+    # ---- 6b. Japanese in plain matplotlib -------------------------------
+    sh "$PARTS/japanese-figures.sh" /opt/venv-sac/bin/python
+
+    # ---- 7. Precompile the venv ----------------------------------------
+    # uv installs without .pyc files and the image is read-only at run time,
+    # so every fresh container compiled each import again on its first tool
+    # call. A few packages ship template or Python 2 files that cannot
+    # compile; those are reported and must not fail the build. The guard
+    # below proves the step had an effect.
+    /opt/venv-sac/bin/python -m compileall -q -j 0 /opt/venv-sac/lib \
+        || echo "WARN: some files could not be compiled (listed above)" >&2
+    /opt/venv-sac/bin/python -c 'import importlib.util as u, os; p=u.cache_from_source(u.find_spec("figrecipe").origin); assert os.path.isfile(p), p'
 
 %environment
     export PATH=/opt/venv-sac/bin:$PATH
@@ -510,7 +522,7 @@ EOF
     org.scitex.layer scitex
     org.scitex.runtime apptainer
     org.scitex.from scitex-agent-container:base
-    org.scitex.cards.commit 1a3815aac3b4162cf3adea29344deea280d3aab8
+    org.scitex.cards.commit 881d8f9d43253b72bee121ef9973d6e387b371ab
     org.scitex.contains "scitex[all] claude-agent-sdk scitex-agent-container ffmpeg portaudio black flake8 ipython pytest build hatchling latex latexmk biber"
 
 %help

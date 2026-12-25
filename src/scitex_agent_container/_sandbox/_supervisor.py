@@ -212,6 +212,8 @@ class SuperviseOptions:
     scrub_roots: tuple[Path, ...] = ()
     timeout_s: float = 0.0
     tee: bool = False
+    #: with ``tee``: also show the output to the caller, not only in the logs
+    echo: bool = True
     stop_by: str | None = None
 
 
@@ -405,9 +407,13 @@ def supervise(run_dir: Path, cmd: list[str], opts: SuperviseOptions) -> int:
     signal.pthread_sigmask(signal.SIG_UNBLOCK, stop_signals)
     tees = []
     if opts.tee:
+        silent = open(os.devnull, "wb")  # noqa: SIM115 - used until the process ends
         tees = [
-            start_tee(child.stdout, sys.stdout.buffer, rp.out / "stdout.log"),
-            start_tee(child.stderr, sys.stderr.buffer, rp.out / "stderr.log"),
+            start_tee(stream, caller.buffer if opts.echo else silent, rp.out / log)
+            for stream, caller, log in (
+                (child.stdout, sys.stdout, "stdout.log"),
+                (child.stderr, sys.stderr, "stderr.log"),
+            )
         ]
     watchdog = deadline = None
     if opts.size_mb > 0:

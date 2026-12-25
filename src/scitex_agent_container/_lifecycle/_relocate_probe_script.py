@@ -72,6 +72,7 @@ from ._relocate_probe_shell import (
 from ._relocate_probe_shell import (
     groups_section as _groups_section,
 )
+from ._relocate_token import quote_for_target, token_section
 
 __all__ = [
     "MARKER",
@@ -124,6 +125,8 @@ class RemoteQuestions:
     card_store_port: int = 0
     #: Candidate credential files, in the spec's own order.
     credential_paths: tuple[str, ...] = ()
+    #: One-year token files the spec can log in with (``~/`` and ``*`` allowed).
+    token_patterns: tuple[str, ...] = ()
     #: Ports the spec PINS. The script answers "which of THESE are listening",
     #: not "enumerate every port" — the check only ever intersects.
     required_ports: tuple[int, ...] = ()
@@ -210,7 +213,7 @@ def render_probe_script(questions: RemoteQuestions, *, preamble: str = "") -> st
 
     if questions.image:
         parts.append(
-            f"if [ -e {_q(questions.image)} ]; then\n"
+            f"if [ -e {quote_for_target(questions.image)} ]; then\n"
             '  echo "$M image=present"\n'
             "else\n"
             '  echo "$M image=absent"\n'
@@ -245,13 +248,16 @@ def render_probe_script(questions: RemoteQuestions, *, preamble: str = "") -> st
     # location is where a stale file actually bit us (2026-08-07), and `~` cannot
     # be expanded here — it would expand to the CALLER's home, not the target's.
     # So `$HOME` is left for the remote shell, unquoted, on purpose.
-    cred_paths = " ".join(_q(c) for c in questions.credential_paths)
+    cred_paths = " ".join(quote_for_target(c) for c in questions.credential_paths)
     parts.append(
         f'for c in {cred_paths} "{REMOTE_DEFAULT_CREDENTIAL}"; do\n'
         '  if [ -f "$c" ]; then sacreloc_cred "$c"; fi\n'
         "done\n"
         f'echo "$M creds_checked={len(questions.credential_paths) + 1}"'
     )
+
+    if questions.token_patterns:
+        parts.append(token_section(questions.token_patterns))
 
     if questions.required_ports:
         listed = " ".join(str(p) for p in questions.required_ports)

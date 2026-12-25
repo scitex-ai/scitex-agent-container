@@ -215,7 +215,17 @@ class TuiSessionRuntime(
         from ._apptainer_runtime import ApptainerContainerRuntime
 
         container_rt = ApptainerContainerRuntime()
-        sif_path = container_rt.resolve_sif(config)
+        return self._argv_for(config, container_rt.resolve_sif(config))
+
+    def _argv_without_apptainer(self, config: AgentConfig) -> list[str] | None:
+        """The command a dry run shows on a host that has no ``apptainer``."""
+        from ._apptainer_runtime import ApptainerContainerRuntime, _resolve_sif
+
+        cache_dir = ApptainerContainerRuntime()._image_cache_dir(config)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        return self._argv_for(config, _resolve_sif(config, cache_dir))
+
+    def _argv_for(self, config: AgentConfig, sif_path) -> list[str] | None:
         if sif_path is None:
             return None
         self._resolved_sif_path = sif_path
@@ -402,6 +412,21 @@ class TuiSessionRuntime(
             wait_ready=wait_ready,
             ensure_ready=lambda: self.wait_until_input_ready(config),
         )
+
+    def queue_turn(self, config: AgentConfig, text: str) -> object:
+        """Deliver ``text`` even during a turn; falsy when NOT delivered.
+
+        An idle pane gets an ordinary turn. A busy one gets the message queued,
+        with proof from its input box (see :mod:`runtimes._tui_queue`).
+        """
+        from . import _tui_queue
+
+        name = self._session_name_or_canonical(config)
+        if self._mux.exists(name) and _tui_queue.is_mid_turn(
+            self._mux.capture_content(name)
+        ):
+            return _tui_queue.queue_turn_in_pane(self._mux, name, text)
+        return self.send_turn(config, text, wait_ready=False)
 
     def logs(self, config: AgentConfig, lines: int = 50) -> str:
         """Return the last ``lines`` of pane output; empty string when the

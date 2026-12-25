@@ -172,6 +172,7 @@ when `spec.a2a.port` is set) and `GET /agents/<name>/card`
 | `overlay`     | path                          | Writable rw layer above the SIF                            |
 | `overlay_size` | size string (e.g. `"5G"`, `"500M"`) | When set together with `overlay`, sac auto-creates the overlay image at that path with the given size if it doesn't exist (declarative — no manual `apptainer overlay create` step). Units: M/MB/G/GB only (K/KB rejected). Empty = no auto-create (missing overlay raises a clear FileNotFoundError at launch). |
 | `overlay_create_if_missing` | bool (default `true`) | Gate for the auto-create behaviour above. When `false` AND the overlay is missing, sac raises FileNotFoundError without attempting creation (operator must pre-create with `apptainer overlay create`). |
+| `memory_max` | size string (default empty = no limit) | Most memory the agent and everything it starts may use, e.g. `"16G"`. The agent starts in a systemd scope of its own with `OOMPolicy=continue` and no swap: beyond the limit the kernel ends the largest process of this agent, and neither the rest of the agent nor other agents. TUI runtime only. The start is refused when systemd for the user does not answer. A limit cannot be added to a running agent; restart it. |
 | `tmpfs_size`  | size string (default `"2G"`)  | Minimum free-space guarantee for the container's `/tmp` (and `/var/tmp`). A `--containall` container otherwise gets a 64 MB session tmpfs at `/tmp` that fills mid-run during the full test suite. sac emits `--workdir <scratch_root>/sac/agents/<agent>/apptainer-workdir` to relocate `/tmp` onto the host scratch filesystem and fails loud (`TmpfsSpaceError`) if that filesystem has less than `tmpfs_size` free. Units: M/MB/G/GB only (K/KB rejected). NOT a hard cap (unprivileged apptainer can't size-cap a tmpfs). Set to `""` to opt out (legacy 64 MB tmpfs). Skipped when the operator declares their own `--workdir`/`-W` in `raw_args`. |
 | `binds[]`     | `host:container[:ro\|rw]` (or legacy `{src,dst,mode}` dict) | Bind mounts. Source side supports `~` / `$VAR` (sac expands before calling apptainer). Destination MUST be absolute (apptainer rejects relative / `~` / `$VAR`); conventional roots are `/home/agent/...` (D5 canonical HOME), `/srv/`, `/work/`, `/opt/`, `/data/`. The legacy `{src, dst, mode}` dict form is still accepted by the parser and normalized to the string form. |
 | `env`         | key-value dict                | Env vars exported into the container                       |
@@ -190,6 +191,39 @@ ENDPOINT that answers it. They are independent — either flips without touching
 the other, in one line — and the fleet-wide default engine lives in one line of
 one file. **Full reference, the three worked YAML cases, the precedence, and the
 harness × engine refusal table: [harness-and-engine.md](harness-and-engine.md).**
+
+### `spec.engine_when_used_up` — where to go when every account is used up
+
+```yaml
+spec:
+  engine: claude-opus
+  engine_when_used_up: gpt      # empty or absent = never
+  engines:
+    claude-opus: {harness: claude-code, model: "opus[1m]"}
+    gpt:
+      harness: codex
+      model: gpt-6.1-sol
+      subscription: {provider: openai, account: "openai:*"}
+```
+
+**With this key the whole conversation of the agent can go to another company:
+to OpenAI, which runs Codex.** Name it only for agents whose conversation may go
+there.
+
+The key must name a declared engine with `harness: codex`; sac checks that when it
+reads the spec. By itself the key changes nothing. It is the permission to go on
+with that engine when no account of the agent's own engine can run.
+
+While an agent is on that engine, every start and restart without `--engine` takes it
+again. sac keeps this in `runtime/engine-when-used-up/<agent>.json` on the host of
+the agent. `--engine KEY` ends it, and so does removing the key from the spec. A
+damaged file is reported, and the agent starts on the engine of its spec.
+`sac agents check <agent>` prints the engine.
+
+The change itself is made by `sac agents resume-rate-limited --switch-account
+--engine-when-used-up`; see [credentials.md](credentials.md). It is not made where
+`CODEX_HOME` is exported: sac takes no conversation to or from a folder that may hold
+those of others. The report says so.
 
 ### `spec.available_harnesses.claude-code.account`
 
@@ -637,6 +671,78 @@ cannot multiply the configured width. Worktree isolation does not create a new
 container or isolate databases, credentials, and other shared services.
 Parallel writers must own distinct Cards and branches/worktrees.
 
+### `spec.host_programs` — which host programs the agent may start
+
+An agent in the group `developer`, `researcher` or `privileged` can start any
+host command through `host_exec_local` (`POST /v1/host_exec`). This optional
+list narrows that to named programs:
+
+```yaml
+spec:
+  host_programs:
+    - [bash, /home/me/bin/send.sh]
+    - [python3, /home/me/bin/anywhere.py]
+```
+
+| Written | Meaning |
+|---------|---------|
+| field absent | no narrowing: the group alone decides |
+| `host_programs: []` | no host command at all |
+| a list | only these programs; an agent without an eligible group still gets nothing |
+| `host_programs:` without a value | an error |
+
+**Matching.** A request is permitted when its `argv` begins with exactly the
+elements of one entry; what follows are the program's own arguments. `bash
+/home/me/bin/../bin/send.sh` or `/bin/bash /home/me/bin/send.sh` do not match
+the first entry above. Links are not resolved.
+
+**With a list in force `cwd` and `env` are refused**, whatever they contain:
+both can change what a permitted program does (`PATH`, `BASH_ENV`,
+`PYTHONPATH`, a `.git/config` in the start folder). Use absolute paths in
+`argv`, or set the environment inside the script.
+
+**What an entry may look like.** `sac agents check` and every start refuse:
+
+- a shell or interpreter (`bash`, `python3`, `node`, `awk` …) unless the next
+  element is the absolute path of one script; so no `-c`, `-m` or other option;
+- programs that run any command given to them (`env`, `ssh`, `sudo`, `xargs`,
+  `systemd-run`, `timeout`, `docker`, `uv` …), with any arguments; put such a
+  call into a script and name the script;
+- an empty entry, relative paths, `~`, `..`, and paths not in plain form.
+
+These name lists catch mistakes and are not complete. `git`, `make`, `find`,
+`tar` or `sac` can start other programs too; name a script instead.
+
+**From spec to listener.** The list takes the way of the groups: the listener
+reads `spec.yaml` in the fleet's agent folders at each request, so an edit
+counts at once. Where it has no such file it uses the policy row written at
+agent start or by `sac agents refresh-acl`. If the spec cannot be read, the
+list is invalid, or there is neither spec nor row, the call is refused.
+
+**A refusal** is HTTP 403, names the field and the permitted programs, and
+leaves one line with `refused` in `runtime/logs/host_exec.log`.
+
+**What it does not protect against.** It prevents mistakes; it is no wall
+against an attacker.
+
+- An agent that can write its own `spec.yaml`, a permitted script, or a folder
+  or link on the script's path can change what runs. An agent with the user's
+  home folder mounted writable can do all of that. Mount them read-only.
+- Names are taken as sent unless `listen.require_agent_tokens` is on (see `config.yaml`
+  below). Each call that only names its agent is in the log as `identity: claimed`. A
+  token that is sent but not recognised is always refused.
+- Only `POST /v1/host_exec` is covered, and so the MCP tool `host_exec_local`
+  and sac's own commands that use it (`sac agents relocate`, the time limit of
+  `sac agents fork --ttl`), which are refused for such an agent. NOT covered:
+  - starting, restarting, stopping or deleting agents (`/agents…`). The spec of
+    a new agent can name host commands in `hooks` and need not have a list.
+    `lineage.may_spawn: false` closes this only for requests that carry the agent's
+    token or name the caller;
+  - messages to other agents, which may run host commands themselves;
+  - `sac host exec` and `ssh` from inside the container, if it has SSH keys;
+  - `sac` started on the host itself, where nobody is asked.
+- Arguments after the listed elements are not checked.
+
 ### `~/.scitex/agent-container/config.yaml`
 
 Host-wide sac configuration. All keys optional; defaults shown.
@@ -645,10 +751,43 @@ Host-wide sac configuration. All keys optional; defaults shown.
 listen:
   host: 127.0.0.1        # bind interface for sac listen (loopback only)
   port: 7878             # host control-plane port
+  require_agent_tokens: false  # true: a request that acts on an agent must prove who asks
 
 a2a:
   port_range: [19000, 19999]   # range the auto-allocator picks from
 ```
+
+**`listen.require_agent_tokens`** — who asks `sac listen`:
+
+- `false` (default): names are taken as sent unless `listen.require_agent_tokens` is
+  on. A request with the host-wide key alone counts as the operator's or, if it has a
+  `caller` field, as that agent's. An agent's own token, when it is sent, decides.
+- `true`: starting, restarting, deleting, reading the transcript of, and sending to an
+  agent (`/agents…`), replacing its definition, and `POST /v1/host_exec` need an agent
+  token or the operator token. Otherwise the answer is 403 and says what to do.
+
+An agent gets its token at its start; agents started by an older version have none.
+Restart them all before you set this to `true`. The listener reads the setting at each
+request and says at its start which rule holds.
+
+The operator token is in `.operator-token/token` in the runtime folder
+(`~/.scitex/agent-container/runtime`), for the owner only. `sac listen` writes it at its
+start. The `sac` command on the host sends it by itself, to a listener on the same host;
+if it cannot read the file, it stops and says so. To change the token, delete the file and
+restart the listener. sac puts it into no container.
+
+What this does not cover:
+
+- An agent whose spec mounts the runtime folder or the whole home folder, or that may
+  run host commands, can read the operator token.
+- An agent that starts an agent without a recorded creator is recorded as its creator,
+  and a creator may replace the definition.
+- Messages to an agent's inbox (`message:send`, `/v1/notify`), handshakes, the
+  message permissions (`/v1/acl/…`), and the lists, status and exchanges that only
+  read: these go by the host-wide key.
+- The fleet page and other programs that send only the host-wide key: with `true` they
+  can no longer start, stop, restart, read or send. Neither can a listener that
+  `sac agents start --broker-self` starts inside a container.
 
 ### Skills
 

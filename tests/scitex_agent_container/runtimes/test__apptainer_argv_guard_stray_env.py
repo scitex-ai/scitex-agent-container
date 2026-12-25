@@ -180,14 +180,14 @@ def test_validate_is_a_no_op_on_the_repaired_shape():
     assert result is None
 
 
-def test_the_message_shows_the_exact_two_yaml_lines_to_write():
+def test_the_message_shows_the_two_yaml_lines_to_write():
     # Arrange — the operator is looking at a YAML list. Hand them the
     # lines, not a rule to apply.
     raw_args = INCIDENT
     # Act
     message = _message_for(raw_args)
     # Assert
-    assert "- --env\n    - SCITEX_CARDS_AGENT_ID=business" in message
+    assert "- --env\n    - SCITEX_CARDS_AGENT_ID=<value>" in message
 
 
 def test_the_message_explains_what_apptainer_does_with_it():
@@ -208,3 +208,12 @@ def test_the_message_names_the_agent_when_it_is_known():
     message = _message_for(raw_args, agent="business")
     # Assert
     assert "'business'" in message
+
+
+def test_the_message_names_the_variable_but_not_its_value():
+    # Arrange
+    raw_args = ["API_TOKEN=secret"]
+    # Act
+    message = _message_for(raw_args)
+    # Assert
+    assert ("API_TOKEN" in message, "secret" in message) == (True, False)

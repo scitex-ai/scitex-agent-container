@@ -61,6 +61,13 @@ import scitex_logging as slogging
 import yaml
 
 from scitex_agent_container.config import AgentConfig
+from scitex_agent_container.runtimes._pid_record import (
+    is_recorded_process,
+    record_pid,
+)
+from scitex_agent_container.runtimes._pid_record import (
+    proc_argv as _proc_argv,
+)
 
 log = slogging.getLogger(__name__)
 
@@ -147,13 +154,10 @@ def _process_alive(pid: int) -> bool:
     return True
 
 
-def _proc_argv(pid: int) -> list[str]:
-    """The kernel's own record of ``pid``'s argv, or ``[]`` if unreadable."""
-    try:
-        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
-    except OSError:  # stx-allow: fallback (reason: file system operation failure)
-        return []
-    return [part for part in raw.decode("utf-8", "replace").split("\0") if part]
+def _is_our_sidecar(config: AgentConfig, pid_path: Path, pid: int) -> bool:
+    return is_recorded_process(
+        pid_path, pid, lambda argv: str(config.config_path) in argv
+    )
 
 
 def _legacy_sidecar_pid(config: AgentConfig) -> int | None:
@@ -197,7 +201,7 @@ def _adopt_legacy_sidecar(config: AgentConfig, pid_path: Path) -> int | None:
         return None
     try:
         pid_path.parent.mkdir(parents=True, exist_ok=True)
-        pid_path.write_text(str(pid))
+        record_pid(pid_path, pid)
     except (
         OSError
     ) as exc:  # stx-allow: fallback (reason: file system operation failure)
@@ -250,7 +254,11 @@ def start_sidecar(
             ValueError,
         ):  # stx-allow: fallback (reason: file system operation failure)
             existing = -1
-        if existing > 0 and _process_alive(existing):
+        if (
+            existing > 0
+            and _process_alive(existing)
+            and _is_our_sidecar(config, pid_path, existing)
+        ):
             log.info(
                 "a2a sidecar for %s already running (pid=%d); skipping",
                 config.name,
@@ -325,7 +333,7 @@ def start_sidecar(
             log_fp.close()
 
     try:
-        pid_path.write_text(str(proc.pid))
+        record_pid(pid_path, proc.pid)
     except (
         OSError
     ) as exc:  # stx-allow: fallback (reason: file system operation failure)
@@ -389,7 +397,11 @@ def stop_sidecar(config: AgentConfig) -> bool:
             pass
         return _stop_legacy_sidecar(config)
 
-    if pid <= 0 or not _process_alive(pid):
+    if (
+        pid <= 0
+        or not _process_alive(pid)
+        or not _is_our_sidecar(config, pid_path, pid)
+    ):
         try:
             pid_path.unlink()
         except OSError:  # stx-allow: fallback (reason: file system operation failure)

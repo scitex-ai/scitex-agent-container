@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import signal
 
+import pytest
+
 from scitex_agent_container._lifecycle._orphan_mcp_cleanup import (
     kill_orphan_mcp_children,
 )
@@ -308,3 +310,39 @@ def test_kill_fn_raising_oserror_does_not_propagate() -> None:
     )
     # Assert — PID is still in the list; the helper completes cleanly.
     assert killed == [666]  # stx-allow: STX-NL001
+
+
+# ---------------------------------------------------------------------------
+# The log line — names the server, never its further arguments
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "cmdline,server",
+    [
+        (["/usr/bin/bun", "run", "x/mcp.ts", "--token", "s3cret"], "bun x/mcp.ts"),
+        (["/v/bin/python3", "-u", "-m", "my.mcp", "s3cret"], "python3 -m my.mcp"),
+        (["python3", "--token", "s3cret", "mcp.py"], "python3"),
+        (["node", "TOKEN=s3cret", "mcp.js"], "node"),
+        (["/v/bin/some-mcp", "s3cret"], "some-mcp"),
+        (["some-mcp --token s3cret"], "some-mcp"),
+    ],
+)
+def test_kill_log_names_the_server_but_no_further_argument(
+    caplog, cmdline, server
+) -> None:
+    # Arrange
+    orphan = _FakeProcess(pid=77, cmdline=cmdline, environ=_agent_env("alpha"))
+    # Act
+    with caplog.at_level("INFO"):
+        kill_orphan_mcp_children(
+            "alpha",
+            process_iter=lambda: [orphan],
+            kill_fn=_KillRecorder(),
+            self_pid=1,
+        )
+    # Assert
+    assert [record.getMessage() for record in caplog.records] == [
+        "orphan_mcp_cleanup: SIGKILL'd orphan MCP child pid=77 "
+        f"for agent 'alpha' (server={server!r})"
+    ]

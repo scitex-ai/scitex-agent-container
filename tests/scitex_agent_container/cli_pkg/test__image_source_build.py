@@ -279,6 +279,16 @@ def test_stage_build_context_excludes_pycache_from_staged_source(
     assert not (pkg / "__pycache__").exists()
 
 
+def test_stage_build_context_leaves_hook_logs_out(tmp_path, fake_pkg_root, fake_def):
+    # Arrange
+    (fake_pkg_root / "cli_pkg" / ".guard.sh.log").write_text("BLOCK someone\n")
+    dest = tmp_path / "staging"
+    # Act
+    isb.stage_build_context(fake_pkg_root, fake_def, dest)
+    # Assert
+    assert list(dest.rglob("*.log")) == []
+
+
 def test_stage_build_context_replaces_stale_generated_provenance_from_checkout(
     tmp_path, fake_def
 ):

@@ -314,6 +314,7 @@ def parse_failed_log(
 # ---------------------------------------------------------------------------
 
 _FAILED_JOB_CONCLUSIONS = {"failure", "cancelled", "timed_out", "startup_failure"}
+_CLEAR_RUN_CONCLUSIONS = {"success", "skipped", "neutral"}
 _RUN_ID_IN_LINK = re.compile(r"/actions/runs/(\d+)")
 
 
@@ -439,16 +440,8 @@ def explain_run(
     run_id: str, *, run_gh: GhRunner = run_gh, repo: Optional[str] = None
 ) -> RunFailures:
     """Fetch + distil every failing job of a single run."""
-    meta_raw = run_gh(
-        [
-            "run",
-            "view",
-            str(run_id),
-            *_repo_args(repo),
-            "--json",
-            "jobs,displayTitle,headBranch,conclusion,url,workflowName",
-        ]
-    )
+    fields = "jobs,displayTitle,headBranch,status,conclusion,url,workflowName"
+    meta_raw = run_gh(["run", "view", str(run_id), *_repo_args(repo), "--json", fields])
     try:
         meta = json.loads(meta_raw or "{}")
     except ValueError as exc:
@@ -466,7 +459,13 @@ def explain_run(
         if str(j.get("conclusion", "")).lower() in _FAILED_JOB_CONCLUSIONS
     ]
     if not failing:
-        return run
+        if meta.get("conclusion") in _CLEAR_RUN_CONCLUSIONS:
+            return run
+        raise CIWhyError(
+            f"run {run_id} did not succeed (status={meta.get('status')}, "
+            f"conclusion={meta.get('conclusion') or 'none'}), but none of its jobs "
+            f"is marked failed; see {run.url}"
+        )
 
     by_job = split_log_by_job(
         run_gh(["run", "view", str(run_id), *_repo_args(repo), "--log-failed"])

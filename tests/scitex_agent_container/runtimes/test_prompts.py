@@ -654,6 +654,15 @@ def test_resume_session_detector_matches_modal():
     assert result is True
 
 
+def test_resume_session_detector_matches_the_lower_case_footer():
+    # Arrange -- as Claude Code writes it since December 2026
+    pane = _RESUME_MODAL.replace("Enter to confirm", "enter to confirm")
+    # Act
+    result = _detect_resume_session(pane)
+    # Assert
+    assert result is True
+
+
 def test_resume_session_detector_no_match_on_plain_text():
     # Arrange
     content = "We recommend resuming from a summary later."
@@ -672,19 +681,17 @@ def test_resume_session_selects_full_as_is_keys():
     assert sent == ["2", "Enter"]
 
 
-def test_compose_pending_also_matches_resume_modal():
-    # Arrange — proves the conflict: the modal's "❯ 1." line satisfies the
-    # compose-pending-unsent pattern too, so priority ordering must decide.
+def test_compose_pending_ignores_the_selected_row_of_the_resume_modal():
+    # Arrange — "❯ 1." looks like typed text, but the footer marks a menu.
     pane = _RESUME_MODAL
     # Act
     result = _detect_compose_pending_unsent(pane)
     # Assert
-    assert result is True
+    assert result is False
 
 
 def test_resume_session_wins_over_compose_pending():
-    # Arrange — both detectors match; resume-session (priority 1) must win so
-    # the boot-drive selects the picker instead of submitting into it.
+    # Arrange — the boot-drive must select the picker, not submit into it.
     pane = _RESUME_MODAL
     # Act
     name = detect(pane)

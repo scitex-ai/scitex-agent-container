@@ -13,6 +13,7 @@ from typing import Callable
 from ._env_snapshot import env_snapshot_shell_line
 from ._host_cwd import resolve_host_cwd
 from ._target import exact_target
+from ._unscrolled import UnscrolledInput
 
 # Inter-keystroke delay inside send_keys() and settle delay before
 # Enter inside send_text_and_submit(). These defeat the race where
@@ -66,7 +67,7 @@ class TmuxPasteError(RuntimeError):
     """Raised when tmux cannot load or atomically paste a text buffer."""
 
 
-class TmuxManager:
+class TmuxManager(UnscrolledInput):
     """Helpers for tmux session lifecycle."""
 
     @staticmethod
@@ -96,6 +97,7 @@ class TmuxManager:
         venv: str = "",
         session_env: dict[str, str] | None = None,
         runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+        launch_prefix: str = "",
     ) -> bool:
         """Launch a command inside a new detached tmux session.
 
@@ -121,6 +123,8 @@ class TmuxManager:
                 real ``~/.claude/`` instead of the staged one).
                 The two SAC-owned diagnostic keys are consumed by this
                 launcher and are not forwarded to the pane.
+            launch_prefix: Shell words that run ``command``, such as
+                ``systemd-run --scope … --`` for a memory limit.
 
         Returns:
             True if the tmux session was created successfully.
@@ -159,9 +163,9 @@ class TmuxManager:
             f"cd '{workdir}' || exit 1\n"
             f"{venv_activate}"
             f"{env_exports}\n"
-            f"export CLAUDE_DISABLE_AUTO_UPDATE=1\n"
+            f"export DISABLE_AUTOUPDATER=1\n"
             f"{env_snapshot_shell_line(session_name)}"
-            f"exec {command}\n"
+            f"exec {f'{launch_prefix} ' if launch_prefix else ''}{command}\n"
         )
 
         # Apptainer launches (the TUI runtime wraps ``apptainer exec``
@@ -206,32 +210,12 @@ class TmuxManager:
         """Terminate a tmux session.
 
         Returns True only after the exact session and the identity-snapshotted
-        pane process group are both gone.
+        pane process group are both gone; otherwise the log names the reason.
         """
-        if not TmuxManager.exists(session_name):
-            return False
+        from ._stop_session import stop_session
 
-        pane_pid = TmuxManager.pane_pid(session_name)
-        if pane_pid is None:
-            return False
-        from ._process_group import (
-            capture_owned_process_tree,
-            terminate_owned_process_tree,
-        )
-
-        owned_processes = capture_owned_process_tree(pane_pid)
-        if not owned_processes:
-            return False
-        process_tree_dead = terminate_owned_process_tree(owned_processes)
-        subprocess.run(
-            ["tmux", "kill-session", "-t", exact_target(session_name)],
-            capture_output=True,
-            check=False,
-        )
-        from ._session_gone import wait_session_gone
-
-        return process_tree_dead and wait_session_gone(
-            session_name, exists=TmuxManager.exists
+        return stop_session(
+            session_name, exists=TmuxManager.exists, pane_pid=TmuxManager.pane_pid
         )
 
     @staticmethod

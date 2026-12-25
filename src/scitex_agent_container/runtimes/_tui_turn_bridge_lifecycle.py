@@ -23,10 +23,12 @@ from typing import Any, Callable
 
 from .._logging import get_logger
 from ..config import AgentConfig
+from ._pid_record import is_recorded_process, record_pid
 from ._tui_turn_bridge_port import (
     _PORT_FREE_TIMEOUT_S,
     _STOP_SIGTERM_GRACE_S,
     TurnBridgePortBusyError,
+    _pid_alive,
     await_bridge_release,
     ensure_port_free_or_raise,
     force_free_own_port,
@@ -103,6 +105,13 @@ def _state_dir(config: AgentConfig) -> Path:
 
 def _pid_path(config: AgentConfig) -> Path:
     return _state_dir(config) / PID_FILENAME
+
+
+def _is_our_bridge(config: AgentConfig, pid_path: Path, pid: int) -> bool:
+    config_path = str(getattr(config, "config_path", "") or "")
+    return is_recorded_process(
+        pid_path, pid, lambda argv: MODULE_PATH in argv and config_path in argv
+    )
 
 
 def start_turn_bridge(
@@ -225,7 +234,7 @@ def start_turn_bridge(
         return None
     pid = getattr(proc, "pid", None)
     if isinstance(pid, int):
-        _pid_path(config).write_text(str(pid), encoding="utf-8")
+        record_pid(_pid_path(config), pid)
     _logger().info(
         "tui-turn-bridge: started for %s on %s:%d (pid=%s)",
         config.name,
@@ -293,6 +302,14 @@ def stop_turn_bridge(
     ):  # stx-allow: fallback (reason: an unreadable/corrupt PID file is treated as "already stopped"; we still unlink it below so the next start is clean)
         pid = -1
     port = resolved_a2a_port(config)
+    if pid > 0 and _pid_alive(pid) and not _is_our_bridge(config, pid_path, pid):
+        # The number was given out again, e.g. after a reboot. Signal nothing.
+        _logger().warning(
+            "tui-turn-bridge: pid %d in %s is another process; dropping the file",
+            pid,
+            pid_path,
+        )
+        pid = -1  # the bridge itself may still hold the port: go on to the sweep
     if pid > 0:
         try:
             os.kill(pid, signal.SIGTERM)

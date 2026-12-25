@@ -20,7 +20,9 @@ from ..config import load_config
 from ._api_tree import get_api_tree
 from ._helpers import _json_flag, agent_name_complete
 
-_console_out = slogging.getConsole(__name__)
+# The transcript lines are the result of `sac agents tail`: shown at every log level.
+_console_out = slogging.getConsole(__name__, level=slogging.INFO)
+
 
 @click.command()
 @click.argument("capability")
@@ -163,7 +165,6 @@ def _tail_one(
     the local read path otherwise.
     """
     import json as _json
-    from pathlib import Path
 
     from .._state.registry import Registry
 
@@ -177,8 +178,10 @@ def _tail_one(
         render_rich(f"[red]Agent '{name}' not found in registry[/red]", __name__)
         return False
 
-    # state-dir layout: ~/.scitex/agent-container/runtime/<name>/session.jsonl
-    state_root = Path.home() / ".scitex" / "agent-container" / "runtime" / name
+    # state-dir layout: <runtime base>/<name>/session.jsonl
+    from .._runtime_paths import runtime_base_dir
+
+    state_root = runtime_base_dir() / name
     if (state_root / "opencode-serve.json").is_file():
         return _tail_one_opencode(name, state_root, lines, show_tools, as_json, prefix)
     transcript = state_root / "session.jsonl"

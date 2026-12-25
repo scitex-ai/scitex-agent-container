@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 
+import pytest
 import yaml
 
 from scitex_agent_container._lifecycle import _status as status_module
@@ -80,7 +82,7 @@ def test_a2a_status_does_not_infer_resolved_port_without_durable_claim() -> None
     }
 
 
-def _write_spec(parent: Path, name: str) -> Path:
+def _write_spec(parent: Path, name: str, **overrides: object) -> Path:
     spec_dir = parent / name
     spec_dir.mkdir(parents=True)
     path = spec_dir / "spec.yaml"
@@ -98,6 +100,7 @@ def _write_spec(parent: Path, name: str) -> Path:
                         "claude": {"model": "claude-sonnet-4-5"},
                         "health": {"enabled": True, "interval": 60},
                         "restart": {"policy": "on-failure", "max_retries": 3},
+                        **overrides,
                     }
                 ),
             }
@@ -124,6 +127,27 @@ def test_agent_status_preserves_configured_intent_when_runtime_probe_fails(
 
     # Assert
     assert result["a2a"]["configured_port"] == "auto"
+
+
+@pytest.mark.parametrize(
+    ("harness", "email"), [("hermes", None), ("anthropic", "host@example.com")]
+)
+def test_only_a_claude_agent_shows_the_claude_account_of_the_host(
+    tmp_path: Path, env_save_restore, harness: str, email: str | None
+) -> None:
+    # Arrange
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".claude.json").write_text(
+        json.dumps({"oauthAccount": {"emailAddress": "host@example.com"}})
+    )
+    env_save_restore.set("HOME", str(home))
+    registry = Registry(registry_dir=tmp_path / "registry")
+    registry.add("worker", str(_write_spec(tmp_path, "worker", harness=harness)), "w")
+    # Act
+    result = status_module.agent_status("worker", registry=registry)
+    # Assert
+    assert result["account_email"] == email
 
 
 def test_remote_instance_status_exposes_resolved_a2a_contract() -> None:

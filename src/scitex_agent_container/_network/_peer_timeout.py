@@ -34,7 +34,12 @@ from __future__ import annotations
 
 from .peer import PeerError
 
-__all__ = ["PeerTimeoutPending", "interpret_timeout_body", "TIMEOUT_STATUS"]
+__all__ = [
+    "PeerTimeoutPending",
+    "TurnNotDeliveredError",
+    "interpret_timeout_body",
+    "TIMEOUT_STATUS",
+]
 
 # Discriminator the runner stamps into the honest 504 body. Its presence
 # is how the sender knows a 504 carries the structured "wait elapsed,
@@ -111,6 +116,10 @@ class PeerTimeoutPending(PeerError):
         self.raw_body = raw_body
         self.exchange_id = exchange_id
         self.poll_hint = poll_hint
+
+
+class TurnNotDeliveredError(PeerError):
+    """The peer accepted the turn, then recorded that it was not delivered."""
 
 
 class _ProbeTransportError(PeerError):

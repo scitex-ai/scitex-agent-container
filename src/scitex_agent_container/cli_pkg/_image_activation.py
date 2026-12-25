@@ -23,8 +23,7 @@ _VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 LAYERS = ("base", "scitex", "proxy")
 
 
-def _link_paths(containers_dir: Path, layer: str) -> tuple[Path, Path]:
-    image_name = f"sac-{layer}"
+def _link_paths(containers_dir: Path, image_name: str) -> tuple[Path, Path]:
     layer_dir = containers_dir / image_name
     return layer_dir / f"{image_name}.sif", containers_dir / f"{image_name}.sif"
 
@@ -90,8 +89,14 @@ def _version_from_name(layer: str, name: str) -> str:
     return name[len(prefix) : -len(".sif")]
 
 
-def _activate_unlocked(containers_dir: Path, layer: str, target: Path) -> None:
-    inner, top = _link_paths(containers_dir, layer)
+def live_target(containers_dir: Path, image_name: str) -> Path | None:
+    """The file both live links of an image name; None before its first build."""
+    return _resolved_live_target(*_link_paths(containers_dir, image_name))
+
+
+def activate_unlocked(containers_dir: Path, image_name: str, target: Path) -> None:
+    """Point both live links at *target*; the caller holds the build lock."""
+    inner, top = _link_paths(containers_dir, image_name)
     current = _resolved_live_target(inner, top)
     before_inner = _link_state(inner)
     before_top = _link_state(top)
@@ -103,7 +108,7 @@ def _activate_unlocked(containers_dir: Path, layer: str, target: Path) -> None:
 
     try:
         _atomic_symlink(inner, target.name)
-        _atomic_symlink(top, f"sac-{layer}/{target.name}")
+        _atomic_symlink(top, f"{image_name}/{target.name}")
         if inner.resolve(strict=True) != resolved_target:
             raise RuntimeError(f"inner live link did not activate {target}")
         if top.resolve(strict=True) != resolved_target:
@@ -127,7 +132,7 @@ def switch_layer_version(containers_dir: Path, layer: str, version: str) -> str:
     with image_build_lock(layer_dir, layer=layer):
         if target.is_symlink() or not target.is_file():
             raise FileNotFoundError(f"SAC {layer} version {version} not found: {target}")
-        _activate_unlocked(containers_dir, layer, target)
+        activate_unlocked(containers_dir, image_name, target)
     return version
 
 
@@ -138,7 +143,7 @@ def rollback_layer(containers_dir: Path, layer: str) -> str:
     containers_dir = Path(containers_dir)
     image_name = f"sac-{layer}"
     layer_dir = containers_dir / image_name
-    inner, top = _link_paths(containers_dir, layer)
+    inner, top = _link_paths(containers_dir, image_name)
     with image_build_lock(layer_dir, layer=layer):
         current = _resolved_live_target(inner, top)
         if current is None:
@@ -165,8 +170,14 @@ def rollback_layer(containers_dir: Path, layer: str) -> str:
                 f"no older SAC {layer} image available (current: {version})"
             )
         previous = artifacts[current_index + 1]
-        _activate_unlocked(containers_dir, layer, previous)
+        activate_unlocked(containers_dir, image_name, previous)
     return _version_from_name(layer, previous.name)
 
 
-__all__ = ["LAYERS", "rollback_layer", "switch_layer_version"]
+__all__ = [
+    "LAYERS",
+    "activate_unlocked",
+    "live_target",
+    "rollback_layer",
+    "switch_layer_version",
+]

@@ -41,6 +41,14 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import scitex_logging as slogging
+
+from .._account.claude_tokens import stored_token_file
+from .._state._claude_token_file import (
+    TOKEN_ENV,
+    declared_token_file,
+    read_token_file,
+)
 from ..config import AgentConfig
 from ._apptainer_auth_bind import (  # noqa: F401 (re-export — see module docstring)
     CredentialExpiredError,
@@ -62,6 +70,8 @@ from ._apptainer_provider import (
 )
 from ._apptainer_provider_cfg import provider_config_dir_flags
 from ._to_home_overlay import resolve_container_home
+
+logger = slogging.getLogger(__name__)
 
 
 def _transcript_home(config: AgentConfig) -> Path | None:
@@ -154,7 +164,22 @@ def auth_argv(config: AgentConfig, state_dir: Path) -> list[str]:
     # Still forward the pay-per-token env below (harmless; the OAuth file
     # wins for Pro/Max).
     claude_spec = getattr(config, "claude", None)
+
+    # A long-lived token (spec.claude.token_file) needs no credentials bind.
+    # The host's API keys are NOT forwarded: Claude Code would prefer them.
+    # ``redact_secret_env_to_file`` moves the value out of argv.
+    token_file = declared_token_file(claude_spec)
+    if token_file is not None:
+        return argv + ["--env", f"{TOKEN_ENV}={read_token_file(token_file)}"]
+
     designated = str(getattr(claude_spec, "credentials_file", "") or "").strip()
+    account = str(getattr(claude_spec, "account", "") or "").strip()
+    stored = None if designated else stored_token_file(account)
+    if stored is not None:
+        # The account's one-year token needs no redirect either, so Claude
+        # reads the agent's own home.
+        return argv + ["--env", f"{TOKEN_ENV}={read_token_file(stored)}"]
+
     if designated:
         for auth_env in ("ANTHROPIC_API_KEY", "SAC_ANTHROPIC_API_KEY"):
             val = os.environ.get(auth_env)
@@ -278,6 +303,15 @@ def auth_argv(config: AgentConfig, state_dir: Path) -> list[str]:
     # so it finds .credentials.json inside it.
     bind_src = cred_file.parent
     bind_dest = "/tmp/sac-claude"
+    logger.warning(
+        "%s: Claude reads its role, skills and settings from %s, not from the "
+        "agent's own home, and keeps its conversations there. To use the "
+        "agent's own: `sac accounts add-token %s`, then set "
+        "spec.claude.account to that name.",
+        config.name,
+        bind_src,
+        account or "NAME",
+    )
 
     argv += [
         "--bind",

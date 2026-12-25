@@ -1,15 +1,21 @@
 """Tests for ``runtimes/_apptainer_codex_exec`` — the in-container codex shim.
 
 Only the pure half is exercised here (the MCP translation and the binary
-resolution); ``execv`` replaces the process and is not called by a test.
+resolution). ``execv`` replaces the process, so the one test that needs it
+starts the shim as a program of its own, with ``cat`` in the place of Codex.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 from scitex_agent_container.runtimes._apptainer_codex_exec import (
     CODEX_BIN_ENV,
+    _hidden_argv,
     adapt_hook_commands,
     inherited_env_names,
     mcp_overrides,
@@ -296,3 +302,63 @@ def test_mcp_env_vars_include_the_inherited_pane_names():
     seen = _flags([document], {"SCITEX_STORE_DSN": "postgresql://example/db"})
     # Assert
     assert seen["mcp_servers.tg.env_vars"] == '["CCT_AGENT_ID", "SCITEX_STORE_DSN"]'
+
+
+def _program(folder: Path) -> Path:
+    path = folder / "bin/codex"
+    path.parent.mkdir(parents=True)
+    path.write_text("#!/bin/sh\n")
+    path.chmod(0o755)
+    (path.parent / "codex-code-mode-host").write_text("helper")
+    return path
+
+
+def _started(argv: list[str]) -> Path:
+    return Path(argv[argv.index("--") + 1])
+
+
+def test_a_sealed_codex_runs_from_a_copy_outside_the_hidden_folder(tmp_path):
+    # Arrange
+    program = _program(tmp_path / "venv")
+    # Act
+    argv = _hidden_argv([str(program), "resume"], [str(tmp_path / "venv")])
+    # Assert
+    assert not _started(argv).is_relative_to(tmp_path / "venv")
+
+
+def test_the_copy_of_a_package_has_its_helper_programs(tmp_path):
+    # Arrange
+    program = _program(tmp_path / "package")
+    (tmp_path / "package/codex-package.json").write_text("{}")
+    # Act
+    argv = _hidden_argv([str(program)], ["/x"])
+    # Assert
+    assert _started(argv).with_name("codex-code-mode-host").is_file()
+
+
+def test_every_path_to_hide_reaches_the_mask(tmp_path):
+    # Arrange
+    program = _program(tmp_path / "package")
+    # Act
+    argv = _hidden_argv([str(program), "resume"], ["/state/a", "/opt/venv-sac"])
+    # Assert
+    assert argv[3:8] == ["--hide", "/state/a", "--hide", "/opt/venv-sac", "--"]
+
+
+def test_the_task_file_becomes_the_input_of_codex(tmp_path):
+    # Arrange
+    task = tmp_path / "task.md"
+    task.write_text("Count the files.")
+    module = "scitex_agent_container.runtimes._apptainer_codex_exec"
+    argv = [sys.executable, "-m", module, "--stdin", str(task), "--"]
+    # Act
+    done = subprocess.run(
+        argv,
+        env={**os.environ, CODEX_BIN_ENV: "/bin/cat"},
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # Assert
+    assert done.stdout == "Count the files."

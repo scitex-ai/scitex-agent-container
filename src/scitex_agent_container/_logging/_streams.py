@@ -74,17 +74,14 @@ def render_rich(
     level : str
         One of ``info``/``warning``/``error``/``success``.
 
-        COLOUR IS NOT SEVERITY — READ THIS BEFORE CALLING. Rich
-        markup (``[red]``/``[yellow]``/``[green]``) only tints the
-        glyphs; the record's level is this argument, and the default
-        ``"info"`` is filtered whenever ``SCITEX_LOGGING_LEVEL`` is
-        raised above INFO. Every ``[red]`` failure line MUST pass
-        ``level="error"`` (and every ``[yellow]`` heads-up
-        ``level="warning"``), or the failure exits non-zero with
-        EMPTY stdout/stderr — the silent-exit-1 class of incident.
-        Audit 2026-10-19: the stop/restart/start lifecycle paths were
-        fixed to pass explicit levels; ~460 remaining call sites still
-        rely on the default and go quiet above INFO.
+        It is always shown: this text is the answer that the caller of a
+        command asked for, not a message about the run, so a raised
+        ``SCITEX_LOGGING_LEVEL`` does not hide it. Until 2026-12-24 it did,
+        and ``sac agents list NAME`` printed nothing in such a shell.
+
+        COLOUR IS NOT SEVERITY. Rich markup only tints the glyphs; the
+        record's level is this argument. A failure line passes
+        ``level="error"``, a heads-up ``level="warning"``.
     width : int | None
         Render width. ``None`` (default) keeps the previous behaviour —
         a fresh default-width console. Pass the caller's console width
@@ -100,7 +97,8 @@ def render_rich(
     lines = console.render_lines(renderable, console.options, pad=False)
     text = "\n".join("".join(segment.text for segment in line) for line in lines)
     with _STREAM_LOCK:
-        logger = slogging.getConsole(f"{name}.console", level=slogging.get_level())
+        shown_from = min(slogging.get_level(), slogging.INFO)
+        logger = slogging.getConsole(f"{name}.console", level=shown_from)
         for handler in logger.handlers:
             formatter = handler.formatter
             if formatter is not None and not isinstance(

@@ -237,6 +237,11 @@ class OpenAISessionRuntime(RuntimeBase):
             return None
         return getter(config)
 
+    def wait_for_teardown(self, config: AgentConfig) -> None:
+        inner = self._container_runtime_for(config)
+        if hasattr(inner, "wait_for_teardown"):
+            inner.wait_for_teardown(config)
+
     def logs(self, config: AgentConfig, lines: int = 50) -> str:
         """Prefer the rendered ``session.jsonl`` tail (host-side via
         /state bind-mount). Fall through to ``docker logs --tail N``

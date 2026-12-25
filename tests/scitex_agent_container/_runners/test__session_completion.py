@@ -1047,7 +1047,8 @@ class _FakeSDKClient:
         return False
 
     async def query(self, text: str) -> None:
-        self.queries.append(text)
+        async for message in text:
+            self.queries.append(message["message"]["content"])
 
     async def interrupt(self) -> None:
         pass

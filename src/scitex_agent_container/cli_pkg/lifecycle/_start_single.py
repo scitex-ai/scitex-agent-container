@@ -23,7 +23,9 @@ from ..._creds import NoHealthyAccountError
 from ..._lifecycle._start_decline import DECLINE_SENTINEL
 from ..._lifecycle._start_outcome import KIND_ALREADY_RUNNING, outcome_kind
 from ..._lifecycle.lifecycle import agent_start
+from ..._lifecycle._worktree_policy import WorktreePolicyError
 from ..._logging import get_logger, render_content, render_rich, write_stream
+from ..._state._store_not_ready import not_ready_message
 from ...config import load_config
 from ...config._host import resolve_hostname
 from ...config._resolve import AmbiguousAgent, resolve_with_prefix
@@ -446,7 +448,8 @@ def run_single_targets(
                     system_msg(str(exc), style="red")
             except Exception as exc:
                 any_error = True
-                message = str(exc)
+                store_message = not_ready_message(exc)
+                message = store_message or str(exc)
                 if isinstance(exc, (FileNotFoundError, AmbiguousAgent)):
                     # Operator order (card
                     # sac-attach-agent-name-hints-20260919): a miss
@@ -470,9 +473,14 @@ def run_single_targets(
                             "dry_run": dry_run,
                         }
                     )
+                elif store_message:
+                    # Verbatim: the logger could wrap or drop the command.
+                    write_stream(f"{raw_target}: {message}", sys.stderr, flush=True)
                 else:
                     system_msg(f"{raw_target}: {message}", style="red")
-                    traceback.print_exc()
+                    # A refused workdir is an answer, not a crash.
+                    if not isinstance(exc, WorktreePolicyError):
+                        traceback.print_exc()
     # Non-zero on a real failure OR on a shown-and-refused interactive launch
     # (nothing started without --yes) — so scripts/operators see it clearly.
     if any_error or refused:

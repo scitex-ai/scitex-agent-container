@@ -76,6 +76,10 @@ def run_launch_gate(config: Any, argv: list[str], *, state_dir: Path) -> None:
     if launch_sif is not None:
         reconcile_overlay_venv_for_launch(config, launch_sif, state_dir)
 
+    from ._overlay_mount_points import prepare_mount_points
+
+    prepare_mount_points(argv)
+
     from ._private_python_gate import assert_private_python_runs
 
     assert_private_python_runs(config, argv)
@@ -88,8 +92,11 @@ def run_launch_gate(config: Any, argv: list[str], *, state_dir: Path) -> None:
     # credential that argv/profile assembly only STAGED (_listen.agent_tokens).
     # Past the dry-run return and the duplicate-session guard by construction
     # of this module, so `explain` / `--dry-run` never rotate a live token.
+    # The Codex login of the agent's home changes here for the same reason.
     from .._listen.agent_tokens import commit_agent_token
+    from ._apptainer_codex_env import prepare_codex_home
 
+    prepare_codex_home(config, state_dir)
     commit_agent_token(config.name, state_dir=state_dir)
 
 

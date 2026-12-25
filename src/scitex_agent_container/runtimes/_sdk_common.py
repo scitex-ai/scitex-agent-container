@@ -42,6 +42,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .._state._claude_token_file import TOKEN_ENV
 from ._provider_common import project_runtime_root, resolve_agent_workspace
 from ._sdk_channels import apply_channels, merge_home_mcp_servers
 
@@ -189,7 +190,8 @@ def provision_anthropic_auth() -> str:
     ``ANTHROPIC_API_KEY``. If SAC is unset, ``ANTHROPIC_API_KEY`` is
     popped. See the module-level comment for *why*.
 
-    Step 2: pick a path, in precedence order:
+    Step 2: pick a path, in precedence order (``CLAUDE_CODE_OAUTH_TOKEN``
+    from ``spec.claude.token_file`` comes before all of them):
 
     1. ``~/.claude/.credentials.json`` exists → ``"credentials_file"``
        (Pro/Max OAuth, flat-rate; SDK reads the file directly).
@@ -201,6 +203,11 @@ def provision_anthropic_auth() -> str:
     # auto-reads it; a stale dotfiles export must not survive past
     # this point regardless of which path we pick below.
     os.environ.pop("ANTHROPIC_API_KEY", None)
+
+    # A long-lived token (spec.claude.token_file) is the spec's own choice.
+    # Claude Code reads it itself and prefers it to a credentials file.
+    if os.environ.get(TOKEN_ENV):
+        return "oauth_token_env"
 
     # Resolve the credentials path at CALL time (not import time) so it
     # honours the current ``CLAUDE_CONFIG_DIR`` / ``HOME`` — the apptainer

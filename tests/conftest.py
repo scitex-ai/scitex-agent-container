@@ -4,12 +4,9 @@ An empty conftest.py at tests/ is the canonical SciTeX
 convention (audit-project PS208) — it pins the pytest
 rootdir and gives downstream fixtures a home.
 
-Also wires subprocess + parallel coverage at module-import time so
-child Python interpreters spawned via `subprocess.run(...)` are
-included in the coverage report. `os.environ.setdefault` would be a
-no-op here because pytest-cov has already set `COVERAGE_FILE` to a tmp
-dir by the time this conftest is loaded — force-set is required. See
-~/proj/scitex-dev/src/scitex_dev/_skills/general/05_development_06_subprocess-coverage.md.
+Coverage of child interpreters is a setting in pyproject.toml
+(`[tool.coverage.run] patch`). Nothing here writes into site-packages or
+changes a COVERAGE_* variable, which belong to the caller.
 """
 
 from __future__ import annotations
@@ -21,18 +18,7 @@ from typing import Iterator
 
 import pytest
 
-from tests._subprocess_coverage import ensure_subprocess_coverage_shim
-
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
-
-# Pin coverage's data file under tests/results/coverage/ (keeps the repo
-# root clean) and point process_startup at our pyproject so child
-# interpreters configure themselves correctly. COVERAGE_FILE is absolute
-# so every child writes here regardless of its working directory.
-_COVERAGE_DIR = _PROJECT_ROOT / "tests" / "results" / "coverage"
-_COVERAGE_DIR.mkdir(parents=True, exist_ok=True)
-os.environ["COVERAGE_PROCESS_START"] = str(_PROJECT_ROOT / "pyproject.toml")
-os.environ["COVERAGE_FILE"] = str(_COVERAGE_DIR / ".coverage")
 
 # incident-local-heavy-build: `sac image build` self-demotes its own
 # process (CPU nice 19 + IO best-effort lowest) by default, and demotion
@@ -86,6 +72,41 @@ os.environ.setdefault("SAC_BUILD_NO_NICE", "1")
 # their own setenv/delenv helpers (tests/.../runtimes/test__mcp_spec_env.py)
 # and never consult the ambient one, so the guard keeps its own coverage.
 os.environ.pop("SAC_SPEC_ENV_KEYS", None)
+
+# --- NEVER let a test act as the agent that runs it -------------------------
+# Inside a sac agent these names point at the REAL agent definitions and at the
+# live `sac listen`, with a credential for it. Measured 2026-12-23: a run in an
+# agent's container asked for a start of all 31 defined agents and sent requests
+# to the live listener. All of it was refused, but nothing in the suite had
+# prevented it. CI has none of these names.
+for _name in (
+    "SAC_AGENT_TOKEN",
+    "SAC_ANTHROPIC_API_KEY",
+    "SAC_INSTANCE_UUID",
+    "SAC_LISTEN_BASE_URL",
+    "SAC_LISTEN_BEARER",
+    "SAC_NAME",
+    "SCITEX_AGENT_CONTAINER_AGENT",
+    "SCITEX_AGENT_CONTAINER_MODEL",
+    "SCITEX_AGENT_CONTAINER_YAML_DIRS",
+    "SCITEX_DIR",
+):
+    os.environ.pop(_name, None)
+
+# --- NEVER let a test read the REAL secrets ---------------------------------
+# Without this name sac reads the secret files under $HOME. On a self-hosted
+# runner that is the operator's own home: measured 2026-12-24, one host loaded
+# and decrypted them about 20 times in 40 seconds while two test jobs ran. The
+# values then sit in processes of a public repository's tests, and every load
+# waits for the one gpg agent of the host. A path that does not exist means "no
+# secret files"; a test that needs some names its own.
+os.environ["SAC_SECRETS_ENVRC"] = "/nonexistent/tests-read-no-secrets"
+
+# --- NEVER let a test read the operator's shared agent folder ---------------
+# A Hermes profile takes skills and MCP servers from
+# ``~/.scitex/agent-container/.agents``; on a self-hosted runner that is real.
+# A path that does not exist means "no shared folder".
+os.environ["SAC_AGENTS_DIR"] = "/nonexistent/tests-have-no-shared-agent-folder"
 
 # --- NEVER let a test drive the LIVE listen watchdog ----------------------
 # `scripts/systemd/sac-listen-health-probe.sh` persists a FAILURE LEDGER at
@@ -305,8 +326,6 @@ os.environ["SAC_LISTEN_POLLER_LOOPS_DISABLED"] = "1"
 # what it replaces, and it says the true thing — a `--json` surface
 # promises stdout is EXACTLY one JSON document.
 
-
-ensure_subprocess_coverage_shim()
 
 # Expose shared no-mocks helpers (subprocess_shim, env_save_restore,
 # ssh_exec_shim, ssh_http_shim, dead_port) as session-wide fixtures so any test

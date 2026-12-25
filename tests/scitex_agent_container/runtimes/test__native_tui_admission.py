@@ -11,7 +11,10 @@ from scitex_agent_container._lifecycle._stop import agent_restart
 from scitex_agent_container._state.registry import Registry
 from scitex_agent_container.config import AgentConfig
 from scitex_agent_container.runtimes._apptainer_provider import ProviderEnvError
-from scitex_agent_container.runtimes._native_tui_admission import preflight_native_tui
+from scitex_agent_container.runtimes._native_tui_admission import (
+    preflight_native_tui,
+    preflight_native_tui_from_config_path,
+)
 from scitex_agent_container.runtimes.tui_session import TuiSessionRuntime
 from tests.scitex_agent_container._helpers.explicit_spec import explicit_doc
 
@@ -317,3 +320,32 @@ def test_rejected_default_restart_preserves_the_registry_row(rejected_default_re
     current = registry.get("resident-native")
     # Assert
     assert current == registered
+
+
+def test_a_restart_takes_one_of_several_codex_accounts(
+    tmp_path: Path, env_save_restore
+) -> None:
+    # Arrange -- no account is stored, so nothing is asked over the network.
+    _native_config(tmp_path, env_save_restore)
+    engine = {
+        "model": "gpt-6.1-sol",
+        "subscription": {"provider": "openai", "account": "openai:*"},
+    }
+    doc = explicit_doc(
+        {
+            "harness": "codex",
+            "runtime": "tui",
+            "workdir": str(tmp_path),
+            "claude": {"model": ""},
+            "engine": "any",
+            "engines": {"any": engine},
+        }
+    )
+    spec = tmp_path / "several-accounts/spec.yaml"
+    spec.parent.mkdir()
+    spec.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    # Act
+    refusal = pytest.raises(RuntimeError, match="no Codex account under")
+    # Assert
+    with refusal:
+        preflight_native_tui_from_config_path(str(spec))

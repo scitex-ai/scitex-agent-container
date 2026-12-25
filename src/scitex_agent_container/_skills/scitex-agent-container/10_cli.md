@@ -66,8 +66,8 @@ from.
 ```bash
 sac agents list                         # All registered agents + liveness (table)
 sac agents list --json                  # Machine-readable
-sac agents list --capability X          # Filter by capability label
-sac agents list --machine Y             # Filter by machine label
+sac agents list --capability X --machine Y  # Filter by label
+sac agents list-activity                # What agents do now, also outside sac
 sac agents status [name]                # Per-agent status (heartbeat, session id, quota), or fleet view
 sac agents status [name] --json         # Same, JSON
 sac agents tail <name> [-n LINES]       # Render session.jsonl (user / assistant / tool / result events)
@@ -82,7 +82,7 @@ sac agents show-identity --json         # JSON facts; secret values are never pr
 ## Interact (send a follow-up)
 
 ```bash
-sac agents send --yes <name> "<prompt>"          # Follow-up to a live agent
+sac agents send --yes <name> "<prompt>" # Live agent; busy Claude: --queue
 ```
 
 Uses HTTP to the live agent, directly or through host listen; never a host-side `claude --resume`. A valid HTTP 202 means accepted, still pending: follow the returned exchange poll hint before claiming completion. Source and controls: `cli_pkg/send_cmds.py`, `tests/scitex_agent_container/cli_pkg/test_send_cmds.py`.
@@ -189,7 +189,7 @@ Run `sac list-python-apis -vv` for the full signature tree.
 
 ## See also
 
-- `01_config-v3.md` — the YAML schema the CLI consumes
+- `60_config-v3.md` — the YAML schema the CLI consumes
 - `40_troubleshooting.md` — common launch failures
 
 ## Policy projection preview

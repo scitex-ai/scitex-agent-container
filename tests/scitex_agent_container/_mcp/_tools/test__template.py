@@ -498,5 +498,19 @@ def test_the_public_scaffold_renderer_is_the_canonical_template() -> None:
     rendered = render_minimal_spec(name="x", host="h")
     # Assert
     assert rendered == _TEMPLATES["minimal"].format(
-        name="x", host="h", credentials_files="[]", overlay='""'
+        name="x",
+        host="h",
+        home=str(Path.home()),
+        credentials_files="[]",
+        overlay='""',
     )
+
+
+def test_the_rendered_spec_mounts_its_own_workdir(dry_run_result: dict) -> None:
+    """A workdir without a bind gives a spec that cannot start."""
+    # Arrange
+    spec = yaml.safe_load(dry_run_result["yaml"])["spec"]
+    # Act
+    workdir = spec["workdir"]
+    # Assert
+    assert f"{workdir}:{workdir}:rw" in spec["apptainer"]["binds"]

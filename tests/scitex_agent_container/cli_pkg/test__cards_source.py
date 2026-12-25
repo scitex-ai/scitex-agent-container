@@ -8,7 +8,7 @@ import pytest
 
 from scitex_agent_container.cli_pkg import _cards_source as source
 
-EXPECTED_CARDS_COMMIT = "1a3815aac3b4162cf3adea29344deea280d3aab8"
+EXPECTED_CARDS_COMMIT = "881d8f9d43253b72bee121ef9973d6e387b371ab"
 
 
 def test_canonical_cards_source_pin_is_the_merged_commit():

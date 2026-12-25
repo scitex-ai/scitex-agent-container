@@ -13,6 +13,7 @@ from __future__ import annotations
 import click
 
 from ._agent_prune_claude import prune_claude as _prune_claude_impl
+from ._agents_convert_history import register as _register_convert_history
 from ._agents_restore_worktree import register as _register_restore_worktree
 from ._create import create as _create_impl
 from ._explain import explain as _explain_impl
@@ -72,6 +73,7 @@ class _AgentsGroup(HelpRecursiveGroup):
                 "reconcile",
                 "restart-login-expired",
                 "resume-rate-limited",
+                "check-screens",
                 "relocate",
                 "reconcile-turn-bridge",
                 "rename",
@@ -85,6 +87,7 @@ class _AgentsGroup(HelpRecursiveGroup):
             "Inspect",
             [
                 "list",
+                "list-activity",
                 "status",
                 "health",
                 "show-auth-status",
@@ -111,6 +114,8 @@ class _AgentsGroup(HelpRecursiveGroup):
                 "scratch-migrate",
                 "link-specs",
                 "restore-worktree",
+                "convert-history",
+                "install-converter",
                 "provision-cards-notify",
                 "receive-cards-store-credential",
                 "sync-cards-store-credential",
@@ -200,6 +205,11 @@ from ._agents_resume_rate_limited import (  # noqa: E402
 )
 
 _register_resume_rate_limited(agent_group)
+# `check-screens`: sessions that stand still at a menu, also those that sac did
+# not start. The three commands above see only agents of sac.
+from ._agents_check_screens import register as _register_check_screens  # noqa: E402
+
+_register_check_screens(agent_group)
 # `auth-audit` — READ-ONLY comparison of the shipped auth verdict against the
 # pane's LAYOUT. It exists because `auth-status` flags WORKING agents: a banner
 # is the last thing an agent RENDERED, not proof it is broken now, so an agent
@@ -278,6 +288,11 @@ _register_relocate(agent_group)
 
 # Polysemous noun-leaves (allowed under noun groups by §1 loosening)
 agent_group.add_command(_rebind(_status_impl, "list"))
+# `list-activity`: what each agent does now, also those outside sac. Its own leaf:
+# `list` answers what sac has registered, and other hosts parse its JSON.
+from ._agents_list_activity import register as _register_list_activity  # noqa: E402
+
+_register_list_activity(agent_group)
 # `status` is a muscle-memory alias for `list` — the top-level CLI
 # help text + the README example call out `sac agents status`, and
 # operators expect it to exist (foundation-polish bug 2).
@@ -341,6 +356,7 @@ from ._agents_link_specs import register as _register_link_specs  # noqa: E402
 _register_link_specs(agent_group)
 
 _register_restore_worktree(agent_group)
+_register_convert_history(agent_group)
 # `migrate-layers` — step 3 of the to_home_layers migration: write into each
 # spec the ``to_home`` cascade it ALREADY resolves, so what an agent inherits
 # is readable from the spec instead of only derivable by re-running the

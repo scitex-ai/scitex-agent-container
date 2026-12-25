@@ -55,6 +55,7 @@ CROSS_PACKAGE_IMPORTS = [
     'scitex_dev._core.config',
     'scitex_dev._core.discovery',
     'scitex_dev._ecosystem._skills.skills',
+    'scitex_dev.cli',
     'scitex_dev.ecosystem',
     'scitex_dev.home',
     'scitex_dev.hooks',

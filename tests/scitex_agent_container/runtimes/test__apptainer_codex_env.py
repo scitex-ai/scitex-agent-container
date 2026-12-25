@@ -10,15 +10,19 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from scitex_agent_container.config import AgentConfig
 from scitex_agent_container.runtimes._apptainer_codex_env import (
     _codex_sdk_routing_flags,
+    codex_env_flags,
     preflight_subscription,
-    sync_subscription_auth,
+    prepare_codex_home,
 )
+from scitex_agent_container.runtimes._apptainer_provider import ProviderEnvError
 
 
-def test_selected_subscription_account_is_copied_to_private_codex_home(
+def test_selected_subscription_account_is_linked_into_codex_home(
     tmp_path: Path, env_save_restore
 ) -> None:
     # Arrange
@@ -38,14 +42,11 @@ def test_selected_subscription_account_is_copied_to_private_codex_home(
     config.subscription_provider = "openai"
     config.subscription_account = "openai:account-one"
     destination_home = tmp_path / "agent-codex-home"
+    env_save_restore.set("CODEX_HOME", str(destination_home))
     # Act
-    destination = sync_subscription_auth(config, destination_home)
+    prepare_codex_home(config, tmp_path / "state")
     # Assert
-    assert (
-        destination,
-        destination.read_bytes() if destination else b"",
-        os.stat(destination).st_mode & 0o777 if destination else 0,
-    ) == (destination_home / "auth.json", b'{"auth_mode":"chatgpt"}', 0o600)
+    assert (destination_home / "auth.json").resolve() == source.resolve()
 
 
 def test_headless_subscription_preserves_model_provider_and_reasoning_effort() -> None:
@@ -94,10 +95,11 @@ def test_preflight_executes_the_exact_declared_model_with_selected_auth(
     config.reasoning_effort = "ultra"
     config.service_tier = "fast"
     config.max_context_tokens = 196000
-    seen: list[tuple[list[str], str]] = []
+    seen: list[tuple[list[str], bytes]] = []
 
     def run(argv, **kwargs):
-        seen.append((argv, kwargs["env"]["CODEX_HOME"]))
+        login = Path(kwargs["env"]["CODEX_HOME"]) / "auth.json"
+        seen.append((argv, login.read_bytes()))
         return SimpleNamespace(returncode=0, stdout="OK\n", stderr="")
 
     # Act
@@ -115,7 +117,7 @@ def test_preflight_executes_the_exact_declared_model_with_selected_auth(
         argv[argv.index("-s") + 1],
     ) == (
         "gpt-5.6-sol",
-        str(tmp_path / "state" / "codex-home"),
+        source.read_bytes(),
         [
             'model_provider="openai"', 'service_tier="fast"',
             'model_context_window=196000', 'model_reasoning_effort="ultra"',
@@ -148,3 +150,125 @@ def test_preflight_fixture_preserves_an_inherited_external_auth_file(
     )
     # Assert
     assert external_auth.read_bytes() == sentinel
+
+
+def _subscription_agent(home: Path) -> AgentConfig:
+    """An agent on a collected subscription login below ``home``."""
+    source = home / ".scitex/agent-container/accounts/openai/account-one/auth.json"
+    source.parent.mkdir(parents=True)
+    source.write_text('{"auth_mode":"chatgpt"}', encoding="utf-8")
+    config = AgentConfig(name="native", harness="codex", workdir=str(home))
+    config.model = config.claude.model = "gpt-6.1-sol"
+    config.subscription_provider = "openai"
+    config.subscription_account = "openai:account-one"
+    return config
+
+
+def test_a_subscription_agent_never_receives_the_hosts_api_key(
+    tmp_path: Path, env_save_restore
+) -> None:
+    # Arrange
+    env_save_restore.set("HOME", str(tmp_path))
+    env_save_restore.set("OPENAI_API_KEY", "made-up")
+    config = _subscription_agent(tmp_path)
+    # Act
+    flags = codex_env_flags(config, tmp_path / "state")
+    # Assert
+    assert [flag for flag in flags if "API_KEY" in flag or "made-up" in flag] == []
+
+
+def test_the_subscription_preflight_runs_without_the_hosts_api_key(
+    tmp_path: Path, env_save_restore
+) -> None:
+    # Arrange
+    env_save_restore.set("HOME", str(tmp_path))
+    env_save_restore.set("CODEX_API_KEY", "made-up")
+    seen: list[dict[str, str]] = []
+
+    def run(argv, **kwargs):
+        seen.append(kwargs["env"])
+        return SimpleNamespace(returncode=0, stdout="OK\n", stderr="")
+
+    # Act
+    preflight_subscription(
+        _subscription_agent(tmp_path),
+        tmp_path / "state",
+        which=lambda name: "/usr/bin/codex",
+        run=run,
+    )
+    # Assert
+    assert "made-up" not in seen[0].values()
+
+
+def _running_on_another_account(home: Path) -> tuple[AgentConfig, Path]:
+    """An agent whose spec names account-one while its home is on account-two."""
+    config = _subscription_agent(home)
+    login = home / ".scitex/agent-container/accounts/openai/account-two/auth.json"
+    login.parent.mkdir(parents=True)
+    login.write_text('{"auth_mode":"chatgpt"}', encoding="utf-8")
+    codex_home = home / "state" / "codex-home"
+    codex_home.mkdir(parents=True)
+    (codex_home / "auth.json").symlink_to(login)
+    return config, login
+
+
+def _render_flags(config: AgentConfig, state_dir: Path) -> None:
+    codex_env_flags(config, state_dir)
+
+
+def _refused_admission(config: AgentConfig, state_dir: Path) -> None:
+    def run(argv, **kwargs):
+        return SimpleNamespace(returncode=1, stdout="", stderr="refused")
+
+    with pytest.raises(ProviderEnvError):
+        preflight_subscription(
+            config, state_dir, which=lambda name: "/usr/bin/codex", run=run
+        )
+
+
+@pytest.mark.parametrize("step", [_render_flags, _refused_admission])
+def test_nothing_before_the_launch_changes_the_login_of_a_running_agent(
+    tmp_path: Path, env_save_restore, step
+) -> None:
+    # Arrange
+    env_save_restore.set("HOME", str(tmp_path))
+    env_save_restore.set("CODEX_HOME", "")
+    config, login = _running_on_another_account(tmp_path)
+    # Act
+    step(config, tmp_path / "state")
+    # Assert
+    home = tmp_path / "state" / "codex-home"
+    assert {p.name: os.readlink(p) for p in home.iterdir()} == {"auth.json": str(login)}
+
+
+def test_admission_uses_a_login_the_agent_renewed_in_its_own_file(
+    tmp_path: Path, env_save_restore
+) -> None:
+    # Arrange -- an older sac gave every agent a copy of the login.
+    env_save_restore.set("HOME", str(tmp_path))
+    env_save_restore.set("CODEX_HOME", "")
+    config = _subscription_agent(tmp_path)
+
+    def login(renewed: str) -> str:
+        tokens = {"account_id": "acct-1", "refresh_token": f"made-up-{renewed}"}
+        return json.dumps(
+            {"auth_mode": "chatgpt", "tokens": tokens, "last_refresh": renewed}
+        )
+
+    accounts = tmp_path / ".scitex/agent-container/accounts/openai"
+    (accounts / "account-one/auth.json").write_text(login("2026-12-01T00:00:00Z"))
+    own = tmp_path / "state" / "codex-home" / "auth.json"
+    own.parent.mkdir(parents=True)
+    own.write_text(login("2026-12-20T00:00:00Z"))
+    seen: list[str] = []
+
+    def run(argv, **kwargs):
+        seen.append((Path(kwargs["env"]["CODEX_HOME"]) / "auth.json").read_text())
+        return SimpleNamespace(returncode=0, stdout="OK\n", stderr="")
+
+    # Act
+    preflight_subscription(
+        config, tmp_path / "state", which=lambda name: "/usr/bin/codex", run=run
+    )
+    # Assert
+    assert seen == [login("2026-12-20T00:00:00Z")]

@@ -1,4 +1,4 @@
-"""``sac agents relocate <name> --to <host>`` — the dry run, and nothing else yet.
+"""``sac agents relocate <name> --to <host>`` — check the target, then move.
 
 Relocation moves an agent to a different host. The AGENT relocates; the host
 does not move, and the agent's identity and count are unchanged (1 -> 1). It is
@@ -13,10 +13,9 @@ and nobody goes looking. Every check in :mod:`.._lifecycle._relocate_preflight`
 exists because of something that went wrong that day. Shipping the check before
 the move means the next hand-move is already safer, even with no executing path.
 
-THE EXECUTING PATH REFUSES rather than half-working. `--dry-run` is currently
-required, and omitting it exits non-zero naming what is missing (the cross-host
-transcript transport). A verb that silently does part of a relocation is exactly
-the "looks like success" failure this command was written to prevent.
+THE SAME CHECKS GATE THE MOVE. `--no-dry-run` runs the phases one after another
+(:mod:`._relocate_run`) and stops at the first one that cannot be confirmed; a
+running agent is refused. :mod:`._relocate_readiness` lists what can run.
 
 WHAT COMES FROM WHERE — the operator's requirement, 2026-08-08:
 「定義されているのと、今動いているのって違うんで」
@@ -44,6 +43,7 @@ never eleven of either because one section failed.
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
 import click
 
@@ -57,6 +57,7 @@ from .._lifecycle._relocate_render import render_dry_run
 from .._lifecycle._relocate_spec_reads import declared_groups_from_spec
 from .._logging import render_rich
 from ._relocate_readiness import PHASE_READINESS, readiness_notice
+from ._send_host import host_authority_declared
 
 #: Re-exported under their old private names so callers (and the tests written
 #: against them) keep one import site while the list itself lives with the rest
@@ -78,13 +79,13 @@ EXIT_REFUSED = 3
 EXIT_RETIRED_UNIMPLEMENTED = 4
 
 
-def _source_repo_facts(spec_body: dict, from_host: str):
-    """Scan the agent's workdir for un-saved work, or report that nobody looked.
+def _source_repo_facts(spec_body: dict, worktree: str):
+    """Scan the agent's workdir and its own worktree for un-saved work.
 
-    ONLY the workdir, and only when it is a git repo. The alternative — walk and
-    guess at every repo an agent might touch — would produce a check whose PASS
-    means "the repos I happened to think of are clean", which is worse than the
-    UNKNOWN it replaces because it reads as an answer.
+    ONLY those two, and the workdir only when it is a git repo. The alternative
+    — walk and guess at every repo an agent might touch — would produce a check
+    whose PASS means "the repos I happened to think of are clean", which is worse
+    than the UNKNOWN it replaces because it reads as an answer.
 
     A workdir that is not a repo yields an OBSERVED empty scan: there is nothing
     to strand, which is a real answer and passes. That is deliberately different
@@ -96,11 +97,11 @@ def _source_repo_facts(spec_body: dict, from_host: str):
 
     workdir = str(spec_body.get("workdir") or "").strip()
     if not workdir or not (Path(workdir) / ".git").exists():
-        return scan_source(())
-    return scan_source((workdir,))
+        return scan_source((), worktree=worktree)
+    return scan_source((str(Path(workdir).resolve()),), worktree=worktree)
 
 
-def _source_facts(spec: dict, spec_body: dict, agent: str, from_host: str):
+def _source_facts(spec: dict, spec_body: dict, agent: str):
     """The repo scan PLUS which conversation would travel, both read locally.
 
     ``session_resolvable`` is a preflight check for one reason: the phase that
@@ -110,6 +111,9 @@ def _source_facts(spec: dict, spec_body: dict, agent: str, from_host: str):
     session when there was exactly one. Answering it HERE is what turns that into
     a refusal while the agent is still up.
 
+    An agent with a recorded worktree ran there, so its conversation is filed
+    under that folder and not under the workdir.
+
     The workdir is resolved against THIS filesystem, which is right precisely
     because these are the SOURCE's facts and the coordinator is standing on the
     source. When it is not, the directory is simply not there and
@@ -117,22 +121,52 @@ def _source_facts(spec: dict, spec_body: dict, agent: str, from_host: str):
     """
     from pathlib import Path
 
+    from .._lifecycle._relocate_agent_cwd import read_local_worktree
     from .._lifecycle._relocate_source_scan import scan_session
     from .._lifecycle._relocate_transcript_home import transcript_home_from_spec
     from .._lifecycle._relocate_transport_paths import derive_target_dir
+    from .._runtime_paths import runtime_base_dir
 
-    facts = _source_repo_facts(spec_body, from_host)
+    state_dir = runtime_base_dir() / agent
+    own = read_local_worktree(state_dir)
+    facts = _source_repo_facts(spec_body, own.path if own else "")
     home = transcript_home_from_spec(spec)
     workdir = str(spec_body.get("workdir") or "").strip()
+    cwd = own.path if own else (str(Path(workdir).resolve()) if workdir else "")
     transcript_dir = ""
-    if home.path and workdir:
+    if home.path and cwd:
         derived = derive_target_dir(
             target_home=home.path,
-            target_resolved_workdir=str(Path(workdir).resolve()),
+            target_resolved_workdir=cwd,
         )
         transcript_dir = derived.path or ""
-    state_dir = str(Path.home() / ".scitex" / "agent-container" / "runtime" / agent)
-    return scan_session(facts, transcript_dir=transcript_dir, state_dir=state_dir)
+    return scan_session(
+        facts,
+        transcript_dir=transcript_dir,
+        state_dir=str(state_dir),
+        problem=own.problem if own else "",
+    )
+
+
+def _start_folder_problem(spec: dict, agent: str, to_host: str) -> str:
+    """Why the target's start would refuse the agent's own worktree, or ``""``.
+
+    Asked only for an agent that has one: the transport asks the same question,
+    but by then the agent has been stopped.
+    """
+    from .._lifecycle._relocate_agent_cwd import plan_target_cwd, read_local_worktree
+    from .._lifecycle._relocate_effects import shell_for
+    from .._lifecycle._relocate_probe_ssh import ProbeTransportError
+    from .._runtime_paths import runtime_base_dir
+    from ._relocate_run import _safe_local
+
+    if read_local_worktree(runtime_base_dir() / agent) is None:
+        return ""
+    try:
+        shell = shell_for(to_host, local_host=_safe_local())
+        return plan_target_cwd(shell, agent, spec).problem
+    except ProbeTransportError as exc:
+        return f"{to_host} could not be asked which folder it would start {agent} in: {exc}"
 
 
 def _dig(body: dict, *path: str) -> object:
@@ -282,7 +316,7 @@ def _required_ports(declared: dict[str, object]) -> tuple[int, ...]:
     "--dry-run/--no-dry-run",
     default=True,
     show_default=True,
-    help="Check the target and touch nothing. Currently the only supported mode.",
+    help="Check the target and touch nothing. --no-dry-run moves a STOPPED agent.",
 )
 def relocate(name: str, to_host: str, dry_run: bool) -> None:
     """Relocate agent NAME onto --to HOST. The AGENT moves, not the host.
@@ -309,14 +343,38 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
 
     spec_path = dict(_discover_defined_agents()).get(name)
     if spec_path is None:
-        render_rich(f"[red]no spec found for agent {name!r}[/red]\n"
-            "Looked for <agents>/<name>/spec.yaml under the user (and project) scope.", __name__)
+        render_rich(
+            f"[red]no spec found for agent {name!r}[/red]\n"
+            "Looked for <agents>/<name>/spec.yaml under the user (and project) scope.",
+            __name__,
+        )
         raise SystemExit(2)
     # The RAW yaml, not the parsed AgentConfig. DECLARED must show what the spec
     # literally says: `AgentConfig` fills in defaults (runtime defaults to "tui",
     # for one), and a default printed under a heading marked DECLARED would be a
     # claim the operator never made.
     spec = yaml.safe_load(spec_path.read_text()) or {}
+
+    from ._relocate_run import exit_code_for, handed_over, run_relocation
+
+    begun = handed_over(name, to_host)
+    if begun is not None:
+        render_rich(
+            f"{name} was already handed over to {to_host}; only the end of the move "
+            f"from {begun.from_host} is missing.",
+            __name__,
+        )
+        if dry_run:
+            render_rich("--no-dry-run finishes it.", __name__)
+            return
+        outcome = run_relocation(
+            name=name,
+            spec=spec,
+            spec_path=str(spec_path),
+            from_host=begun.from_host,
+            to_host=to_host,
+        )
+        raise SystemExit(exit_code_for(outcome))
 
     declared = declared_from_spec(spec)
 
@@ -345,8 +403,11 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
     if notice:
         render_rich(f"[yellow]note:[/yellow] {notice}", __name__)
     if where.host == to_host:
-        render_rich(f"[yellow]{name} is already recorded on {to_host!r} — nothing to relocate.[/yellow]\n"
-            f"Source of that answer: {where.reason}", __name__)
+        render_rich(
+            f"[yellow]{name} is already recorded on {to_host!r} — nothing to relocate.[/yellow]\n"
+            f"Source of that answer: {where.reason}",
+            __name__,
+        )
         raise SystemExit(EXIT_REFUSED)
 
     # ONE batched ssh round trip answers all thirteen facts; each is parsed on
@@ -357,6 +418,9 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
         to_host, spec, required_ports=_required_ports(declared)
     )
     gathered = gather_target_facts(probes)
+    facts = replace(
+        gathered.facts, start_folder_problem=_start_folder_problem(spec, name, to_host)
+    )
     # THE LEASE IS READ HERE, not at the handover — which is the last phase
     # before DONE and therefore runs with the agent already stopped, its
     # transcript already carried and the target already booted. Measured
@@ -366,12 +430,10 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
     report = preflight(
         agent=name,
         to_host=to_host,
-        facts=gathered.facts,
+        facts=facts,
         runtime=str(declared.get("runtime") or ""),
         required_ports=_required_ports(declared),
-        source_facts=_source_facts(
-            spec, body if isinstance(body, dict) else {}, name, where.host or ""
-        ),
+        source_facts=_source_facts(spec, body if isinstance(body, dict) else {}, name),
         from_host=where.host or "",
         lease_facts=gather_lease_facts(name, from_host=where.host or ""),
         # The spec's own claims, passed in rather than dug out inside preflight:
@@ -387,6 +449,7 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
         declared=declared,
         errors=gathered.errors,
         dry_run=dry_run,
+        on_host=not host_authority_declared(),
         workdir=str(declared.get("workdir") or ""),
         from_host=where.host or "",
     ):
@@ -403,12 +466,13 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
     if dry_run:
         return
 
-    from ._relocate_run import exit_code_for, run_relocation
-
     if not where.host:
-        render_rich("[red]refusing to execute:[/red] the state db does not know which host "
+        render_rich(
+            "[red]refusing to execute:[/red] the state db does not know which host "
             f"{name} runs on, and the spec offered nothing to seed it with. A "
-            "relocation FROM an unknown host cannot stop the right source.", __name__)
+            "relocation FROM an unknown host cannot stop the right source.",
+            __name__,
+        )
         raise SystemExit(EXIT_REFUSED)
 
     outcome = run_relocation(

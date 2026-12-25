@@ -250,3 +250,18 @@ def test_mcp_host_options_use_the_existing_host_options_field(env_save_restore):
         "prompt": "synthetic",
         "options": {"model": "declared-model", "max_turns": 1},
     }
+
+
+def test_cli_queue_option_reaches_the_host(env_save_restore):
+    # Arrange
+    with host_endpoint(env_save_restore, 202, accepted_turn()) as calls:
+        # Act
+        CliRunner().invoke(
+            main, ["agents", "send", "retained-peer", "synthetic", "--queue", "-y"]
+        )
+
+    # Assert
+    assert calls[0][1] == {
+        "prompt": "synthetic",
+        "options": {"delivery_mode": "queue"},
+    }

@@ -1,4 +1,4 @@
-"""Persisted-session-id reset helper for a forced fresh-session start.
+"""Persisted-session-id reset helper for a fresh-session start.
 
 Extracted from the former monolithic ``lifecycle.py`` (split for the
 512-line module limit). ``lifecycle`` re-exports ``_clear_persisted_session_id``.
@@ -7,6 +7,7 @@ Extracted from the former monolithic ``lifecycle.py`` (split for the
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 
 def _runtime_state_dir(name: str) -> Path:
@@ -22,12 +23,15 @@ def _runtime_state_dir(name: str) -> Path:
     return runtime_base_dir() / name
 
 
-def _clear_persisted_session_id(name: str) -> None:
-    """Wipe both session artifacts on a forced, explicitly fresh start.
+def _clear_persisted_session_id(config: Any) -> None:
+    """Wipe both session artifacts on a fresh start.
 
-    Called from :func:`agent_start` only when ``--force`` is paired with a
-    explicit ``fresh`` session override, so a stale SDK
-    resume marker can't ambush the next launch (see the module-level
+    They are where the runtimes keep them: in the project of a spec that lies
+    under ``<project>/.scitex/agent-container/``, else in the home of the user.
+    An agent of the same name in the other place is another agent.
+
+    Called from :func:`agent_start` when the session mode of the start is
+    ``fresh``, so a stale resume marker can't ambush the next launch (see the
     explanation at the call site).
 
     Clearing only ``session_id`` was insufficient: the runner's resume
@@ -35,29 +39,32 @@ def _clear_persisted_session_id(name: str) -> None:
     ``_session_conversation._resume_candidate``), so a dead uuid left in
     the history was RE-RESUMED on the next start and RE-CRASHED — the
     crash-loop that made ``sac agents restart`` unable to recover a dead
-    session (clew/neurovista, 2026-05-24). A ``--force`` start means "clean
+    session (clew/neurovista, 2026-05-24). A fresh start means "clean
     slate", so the history is cleared too (backed up to
     ``session_id_history.dead-<ts>`` first by ``clear_session_history``).
 
-    Loud-by-design: prints a ``[force]`` notice for each artifact actually
+    Loud-by-design: prints a ``[fresh]`` notice for each artifact actually
     removed. Missing files are a no-op (first-ever start). Any other OS
     error is allowed to propagate — the operator wants to know about a
     busted runtime dir, not have it silently swallowed.
     """
     from .._logging import get_logger
     from .._runners._session_state import clear_session_history, clear_session_id
+    from ..runtimes._provider_common import project_runtime_root
 
     logger = get_logger(__name__)
-    state_dir = _runtime_state_dir(name)
+    name = config.name
+    root = project_runtime_root(config)
+    state_dir = _runtime_state_dir(name) if root is None else root / name
     removed_marker = clear_session_id(state_dir)
     removed_history = clear_session_history(state_dir)
     if removed_marker:
         logger.warning(
-            f"[force] cleared persisted session_id for {name!r} "
+            f"[fresh] cleared persisted session_id for {name!r} "
             f"({state_dir / 'session_id'})"
         )
     if removed_history:
         logger.warning(
-            f"[force] cleared session_id_history for {name!r} "
+            f"[fresh] cleared session_id_history for {name!r} "
             f"(backed up to {state_dir}/session_id_history.dead-*)"
         )

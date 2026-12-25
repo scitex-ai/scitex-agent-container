@@ -38,6 +38,7 @@ def _sandbox():
                 "egress": {"allow": ["pypi.org:443"]},
                 "env": {"allow": [], "model_key": "K"},
                 "run": {"root": "/scratch/unused", "size": "1G", "after": "remove"},
+                "tools": ["Bash", "Read"],
             }
         }
     )
@@ -79,13 +80,26 @@ def test_sealed_claude_startup_commands_run_inside_the_mask():
     assert "set -e; touch /work/startup-ran; exec claude --model" in argv[-1]
 
 
-def test_sealed_codex_pane_starts_under_the_mask():
+def test_sealed_codex_startup_commands_run_masked_before_the_starter():
     # Arrange
     cfg = _cfg("codex")
     # Act
-    argv = build_inner_argv(cfg, tui=True)
+    inline = build_inner_argv(cfg, tui=True)[2]
     # Assert
-    assert (argv[:3], "touch /work/startup-ran; exec " in argv[-1]) == (MASK, True)
+    assert (
+        inline.index(" ".join(MASK))
+        < inline.index("touch /work/startup-ran")
+        < inline.index("exec /opt/venv-sac/bin/python3 -I -m")
+    )
+
+
+def test_sealed_codex_starter_hides_the_state_dir_from_codex():
+    # Arrange
+    cfg = _cfg("codex")
+    # Act
+    starter = build_inner_argv(cfg, tui=True)[2].rpartition("; exec ")[2]
+    # Assert
+    assert f"--hide /state/{cfg.name}" in starter.partition(" -- ")[0]
 
 
 def test_unsealed_claude_pane_argv_is_unchanged():

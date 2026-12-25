@@ -16,11 +16,13 @@ import path keeps working unchanged.
 from __future__ import annotations
 
 import asyncio
+import functools
 import os
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from .._lifecycle._off_loop import run_blocking
 from .._sac_binary import SacBinaryNotFoundError, sac_binary
 from ._acl import check_spawn, deny_response
 from ._agent_exec_liveness import (
@@ -28,7 +30,10 @@ from ._agent_exec_liveness import (
     post_ack_timeout_from_env,
 )
 from ._agent_exec_send import _find_claude_binary, agent_exchange, agent_send
+from ._agent_name import refuse_agent_name
 from ._inline_spec import materialize_inline_spec
+from ._request_caller import resolve_request_caller
+from ._spawn_detach import _PROBE_DISPATCH_MARGIN_S, detach_launch
 
 __all__ = [
     "_find_claude_binary",
@@ -38,7 +43,9 @@ __all__ = [
 ]
 
 
-async def agents_start(request: Request) -> JSONResponse:
+async def agents_start(
+    request: Request, *, spawn_gate=check_spawn, liveness_probe=_probe_post_ack_liveness
+) -> JSONResponse:
     """POST /agents — start one or more agents.
 
     Body shapes:
@@ -57,12 +64,13 @@ async def agents_start(request: Request) -> JSONResponse:
         }
 
     WI-2 spawn-permission gate (limited scope per lead 2026-05-20):
-    the optional ``caller`` field carries the spawning node's name
-    (same self-claimed-identity caveat as ``message:send``'s
-    ``metadata.from_agent``). The gate is **root-only** today —
+    the caller is the agent whose own token the request carries; with
+    the host-wide key alone it is the optional ``caller`` field, a
+    claim, refused while ``listen.require_agent_tokens`` is on
+    (:mod:`._request_caller`). The gate is **root-only** today —
     a node with no parent in the ``lineage`` table may spawn; a
-    child gets a clear 403. ``caller`` omitted = administrative /
-    human-operator path → allowed.
+    child gets a clear 403. Neither token nor ``caller`` =
+    administrative / human-operator path → allowed.
 
     On allow, the parent → child edge is recorded in ``lineage``
     so the new agent inherits the spawner's group.
@@ -78,6 +86,9 @@ async def agents_start(request: Request) -> JSONResponse:
         return JSONResponse(
             {"error": "missing or empty 'name' string"}, status_code=400
         )
+    bad_name = refuse_agent_name(name)
+    if bad_name is not None:
+        return bad_name
 
     # WI-2 spawn-permission gate.
     caller = body.get("caller")
@@ -85,6 +96,10 @@ async def agents_start(request: Request) -> JSONResponse:
         return JSONResponse(
             {"error": "'caller' must be a string if present"}, status_code=400
         )
+    who = resolve_request_caller(request.state, caller)
+    if who.refusal:
+        return deny_response(who.refusal)
+    caller = who.caller
 
     # PR-α (lead msg d96a468c 2026-06-06): cohort one-shot diagnostic.
     # When the parent's ``sac agents start`` carried --foreground /
@@ -143,7 +158,7 @@ async def agents_start(request: Request) -> JSONResponse:
         return JSONResponse(
             {"error": str(exc), "kind": "spec_invalid"}, status_code=400
         )
-    decision, reason = check_spawn(caller=caller)
+    decision, reason = spawn_gate(caller=caller)
     if decision == "deny":
         return deny_response(reason or "spawn denied")
 
@@ -159,6 +174,7 @@ async def agents_start(request: Request) -> JSONResponse:
             inline_spec,
             overwrite=bool(body.get("overwrite")),
             caller=caller,
+            operator=who.operator,
         )
         if err is not None:
             return err
@@ -250,7 +266,6 @@ async def agents_start(request: Request) -> JSONResponse:
     # would serialize everything for no safety gain).
     from ._credential_refresh_lock import run_brokered_launch
     from ._handler_deadline import AGENT_START_DEADLINE_S, Deadline, accepted_payload
-    from ._spawn_detach import detach_launch
 
     # DECLARED answer-by budget for the whole handler (see _handler_deadline).
     # Before this, the handler could block for as long as the credential boot
@@ -436,11 +451,16 @@ async def agents_start(request: Request) -> JSONResponse:
     if bounded and deadline.remaining() < env_timeout:
         probe_budget = deadline.remaining()
         truncated = True
-    liveness_failure = _probe_post_ack_liveness(
-        runtime_dir,
-        name=name,
-        timeout_s=probe_budget,
+    # Off the event loop: the probe sleeps, and the listener has to go on answering.
+    probe = functools.partial(
+        liveness_probe, runtime_dir, name=name, timeout_s=probe_budget
     )
+    try:
+        liveness_failure = await run_blocking(
+            probe, timeout_s=max(0.0, probe_budget) + _PROBE_DISPATCH_MARGIN_S
+        )
+    except asyncio.TimeoutError:  # the probe hangs: it has seen nothing
+        liveness_failure, truncated = ("unknown", ""), True
     if liveness_failure is not None and truncated:
         return JSONResponse(
             accepted_payload(name, phase="liveness", deadline_s=AGENT_START_DEADLINE_S),

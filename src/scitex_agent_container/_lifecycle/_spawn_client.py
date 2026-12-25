@@ -55,6 +55,7 @@ import scitex_logging as slogging
 from .._listen._handler_deadline import client_timeout_for
 from ._listen_client_resolve import (  # noqa: F401
     SpawnRequestError,
+    _listen_headers,
     _parse_body,
     _read_bearer_token_file,
     _resolve_base_url,
@@ -287,9 +288,7 @@ def request_spawn(
         body["assume_yes"] = True
     payload = json.dumps(body).encode("utf-8")
     url = f"{base}/agents"
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
-    if tok:
-        headers["Authorization"] = f"Bearer {tok}"
+    headers = _listen_headers(tok, base_url=base, error=SpawnRequestError)
 
     req = urlrequest.Request(url, data=payload, method="POST", headers=headers)
     opener_fn = opener if opener is not None else urlrequest.urlopen

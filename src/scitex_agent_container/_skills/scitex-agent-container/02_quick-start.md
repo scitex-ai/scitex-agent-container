@@ -65,8 +65,8 @@ sac agents start  worker                 # daemon mode
 sac agents status worker                 # registry + heartbeat + sdk_session block
 curl -sX POST http://127.0.0.1:18888/v1/turn \
      -H 'Content-Type: application/json' \
-     -d '{"text": "what is 2+2?"}'
-# → {"reply": "4", "exit_after": false}
+     -d '{"text": "what is 2+2?", "wait": true}'
+# → {"text": "4", "session_id": "...", "exit_after": false, ...}
 sac agents tail   worker                 # render session.jsonl (structured transcript)
 sac agents stop   worker                 # graceful SIGTERM
 ```
@@ -76,27 +76,27 @@ sac agents stop   worker                 # graceful SIGTERM
 ```yaml
 spec:
   runtime: apptainer
-  workdir: /tmp/head-mba
+  workdir: /tmp/worker-a
   model: claude-haiku-4-5
   remote:
-    host: mba                           # ssh alias
+    host: laptop-a                           # ssh alias
     user: ywatanabe
   a2a:
     port: 18890                         # loopback on remote — unreachable from outside ssh
 ```
 
 ```bash
-sac agents start  head-mba               # ssh → bash render → runner survives ssh disconnect
-sac agents status head-mba               # ssh-reads remote state
-sac agents tail   head-mba               # ssh-tails remote session.jsonl
-sac agents stop   head-mba               # ssh + SIGTERM remote pid
+sac agents start  worker-a               # ssh → bash render → runner survives ssh disconnect
+sac agents status worker-a               # ssh-reads remote state
+sac agents tail   worker-a               # ssh-tails remote session.jsonl
+sac agents stop   worker-a               # ssh + SIGTERM remote pid
 ```
 
 Drive a remote agent's `/v1/turn` from Python:
 
 ```python
 from scitex_agent_container._network.peer import post_turn
-reply = post_turn("head-mba", "summarize today's commits")
+reply = post_turn("worker-a", "summarize today's commits")
 # → ssh tunnel + curl on remote (loopback stays loopback)
 ```
 

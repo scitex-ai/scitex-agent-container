@@ -57,6 +57,9 @@ def check(name_or_path: str) -> None:
 
     render_rich(f"[blue]Checking {config.name} ({config.runtime or 'apptainer'})...[/blue]", __name__)
 
+    if config.engine_when_used_up:
+        render_rich(f"  {'engine when used up:':30s} {_other_engine(config)}", __name__)
+
     all_ok = True
 
     # ``runtime`` selects the SAC execution path (for example ``tui``); it is
@@ -105,6 +108,10 @@ def check(name_or_path: str) -> None:
     if not _check_host_route(config):
         all_ok = False
 
+    # `workdir:` as a directory the container can enter, not merely a string.
+    if not _check_workdir(config):
+        all_ok = False
+
     # `provider.auth_token_env` as a WORKING KEY, not merely a resolvable
     # string. The start-time guard is an EMPTINESS test, so a placeholder
     # passes it and the agent boots into an unbroken run of 401s behind a
@@ -119,6 +126,15 @@ def check(name_or_path: str) -> None:
     else:
         render_rich("[red]Preflight checks failed. Fix the issues above before deploying.[/red]", __name__)
         sys.exit(1)
+
+
+def _other_engine(config) -> str:
+    engine = config.engines[config.engine_when_used_up]
+    account = engine.subscription_account or "its own login"
+    return (
+        f"{engine.key} (Codex, {account}). When no account of "
+        f"{config.engine_key or 'its engine'} can run, the conversation goes to OpenAI"
+    )
 
 
 def _check_raw_args(config) -> bool:
@@ -144,6 +160,20 @@ def _check_raw_args(config) -> bool:
         return False
     render_rich(f"  {'raw_args:':30s} [green]OK ({len(raw)} token(s))[/green]", __name__)
     return True
+
+
+def _check_workdir(config) -> bool:
+    """Print the verdict of :mod:`._workdir_check`; False only on proof."""
+    from ._workdir_check import FAIL, OK, check_workdir
+
+    verdict = check_workdir(config)
+    color = {OK: "green", FAIL: "red"}.get(verdict.state, "yellow")
+    render_rich(
+        f"  {'workdir:':30s} [{color}]{verdict.state.upper()} "
+        f"({verdict.message})[/{color}]",
+        __name__,
+    )
+    return verdict.state != FAIL
 
 
 def _check_provider_auth(config) -> bool:

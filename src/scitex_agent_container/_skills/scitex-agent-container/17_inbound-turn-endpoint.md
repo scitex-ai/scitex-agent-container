@@ -44,11 +44,18 @@ per-agent port directly. Pin an int to bind a fixed port.
 ## Wire format
 
 ```bash
-# One turn → one assistant reply
+# One turn → a receipt; the reply is on the exchange (see 06_http-api.md)
 curl -sX POST http://127.0.0.1:18888/v1/turn \
   -H 'Content-Type: application/json' \
   -d '{"text": "summarize today commits", "exit_after": false}'
-# 200 → {"reply": "...", "exit_after": false}
+# 202 → {"exchange_id": "xch_...", "receipt": {"state": "pending", ...}, ...}
+curl -s http://127.0.0.1:18888/v1/exchanges/xch_...
+
+# Or hold the response open until the agent has replied
+curl -sX POST http://127.0.0.1:18888/v1/turn \
+  -H 'Content-Type: application/json' \
+  -d '{"text": "summarize today commits", "wait": true}'
+# 200 → {"text": "...", "session_id": "...", "exit_after": false, ...}
 
 # Tell the runner to shut down after this turn (CI smokes use this)
 curl -sX POST http://127.0.0.1:18888/v1/turn \
@@ -63,9 +70,10 @@ curl -s http://127.0.0.1:18888/health
 ## Semantics
 
 - **Serial**, not interleaved. A new POST waits until the prior turn's `receive_response()` drains. Matches Claude Code's own UX (next prompt waits).
-- **Per-turn timeout: 600 s.** SDK hangs surface as `504` with `{"error": "turn timeout after 600s"}`.
+- **Receipt first.** `202` once the turn is queued. Senders wait for delivery only, so a long turn never looks undelivered.
+- **Wait timeout (`wait` only): 120 s** (`SAC_A2A_TURN_TIMEOUT_S`). When it elapses: `504` with the agent's heartbeat; the turn keeps running.
 - **Validation:** missing or empty `text` → `400`.
-- **Errors:** SDK runtime errors surface as `502` with `{"error": "turn failed: <detail>"}` and the same envelope is appended to `session.jsonl` (kind: `sdk_runtime`).
+- **Errors:** SDK runtime errors surface as `turn.state: failed` on the exchange (with `wait`, as `502` with `{"error": "turn failed: <detail>"}`) and the same envelope is appended to `session.jsonl` (kind: `sdk_runtime`).
 
 ## How it differs from the legacy A2A sidecar
 
@@ -84,13 +92,14 @@ non-SDK runtimes (see [07_a2a-protocol.md](07_a2a-protocol.md)).
 
 ## Wiring details
 
-The runner's argv `--a2a-port`/`--a2a-host` is built by `runtimes/_apptainer_inner_argv.py::_a2a_argv` from `spec.a2a.port` / `spec.a2a.host` (this file previously named `runtimes/claude_session.py::start`, which never built either flag; `--a2a-host` was not emitted at all until the bind-path threading change). The host continues `--a2a-host` → `_session_cli.main` → `claude_session.run(a2a_host=)` → `_session_http.serve_inbound(host=)` → `uvicorn.Config(host=)`. The handler enqueues a `TurnEnvelope` on the runner's `asyncio.Queue` and awaits `env.response`; the conversation task drains it, calls `client.query(text)`, drains `receive_response()`, and resolves the future.
+The runner's argv `--a2a-port`/`--a2a-host` is built by `runtimes/_apptainer_inner_argv.py::_a2a_argv` from `spec.a2a.port` / `spec.a2a.host` (this file previously named `runtimes/claude_session.py::start`, which never built either flag; `--a2a-host` was not emitted at all until the bind-path threading change). The host continues `--a2a-host` → `_session_cli.main` → `claude_session.run(a2a_host=)` → `_session_http.serve_inbound(host=)` → `uvicorn.Config(host=)`. The handler enqueues a `TurnEnvelope` on the runner's `asyncio.Queue`; the conversation task drains it, calls `client.query(text)`, drains `receive_response()`, and resolves the future.
 
 `spec.a2a.host` now reaches all three of sac's a2a bind paths — the sidecar (`runtimes/a2a_sidecar.py` → `a2a serve --host`), the TUI turn bridge (`runtimes/_tui_turn_bridge.py`), and this SDK runner. Every fleet spec declares `127.0.0.1`, so all three bind loopback today; changing the declared value now moves all three together instead of one.
 
 ## Implementation files
 
 - `src/scitex_agent_container/_runners/_session_http.py` — Starlette app + uvicorn task
+- `src/scitex_agent_container/_runners/_turn_exchanges.py` — receipts and exchange results
 - `src/scitex_agent_container/_runners/_session_inbox.py` — `TurnEnvelope` / `ShutdownEnvelope` / `make_inbox()`
 - `src/scitex_agent_container/_runners/claude_session.py::_run_conversation` — drains the inbox into the persistent `ClaudeSDKClient`
 - `tests/scitex_agent_container/_runners/test__session_http.py` — round-trip + 400 + health smoke tests
@@ -123,11 +132,11 @@ automatically by the peer helper:
 
 ```python
 from scitex_agent_container.peer import post_turn
-reply = post_turn("head-mba", "your message")
-# resolves to ssh://mba:18888/v1/turn → ssh + curl on the remote loopback
+reply = post_turn("worker-a", "your message")
+# resolves to ssh://laptop-a:18888/v1/turn → ssh + curl on the remote loopback
 ```
 
 This works for ssh aliases that aren't DNS-resolvable from the caller
-(e.g. `mba`, `head-spartan`) and survives NAT, while keeping the endpoint
+(e.g. `laptop-a`, `worker-a`) and survives NAT, while keeping the endpoint
 loopback-only. See [06_http-api.md](06_http-api.md) and
 [07_a2a-protocol.md](07_a2a-protocol.md).

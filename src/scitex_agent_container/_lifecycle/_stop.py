@@ -25,6 +25,7 @@ from ._instances import end_local_instance as _end_local_instance
 from ._instances import resolve_local_stop_instance
 from ._lifecycle_audit import audit as _audit_lifecycle
 from ._runtime_select import _get_runtime
+from ._stop_escalate import raise_if_still_running
 
 logger = slogging.getLogger(__name__)
 
@@ -81,6 +82,7 @@ def agent_stop(
     drain_timeout_s: float = 0.0,
     allow_active_turn_kill: bool | None = None,
     managed_turn_probe: Optional[Callable[[AgentConfig], Any]] = None,
+    replaced_next: bool = False,
 ) -> bool:
     """Stop a running agent by name.
 
@@ -111,6 +113,10 @@ def agent_stop(
         allow_active_turn_kill: Explicit destructive override for the Hermes
             turn guard. ``None`` follows ``force`` for compatibility with
             direct force-stop callers; restart passes ``False`` explicitly.
+        replaced_next: The caller itself makes sure that the process is gone
+            before it starts the next one. Everybody else gets a
+            ``StopEscalationError`` when the agent still runs after the stop,
+            and the agent stays registered.
     """
     registry = registry or Registry()
     _audit_lifecycle(
@@ -153,6 +159,15 @@ def agent_stop(
         except Exception:  # stx-allow: fallback (reason: an absent/unparseable spec leaves no safe runtime target; force may release only the stale registry row)
             if not force:
                 raise validation_error
+            # Nothing can be stopped without a spec, but the name alone tells
+            # whether the agent runs. Then its row is not a stale one.
+            for launch in ("headless", "tui"):
+                named = AgentConfig(
+                    name=name, runtime=launch, config_path=str(entry["config"])
+                )
+                raise_if_still_running(
+                    name, named, (runtime_factory or _get_runtime)(named)
+                )
             registry.remove(name)
             return True
         logger.warning(
@@ -294,6 +309,8 @@ def agent_stop(
             runtime=runtime,
             config=config,
         )
+    elif not (runtime_stop_succeeded or replaced_next):
+        raise_if_still_running(name, config, runtime)
 
     # Post-stop hooks
     # stx-allow: fallback (reason: post-stop hooks are best-effort notification; a failed hook must not prevent registry cleanup)
@@ -387,6 +404,7 @@ def agent_restart(
     drain_timeout_s: float = 0.0,
     session_override: str | None = None,
     managed_turn_probe: Optional[Callable[[AgentConfig], Any]] = None,
+    before_stop: Optional[Callable[[], None]] = None,
 ) -> bool:
     """Restart an agent by name: resolve spec → stop → settle → start.
 
@@ -475,6 +493,9 @@ def agent_restart(
         drain_timeout_s: Maximum seconds to wait for an active Hermes turn to
             finish before refusing the restart. This is distinct from the
             post-SIGTERM process-exit timeout above.
+        before_stop: Called when every check has passed, directly before the
+            agent is stopped. What it raises passes through, and the agent
+            keeps running.
 
     Raises:
         RuntimeError: When ``name`` has neither a registry row NOR a
@@ -576,13 +597,30 @@ def agent_restart(
             config_path, engine_override=engine_override
         )
         preflight_workspace_from_config_path(
-            config_path, engine_override=engine_override
+            config_path,
+            engine_override=engine_override,
+            session_override=session_override,
         )
+
+    # The start leg proves the spec's source first of all. Prove it now, so that
+    # a refusal leaves the old process running.
+    from ._start_preflight import _check_spec_source_drift_at_launch
+
+    _check_spec_source_drift_at_launch(config_path, name, None)
+
+    # The start leg writes this store and refuses when the database lacks a
+    # column. Open it now, so that refusal comes while the agent still runs.
+    from .._state.state_store_acl_policy_store import open_policy_store
+
+    open_policy_store().close()
 
     if prepared_hermes_route is not None:
         from ._hermes_restart_preflight import assert_prepared_source_current
 
         assert_prepared_source_current(prepared_hermes_route)
+
+    if before_stop is not None:
+        before_stop()
 
     # force=True so a missing/stale registry row never blocks the kill —
     # this is what makes restart == the manual stop+start recipe even for
@@ -598,6 +636,7 @@ def agent_restart(
         # state; it is NOT operator consent to kill an active model turn.
         allow_active_turn_kill=False,
         managed_turn_probe=managed_turn_probe,
+        replaced_next=True,
     )
     # Escalate (SIGKILL) or RAISE — never "proceed to start anyway" into a
     # collision this gate already knows is coming. See ._stop_escalate.

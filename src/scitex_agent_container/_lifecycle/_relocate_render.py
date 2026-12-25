@@ -75,11 +75,15 @@ COORDINATOR_ENV: tuple[tuple[str, str], ...] = (
     ),
 )
 
+#: Needed only where a container has to ask its host to run commands.
+_BROKER_ENV = frozenset({"SAC_LISTEN_BASE_URL", "SAC_LISTEN_BEARER", "SAC_NAME"})
+
 VERDICT_GO = "GO"
 VERDICT_REFUSED = "REFUSED"
 VERDICT_UNKNOWN = "REFUSED (undetermined)"
 
 _LABEL = {True: "PASS", False: "FAIL", None: "UNKNOWN"}
+
 
 #: Which FACTS feed each CHECK. ``gather_target_facts`` keys its failures by
 #: fact name, and four checks are named differently from the fact behind them
@@ -147,7 +151,9 @@ def render_observed(
     return lines
 
 
-def render_coordinator_env(env: dict[str, str] | None = None) -> list[str]:
+def render_coordinator_env(
+    env: dict[str, str] | None = None, *, on_host: bool = False
+) -> list[str]:
     """Name the coordinator's own missing environment — but only when some is missing.
 
     Returns ``[]`` when all of :data:`COORDINATOR_ENV` is set, because four lines
@@ -162,7 +168,11 @@ def render_coordinator_env(env: dict[str, str] | None = None) -> list[str]:
     import os
 
     env = os.environ if env is None else env
-    missing = [(k, why) for k, why in COORDINATOR_ENV if not (env.get(k) or "").strip()]
+    # On the host itself the commands run directly; nobody has to be asked.
+    needed = [
+        (k, why) for k, why in COORDINATOR_ENV if not (on_host and k in _BROKER_ENV)
+    ]
+    missing = [(k, why) for k, why in needed if not (env.get(k) or "").strip()]
     if not missing:
         return []
     lines = [
@@ -237,6 +247,7 @@ def render_dry_run(
     declared: dict[str, object] | None = None,
     errors: dict[str, str] | None = None,
     dry_run: bool = True,
+    on_host: bool = False,
     env: dict[str, str] | None = None,
     workdir: str = "",
     from_host: str = "",
@@ -266,7 +277,7 @@ def render_dry_run(
         "",
     ]
     lines += render_declared(declared or {})
-    coordinator = render_coordinator_env(env)
+    coordinator = render_coordinator_env(env, on_host=on_host)
     if coordinator:
         lines.append("")
         lines += coordinator

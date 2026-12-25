@@ -25,7 +25,17 @@ function chatHost() {
   return document.querySelector("[data-role='fleet-chat-body']") || document.querySelector("[data-role='fleet-chat']");
 }
 
+/* Counts the loads, so that an answer that arrives late is recognised. */
+let detailLoadCount = 0;
+
+/* The message whose result the page waits for, see followMessage(). */
+let followed = null;
+
 async function loadIntoPanels(url) {
+  const load = ++detailLoadCount;
+  /* The recipient changes with the selection, not when the answer arrives:
+     until then the composer would still send to the agent shown before. */
+  retargetFleetComposer(agentNameFromUrl(url), url);
   const detailHost = panel();
   const chatHostEl = chatHost();
   if (chatHostEl) chatHostEl.setAttribute("aria-busy", "true");
@@ -34,6 +44,7 @@ async function loadIntoPanels(url) {
     const response = await fetch(url, { headers: { Accept: "text/html" } });
     if (!response.ok) return;
     const html = await response.text();
+    if (load !== detailLoadCount) return; /* another agent was chosen since */
     const doc = new DOMParser().parseFromString(html, "text/html");
     /* Chat thread -> center DM pane (operator 2026-10-23 three-column). */
     const thread = doc.querySelector("[data-role='chat-thread']");
@@ -89,8 +100,10 @@ async function loadIntoPanels(url) {
   } catch {
     /* fail-soft: keep placeholders; the detail page stays reachable */
   } finally {
-    if (chatHostEl) chatHostEl.removeAttribute("aria-busy");
-    if (detailHost) detailHost.removeAttribute("aria-busy");
+    if (load === detailLoadCount) {
+      if (chatHostEl) chatHostEl.removeAttribute("aria-busy");
+      if (detailHost) detailHost.removeAttribute("aria-busy");
+    }
   }
 }
 
@@ -145,16 +158,22 @@ function rowIsCrossHost(name) {
 }
 
 function retargetFleetComposer(name, href) {
+  leaveFollowedMessage(href);
   const host = chatHost();
   if (!host || !name) return;
   const form = host.querySelector('form[data-composer="fleet-dm"]');
   if (!form) return;
   if (rowIsCrossHost(name)) {
     /* Operator 2026-11-01: cross-host messaging is not supported in this
-       console — leave the composer parked (disabled) and point at
-       scitex-cards instead of enabling a send that cannot complete. */
+       console — park the composer and point at scitex-cards instead of
+       enabling a send that cannot complete. It has to be parked here: after
+       a local agent it is enabled and still carries that agent's address. */
+    form.removeAttribute("action");
+    form.dataset.composerParked = "true";
+    for (const btn of form.querySelectorAll("button[type='submit']")) btn.disabled = true;
     const area = form.querySelector("textarea[name='message']");
     if (area) {
+      area.disabled = true;
       area.setAttribute(
         "placeholder",
         "Cross-host messaging isn't supported — reach " + name + " through scitex-cards."
@@ -164,6 +183,7 @@ function retargetFleetComposer(name, href) {
   }
   const path = String(href || "").split("?", 1)[0].split("#", 1)[0].replace(/\/+$/, "");
   if (path) form.setAttribute("action", path + "/message");
+  delete form.dataset.composerParked;
   const area = form.querySelector("textarea[name='message']");
   const label = form.querySelector("label[for]");
   if (area) {
@@ -660,6 +680,71 @@ function composerError(form, message, pending = false) {
   notice.hidden = !message;
 }
 
+/* What became of an accepted message. The server only says "accepted"; the
+ * agent works on it for seconds or hours. The page asks again with growing
+ * pauses (1 s, 2 s, 4 s ... 60 s; about 15 minutes in all) until the answer is
+ * final. Only the newest message is followed, and only while its agent is the
+ * one shown: `followed` is replaced or emptied otherwise, and a loop that is
+ * no longer the followed one ends without writing. */
+const FOLLOW_TRIES = 20;
+const FOLLOW_MAX_PAUSE_MS = 60000;
+
+function pathOf(address) {
+  return new URL(address, document.baseURI).pathname.replace(/\/+$/, "");
+}
+
+function followedComposers() {
+  return Array.from(document.querySelectorAll("form[data-composer]")).filter((form) => {
+    const address = form.getAttribute("action");
+    return !!(followed && address && pathOf(address) === followed.path);
+  });
+}
+
+function showFollowed(message, pending) {
+  for (const form of followedComposers()) composerError(form, message, pending);
+}
+
+/* Stop following, unless `href` is the agent the message went to. */
+function leaveFollowedMessage(href) {
+  if (!followed || (href && pathOf(href) + "/message" === followed.path)) return;
+  showFollowed("");
+  followed = null;
+}
+
+async function followMessage(action, exchangeId, message) {
+  const mine = { path: pathOf(action) };
+  followed = mine;
+  showFollowed(message, true);
+  const url = action.replace(/\/message\/?$/, "/exchanges/") + encodeURIComponent(exchangeId);
+  for (let tries = 0; tries < FOLLOW_TRIES; tries += 1) {
+    const pause = Math.min(1000 * 2 ** tries, FOLLOW_MAX_PAUSE_MS);
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    if (followed !== mine || !followedComposers().length) return;
+    let answer = null;
+    try {
+      const response = await fetch(url, {
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(20000),
+      });
+      answer = response.status === 403
+        ? { state: "refused", final: true, message: "No result: you may not read this message any more." }
+        : await response.json();
+    } catch {
+      /* no usable answer this time: the next try may get one */
+    }
+    if (followed !== mine) return;
+    if (!answer || !answer.message) continue;
+    const failed = answer.state === "failed" || answer.state === "refused";
+    showFollowed(String(answer.message), !failed);
+    if (answer.final === true) return;
+  }
+  showFollowed("No result yet. The page has stopped asking; select the agent again to see its messages.", true);
+}
+
+window.addEventListener("pagehide", () => leaveFollowedMessage(""));
+
 function renewComposerDispatch(form) {
   const field = form.querySelector("input[name='dispatch_id']");
   if (field) {
@@ -692,6 +777,7 @@ document.addEventListener("submit", (e) => {
   }
   form.dataset.dispatchPayload = payload;
   form.dataset.sending = "true";
+  leaveFollowedMessage("");
   composerError(form, "");
   const button = form.querySelector("button[type='submit']");
   if (button) button.disabled = true;
@@ -711,7 +797,7 @@ document.addEventListener("submit", (e) => {
         if (form.getAttribute("action") === action) {
           if (area) { if (area.value === sentText) area.value = ""; area.focus(); }
           loadIntoPanel(action.replace(/\/message\/?$/, "") + "?partial=1");
-          if (result.state === "accepted") composerError(form, result.message, true);
+          if (result.state === "accepted") followMessage(action, result.exchange_id, result.message);
         }
         return;
       }
@@ -724,7 +810,7 @@ document.addEventListener("submit", (e) => {
     })
     .finally(() => {
       form.dataset.sending = "false";
-      if (button) button.disabled = false;
+      if (button) button.disabled = form.dataset.composerParked === "true";
     });
 });
 

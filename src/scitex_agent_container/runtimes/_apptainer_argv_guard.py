@@ -61,7 +61,8 @@ So the message now reports PROVENANCE as a tri-state, computed from the
   rather than guessed.
 
 The offending flag-region index and a window of neighbouring tokens are
-always printed, so the reader sees the actual argv instead of a rule.
+always printed, so the reader sees the actual argv instead of a rule. A
+``KEY=value`` token is printed as ``KEY=<value>``: a value can be a password.
 """
 
 from __future__ import annotations
@@ -87,6 +88,11 @@ VALUE_TAKING_FLAGS = frozenset(
         "--fusemount",
     }
 )
+
+
+def _without_value(token: str) -> str:
+    """``KEY=secret`` as ``KEY=<value>``; any other token unchanged."""
+    return re.sub(r"^([A-Za-z_]\w*)=.*", r"\1=<value>", token, flags=re.DOTALL)
 
 
 class ApptainerArgvError(ValueError):
@@ -160,7 +166,7 @@ def _render_error(
 ) -> str:
     index, flag, nxt = found
     swallowed = nxt if nxt is not None else "<end-of-flags / the SIF>"
-    window = region[max(0, index - 3) : index + 4]
+    window = [_without_value(t) for t in region[max(0, index - 3) : index + 4]]
     who = f" for agent {agent!r}" if agent else ""
     return (
         f"apptainer flag {flag!r} is missing its required value: the next "
@@ -318,6 +324,7 @@ def validate_raw_args(
         return
     index, token = found
     key = token.split("=", 1)[0]
+    token = _without_value(token)
     who = f" for agent {agent!r}" if agent else ""
     raise ApptainerArgvError(
         f"spec.apptainer.raw_args[{index}]{who} is {token!r} — an environment "

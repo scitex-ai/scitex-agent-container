@@ -55,6 +55,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from ..config._types import AgentConfig
@@ -72,6 +73,7 @@ __all__ = [
     "codex_harness_active",
     "codex_provider_key_flags",
     "container_codex_home",
+    "prepare_codex_home",
     "resolve_codex_home",
 ]
 
@@ -184,8 +186,8 @@ def resolve_codex_home(state_dir: Path | None = None) -> Path:
     return Path.home() / ".codex"
 
 
-def sync_subscription_auth(config: AgentConfig, codex_home: Path) -> Path | None:
-    """Copy the explicitly selected OpenAI account into private CODEX_HOME."""
+def subscription_account_dir(config: AgentConfig) -> Path | None:
+    """The store directory of the explicitly selected OpenAI account."""
     provider = str(getattr(config, "subscription_provider", "") or "").strip()
     if not provider:
         return None
@@ -212,17 +214,51 @@ def sync_subscription_auth(config: AgentConfig, codex_home: Path) -> Path | None
         / "auth.json"
     )
     try:
-        raw = source.read_bytes()
+        source.read_bytes()
     except OSError as exc:
         raise ProviderEnvError(
             f"selected OpenAI account {qualified!r} is unavailable at {source}; "
             "run `sac accounts sync-openai --name <slug> --yes` first"
         ) from exc
-    from .._account.codex_account import _atomic_write
+    return source.parent.resolve()
 
-    destination = codex_home / "auth.json"
-    _atomic_write(destination, raw, 0o600)
-    return destination
+
+def prepare_codex_home(config: AgentConfig, state_dir: Path) -> None:
+    """Link the login and the agent's definition into its CODEX_HOME.
+
+    Only a real start calls this, past every refusal: a running agent reads
+    the same folder, so a dry run or a refused restart must not touch it.
+    """
+    if not codex_harness_active(config):
+        return
+    codex_home = resolve_codex_home(state_dir)
+    codex_home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    account_dir = subscription_account_dir(config)
+    if account_dir is not None:
+        from ._codex_shared_auth import share_login
+
+        share_login(account_dir, codex_home)
+    if not os.environ.get(CODEX_HOME_ENV, "").strip():
+        # Never in a folder the operator named: it is not this agent's own.
+        from ._codex_home_links import link_codex_definition
+        from ._to_home_overlay import resolve_container_home
+
+        link_codex_definition(codex_home, Path(resolve_container_home(config)))
+
+
+def _probe_home(account_dir: Path, own_home: Path, probe_home: Path) -> None:
+    """Give the admission check the login the start will use.
+
+    The agent may still run, on another account even, so its own home stays as
+    it is. An agent last started by an older sac has a login file of its own;
+    if Codex renewed it there, the stored one is dead until it is updated.
+    """
+    from ._codex_shared_auth import AUTH_FILE, share_login, store_renewed_login
+
+    own = own_home / AUTH_FILE
+    if own.is_file() and not own.is_symlink():
+        store_renewed_login(own, account_dir / AUTH_FILE)
+    share_login(account_dir, probe_home)
 
 
 def preflight_subscription(
@@ -259,36 +295,43 @@ def preflight_subscription(
         if launch_flags[index + 1].partition("=")[0] in admission_keys
         for item in launch_flags[index:index + 2]
     ]
-    codex_home = resolve_codex_home(state_dir)
-    codex_home.mkdir(parents=True, exist_ok=True, mode=0o700)
-    sync_subscription_auth(config, codex_home)
-    env = os.environ.copy()
-    env[CODEX_HOME_ENV] = str(codex_home)
-    result = run(
-        [
-            executable,
-            "exec",
-            "--ephemeral",
-            "--ignore-user-config",
-            "--ignore-rules",
-            "--skip-git-repo-check",
-            "-C",
-            str(getattr(config, "expanded_workdir", "") or config.workdir or "/tmp"),
-            "-s",
-            "read-only",
-            "-m",
-            model,
-            *admission_flags,
-            "Reply with exactly OK. Do not call tools.",
-        ],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        env=env,
-        timeout=90,
-        check=False,
-    )
+    account_dir = subscription_account_dir(config)
+    state_dir = Path(state_dir).expanduser()
+    state_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(
+        prefix="codex-admission-", dir=state_dir, ignore_cleanup_errors=True
+    ) as probe_home:
+        _probe_home(account_dir, resolve_codex_home(state_dir), Path(probe_home))
+        # Without the host's API keys: they would win over the login under test.
+        env = {k: v for k, v in os.environ.items() if k not in _KEY_ENVS}
+        env[CODEX_HOME_ENV] = probe_home
+        result = run(
+            [
+                executable,
+                "exec",
+                "--ephemeral",
+                "--ignore-user-config",
+                "--ignore-rules",
+                "--skip-git-repo-check",
+                "-C",
+                str(
+                    getattr(config, "expanded_workdir", "") or config.workdir or "/tmp"
+                ),
+                "-s",
+                "read-only",
+                "-m",
+                model,
+                *admission_flags,
+                "Reply with exactly OK. Do not call tools.",
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+            timeout=90,
+            check=False,
+        )
     output_lines = result.stdout.strip().splitlines()
     if result.returncode != 0 or not output_lines or output_lines[-1] != "OK":
         detail = (result.stderr or result.stdout).strip().splitlines()[-1:]
@@ -346,7 +389,8 @@ def codex_env_flags(config: AgentConfig, state_dir: Path) -> list[str]:
     # This is the directory codex itself would create on first run; sac
     # creates it, private to the user, so a fresh host starts like a used one.
     codex_home.mkdir(parents=True, exist_ok=True, mode=0o700)
-    sync_subscription_auth(config, codex_home)
+    # The links in it are made by prepare_codex_home, on a real start only.
+    account_dir = subscription_account_dir(config)
     inside = container_codex_home(config.name)
     argv: list[str] = [
         "--bind",
@@ -354,8 +398,12 @@ def codex_env_flags(config: AgentConfig, state_dir: Path) -> list[str]:
         "--env",
         f"{CODEX_HOME_ENV}={inside}",
     ]
+    if account_dir is not None:
+        argv += ["--bind", f"{account_dir}:{account_dir}"]
 
-    for env_name in _KEY_ENVS:
+    # Codex prefers a key over the saved login, so forwarding the host's key
+    # would bill the API for an agent whose spec declares the subscription.
+    for env_name in () if account_dir is not None else _KEY_ENVS:
         value = os.environ.get(env_name, "").strip()
         if value:
             # Passed under the binary's OWN name regardless of which

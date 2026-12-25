@@ -59,6 +59,9 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
     mkdir -p "$TMPDIR"
     chmod 1777 "$TMPDIR"
     trap 'rm -rf /opt/.sac-build-tmp' EXIT
+    # What the images have in common is in containers/parts. This one gives
+    # try_again() and makes curl and apt try again.
+    . /opt/scitex-agent-container-src/src/scitex_agent_container/containers/parts/downloads.sh
 
     # ---- 1. apt: system packages ---------------------------------------
     # Dev-CLIs ship from apt where Ubuntu 24.04 carries them — faster
@@ -122,7 +125,7 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
     apt-get install -y --no-install-recommends \
         ca-certificates curl wget gnupg \
         git openssh-client sshpass autossh git-crypt \
-        rsync unzip \
+        rsync unzip zstd unar \
         build-essential pkg-config \
         libffi-dev libssl-dev libgl1-mesa-dev libc6-dev libglib2.0-0 \
         python3 python3-pip python3-venv python3-dev \
@@ -142,8 +145,14 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
         libcairo2 libpango-1.0-0 \
         libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
         libxext6 libxrender1 \
-        fonts-liberation
+        fontconfig fonts-liberation fonts-noto-cjk
     locale-gen en_US.UTF-8
+    # Japanese labels rendered as empty boxes in agent-made figures because no
+    # Japanese font shipped (Hub Workspaces, 2026-12-22). Fail the build, not
+    # the figure.
+    fc-cache -f
+    fc-list :lang=ja | grep -q . \
+        || { echo "FATAL: no Japanese font after fonts-noto-cjk install" >&2; exit 1; }
 
     # ---- 1a. Canonical container user `agent` (UID 1000) --------------
     # Ubuntu 24.04's base image ships a `ubuntu` user at UID 1000. sac's
@@ -357,25 +366,11 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
         "https://github.com/cargo-bins/cargo-binstall/releases/download/v${CARGO_BINSTALL_VERSION}/cargo-binstall-x86_64-unknown-linux-musl.tgz" \
         | tar xz -C /opt/cargo/bin/
     chmod +x /opt/cargo/bin/cargo-binstall
-    cargo binstall --no-confirm --force sd du-dust
+    try_again cargo binstall --no-confirm --force sd du-dust
     rm -rf /opt/cargo/registry /opt/cargo/git
 
     # ---- 4a. yq — pulled as a static binary from mikefarah/yq --------
-    # ``yq`` is the YAML cousin of ``jq``; Ubuntu's ``yq`` apt package
-    # ships kislyuk/yq (a thin jq wrapper, different CLI surface), not
-    # the mikefarah Go binary that the rest of the SciTeX ecosystem
-    # uses. Pull the Go binary directly to /usr/local/bin so callers
-    # get the expected `.path | select(...)` syntax — non-interactive,
-    # single static binary, no runtime deps.
-    # PINNED for the same reason gdu is pinned in 4c: callers depend on a
-    # stable CLI surface across rebuilds, and ``releases/latest/download``
-    # silently retargets whenever upstream tags. v4.53.3 is what the live
-    # fleet image carries (verified in-image 2026-08-12).
-    YQ_VERSION=4.53.3
-    curl -fsSL \
-        "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64" \
-        -o /usr/local/bin/yq
-    chmod +x /usr/local/bin/yq
+    sh /opt/scitex-agent-container-src/src/scitex_agent_container/containers/parts/yq.sh
 
     # ---- 4c. gdu — dundee/gdu (pinned), NOT Ubuntu's gnu-disk-usage --
     # Ubuntu 24.04's apt `gdu` is the ambiguous "gnu-disk-usage" build
@@ -652,12 +647,12 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
     # is the NORM and ``-U`` is the whole mechanism. ``-U`` does not
     # weaken ``--reinstall-package``: that stays the stronger lever for
     # sac's own rebuild-from-staged-source.
-    # Cards 0.52.1 is pinned to its exact, verified release commit and exported
+    # Cards 0.56.26 is pinned to its exact, verified release commit and exported
     # by the build frontend. This is not a moving branch ref and the local path
     # is explicit in the resolver transaction. Filesystem
     # requirements cannot carry a PEP 440 comparator; SAC's project metadata
     # honestly declares the supported floor (scitex-cards>=0.53.4), while the
-    # local candidate reports 0.53.4 and the commit marker proves its content.
+    # local candidate reports 0.56.26 and the commit marker proves its content.
     # Keep both runtime extras explicit even though that source currently
     # promotes their dependencies to core: the aliases are the install-time
     # contract that fastmcp and psycopg must remain resolvable.
@@ -701,7 +696,7 @@ From: ubuntu@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c5
 
     test "$(cat "$HERMES_ROOT/SAC_UPSTREAM_COMMIT")" = "e9533b0e43c2f2d8b1f6a4606db52f86481fc083"
     test "$(cat "$HERMES_ROOT/SAC_UPSTREAM_REPOSITORY")" = "https://github.com/scitex-ai/hermes-agent.git"
-    test "$(cat /opt/scitex-cards-src/SAC_UPSTREAM_COMMIT)" = "1a3815aac3b4162cf3adea29344deea280d3aab8"
+    test "$(cat /opt/scitex-cards-src/SAC_UPSTREAM_COMMIT)" = "881d8f9d43253b72bee121ef9973d6e387b371ab"
     test -x "$HERMES_ROOT/.venv/bin/hermes"
     "$HERMES_ROOT/.venv/bin/python" -c 'import hermes_cli; assert hermes_cli.__version__'
     test -s "$HERMES_ROOT/ui-tui/dist/entry.js"
@@ -1061,7 +1056,7 @@ EOF
     # the bundled sac source (never a moving @main). `--git` targets the
     # operator's repo, avoiding the unrelated crates.io `rtk`
     # (name collision: reachingforthejack/rtk).
-    cargo install --git https://github.com/rtk-ai/rtk --tag v0.38.0 rtk
+    try_again cargo install --git https://github.com/rtk-ai/rtk --tag v0.38.0 rtk
     rm -rf /opt/cargo/registry /opt/cargo/git
     # Fail loud if the build did not produce a working binary.
     /opt/cargo/bin/rtk --version
@@ -1128,7 +1123,7 @@ EOF
     org.scitex.hermes.version 0.21.2
     org.scitex.hermes.repository https://github.com/scitex-ai/hermes-agent.git
     org.scitex.hermes.commit e9533b0e43c2f2d8b1f6a4606db52f86481fc083
-    org.scitex.cards.commit 1a3815aac3b4162cf3adea29344deea280d3aab8
+    org.scitex.cards.commit 881d8f9d43253b72bee121ef9973d6e387b371ab
 
 %help
     scitex-agent-container :base layer.

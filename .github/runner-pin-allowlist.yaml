@@ -27,9 +27,9 @@
 # When the job's purpose is TO REACH ONE NAMED PLACE, rather than to run
 # somewhere appropriate. A variable expresses "wherever this class of work
 # belongs"; it cannot express "that specific machine, and no substitute".
-# Both entries below are of the second kind. Note what they have in common:
-# each would be WRONG if it silently ran somewhere else — a canary reporting
-# on the wrong pool, a verdict written to the wrong host's database.
+# Such a job would be WRONG if it silently ran somewhere else: a canary would
+# report on the wrong pool, a verdict would reach the wrong host's database.
+# No job of this repository needs that today, so the list is empty.
 #
 # THE `reason:` FIELD IS MANDATORY AND MACHINE-ENFORCED.
 # The guard FAILS (SAC-CI006) on any entry whose `reason:` is missing or
@@ -42,21 +42,4 @@
 # that does not answer that has not earned its place.
 # ─────────────────────────────────────────────────────────────────────────────
 
-allow:
-  - workflow: spartan-capacity-canary-on-self-hosted.yml
-    jobs:
-      - canary
-    approved_on: 2026-08-12
-    reason: >-
-      NAMING THE POOL *IS* THE MEASUREMENT. This workflow exists to answer one
-      question — can the spartan-cpu machines pass this repo's jobs at all —
-      and it is dispatch-only, never a required check, never on push or
-      schedule, so it gates nothing and adds no load. Routing it through
-      vars.CI_RUNS_ON would make it interrogate whichever pool is already
-      configured, which is the question we already know the answer to; the
-      canary would go green while telling us nothing, which is worse than
-      having no canary. If spartan-cpu is offline this job simply never runs,
-      and that is the CORRECT behaviour here: an unanswerable question should
-      not be answered. Do NOT "fix" this one by giving it the variable — if
-      you need to canary a DIFFERENT pool, copy the file and change the label,
-      so each canary keeps saying which pool its result is about.
+allow: []

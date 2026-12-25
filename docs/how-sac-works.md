@@ -57,7 +57,7 @@ SAC verifies the projected bytes and passes them through Hermes'
 |---------------------------|---------------------------------|------------------------|
 | `AGENTS.md` | `$HOME/AGENTS.md` | exact projection |
 | `CLAUDE.md` | `$HOME/CLAUDE.md` | marker-protected projection |
-| `.mcp.json`               | `$HOME/.mcp.json`               | full overwrite         |
+| `.mcp.json`               | `$HOME/.mcp.json`               | merged with the shared layer; `null` removes a server or key |
 | `.env`                    | `$HOME/.env`                    | mode 0600, overwrite   |
 | `state.md`                | `$HOME/state.md`                | marker-protected append |
 | `.claude/{commands,skills,hooks}/` | `$HOME/.claude/*/`     | recursive copy         |
@@ -140,6 +140,11 @@ tmux pane — including other agents via `sac peer post-turn`.
 A per-host REST API (bearer-auth, loopback-only) that exposes fleet-wide
 operations: health checks, agent status, send, agent-card, and more.
 `sac peer post-turn` routes through it for local agent-to-agent messaging.
+
+`POST /v1/host_exec` runs a host command for an agent of an eligible group.
+`spec.host_programs` limits an agent to named programs; see
+[spec-reference.md](spec-reference.md) for the rules and for what they do not
+cover.
 
 ## Restart / health
 

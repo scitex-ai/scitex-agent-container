@@ -133,6 +133,11 @@ def _write_baseline(tmp_path: Path, *, name: str = "settings.local.json") -> Pat
     (baseline / ".claude" / name).write_text(
         json.dumps(_BASELINE_SETTINGS, indent=2) + "\n", encoding="utf-8"
     )
+    # The scripts these hooks name: a start is refused without them.
+    for script in ("stop/clew_verify_gate.sh", "post-tool-use/run_lint.sh"):
+        path = baseline / ".claude" / "hooks" / script
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("exit 0\n", encoding="utf-8")
     return baseline
 
 

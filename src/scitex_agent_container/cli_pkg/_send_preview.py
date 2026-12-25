@@ -13,6 +13,7 @@ def build_send_preview(
     model: str | None = None,
     max_turns: int | None = None,
     wait: bool = False,
+    queue: bool = False,
 ) -> dict[str, Any]:
     """Describe supplied arguments without echoing prompt/control-key contents."""
     return {
@@ -25,6 +26,7 @@ def build_send_preview(
         "model": model,
         "max_turns": max_turns,
         "wait": wait,
+        **({"delivery_mode": "queue"} if queue else {}),
         "unverified": [
             "host and endpoint resolution",
             "authorization and credentials",

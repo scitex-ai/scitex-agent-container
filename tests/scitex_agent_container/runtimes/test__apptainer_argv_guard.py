@@ -359,3 +359,12 @@ def clean_cwd(tmp_path: Path) -> Iterator[Path]:
         yield clean
     finally:
         os.chdir(saved)
+
+
+def test_message_shows_the_name_but_not_the_value_of_a_neighbouring_variable() -> None:
+    # Arrange
+    argv = ["apptainer", "exec", "--env", "API_TOKEN=secret", "--env", "--fakeroot"]
+    # Act
+    message = _message(argv)
+    # Assert
+    assert ("API_TOKEN=" in message, "secret" in message) == (True, False)

@@ -93,7 +93,6 @@ interpreter (typeguard + hypothesis + playwright + coverage tracing,
 all resident) inflated the wall clock by ~0.3 s — fork/scheduler tax
 of a large parent address space, not a CLI regression. That artifact
 was the historical CI flake. The child env is also scrubbed of
-`COVERAGE_PROCESS_START` / `COVERAGE_FILE` so the coverage `.pth`
-shim doesn't eagerly import `coverage` in the grandchild (it only
-imports inside that guard now). Set `SAC_STARTUP_BUDGET_S` to
+the `COVERAGE_*` variables, so that coverage's own start file does
+not import `coverage` in the grandchild. Set `SAC_STARTUP_BUDGET_S` to
 override the threshold (default: 0.5).

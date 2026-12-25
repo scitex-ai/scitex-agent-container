@@ -53,6 +53,7 @@ VERDICT_MISMATCH = "mismatch"
 VERDICT_UNKNOWN = "unknown"
 
 REASON_NO_RUNNING_PROCESS = "no-running-process-carries-an-engine"
+REASON_ONLY_OLD_PROCESSES = "only-processes-outside-the-current-session-found"
 REASON_ENVIRONS_UNREADABLE = "process-environments-not-readable-by-this-user"
 REASON_BLIND_VANTAGE = "this-vantage-cannot-see-the-agent-processes"
 REASON_ENGINES_DISAGREE = "live-processes-disagree-on-the-engine"
@@ -116,14 +117,53 @@ def _vantage() -> str:
     return VANTAGE_HOST
 
 
+def _current_pane_pid(name: str) -> int | None:
+    """PID of the live tmux pane of ``name``; ``None`` when there is none."""
+    from .._runners._tmux.tmux import TmuxManager
+    from ..runtimes._tui_session_names import candidate_session_names
+
+    for session in candidate_session_names(name):
+        pane_pid = TmuxManager.pane_pid(session)
+        if pane_pid is not None:
+            return pane_pid
+    return None
+
+
+def _is_tmux_server(process_dir: Any) -> bool:
+    """A server keeps the environment of the shell that started it."""
+    try:
+        return (process_dir / "comm").read_text().startswith("tmux: server")
+    except OSError:
+        return False
+
+
+def _is_inside(pid: int, ancestor: int, *, proc_root: Any) -> bool:
+    """Whether ``pid`` is ``ancestor`` or one of its descendants."""
+    from .._runners._tmux._process_group import _identity
+
+    seen: set[int] = set()
+    while pid != ancestor:
+        seen.add(pid)
+        process = _identity(pid, proc_root=proc_root)
+        if process is None or process.parent_pid <= 1 or process.parent_pid in seen:
+            return False
+        pid = process.parent_pid
+    return True
+
+
 def _read_running_engine(
-    name: str, *, proc_root: Any = None
+    name: str, *, proc_root: Any = None, pane_pid: int | None = None
 ) -> tuple[str | None, EngineScan, str | None]:
     """``(engine, scan, reason)`` for ``name``'s RUNNING processes.
 
     ``engine`` is ``None`` whenever we could not read exactly one, and
     ``reason`` then says which way it failed. Never guesses, and never
     reports absence from a vantage that could not have seen presence.
+
+    A process that outlived an earlier start still carries the name of the
+    agent and the engine of that start. So only the live pane (``pane_pid``,
+    looked up when not given) and its descendants count. Without a pane every
+    process of the agent counts.
     """
     from pathlib import Path
 
@@ -133,11 +173,14 @@ def _read_running_engine(
     root = Path(proc_root) if fake_proc else Path("/proc")
     vantage = VANTAGE_HOST if fake_proc else _vantage()
 
+    if pane_pid is None and not fake_proc and vantage == VANTAGE_HOST:
+        pane_pid = _current_pane_pid(name)
+
     agent_entry = f"{AGENT_ID_ENV}={name}"
     engine_prefix = f"{ENGINE_KEY_ENV}="
 
     engines: set[str] = set()
-    scanned = matched = unreadable = 0
+    scanned = matched = unreadable = outside = 0
     try:
         entries = sorted(root.iterdir())
     except OSError as exc:
@@ -160,7 +203,12 @@ def _read_running_engine(
             # Exited between listing and reading. Not ours, not an error.
             continue
         variables = block.split("\0")
-        if agent_entry not in variables:
+        if agent_entry not in variables or _is_tmux_server(entry):
+            continue
+        if pane_pid is not None and not _is_inside(
+            int(entry.name), pane_pid, proc_root=root
+        ):
+            outside += 1
             continue
         matched += 1
         for variable in variables:
@@ -184,6 +232,8 @@ def _read_running_engine(
         return None, scan, REASON_BLIND_VANTAGE
     if unreadable:
         return None, scan, f"{REASON_ENVIRONS_UNREADABLE}: {unreadable} unreadable"
+    if outside:
+        return None, scan, REASON_ONLY_OLD_PROCESSES
     return None, scan, REASON_NO_RUNNING_PROCESS
 
 
@@ -201,6 +251,11 @@ def _declared_engine(config: Any) -> str | None:
     default are all honoured -- the previous version's private
     ``parse_engines`` + ``resolve_default`` pair silently ignored the pin.
     """
+    from .._lifecycle._engine_used_up import read_stay
+
+    stay = read_stay(config)
+    if stay is not None:
+        return stay.engine
     key = str(getattr(config, "engine_key", "") or "").strip()
     if key:
         return key

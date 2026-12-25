@@ -286,8 +286,16 @@ def _refresh_one(
 
     h5 = usage.get("used_pct_5h")
     d7 = usage.get("used_pct_7d")
-    if not _is_pct(h5) or not _is_pct(d7):
-        row["error"] = "usage response missing 5h/7d utilisation"
+    # The 5h window is OPTIONAL: since 2026-12 the API answers
+    # ``"five_hour": null`` for every account and reports weekly limits only.
+    # Requiring it discarded the 7d figure too, which left the cache frozen and
+    # made the boot picker refuse accounts with a full week of headroom. It is
+    # stored as None (unknown), never as 0%.
+    if h5 is not None and not _is_pct(h5):
+        row["error"] = "usage response has a non-numeric 5h utilisation"
+        return row
+    if not _is_pct(d7):
+        row["error"] = "usage response missing 7d utilisation"
         return row
 
     ttl_h = _ttl_hours(creds_path, now)
@@ -295,10 +303,10 @@ def _refresh_one(
         row["error"] = "no parseable token expiry in snapshot"
         return row
 
-    row["h5"] = float(h5)
+    row["h5"] = None if h5 is None else float(h5)
     row["d7"] = float(d7)
     row["ttl_h"] = ttl_h
-    # Reset stamps are OPTIONAL, unlike h5/d7/ttl_h above: a response that
+    # Reset stamps are OPTIONAL, unlike d7/ttl_h above: a response that
     # omits them still yields a usable entry (the picker just degrades to
     # its reset-unaware ranking for that account). Making them required
     # would let a single upstream field change blank the whole cache.

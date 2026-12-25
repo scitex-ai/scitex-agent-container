@@ -503,7 +503,13 @@ def test_pool_notice_reason_is_emitted_at_info_not_debug(
     p_b = _write_snapshot(home, "acct-b", _future_ms())
     cfg = _make_pool_config("alpha", [p_a, p_b])
     # Act — no log_stream, so the notice takes the real system_msg path.
-    _rotate_to_healthy_account(cfg, usage_7d={"acct-a": 95.0, "acct-b": 5.0})
+    from scitex_agent_container.cli_pkg._helpers._console import logger
+
+    logger.addHandler(caplog.handler)  # this logger does not propagate to caplog
+    try:
+        _rotate_to_healthy_account(cfg, usage_7d={"acct-a": 95.0, "acct-b": 5.0})
+    finally:
+        logger.removeHandler(caplog.handler)
     # Assert — the ranking inputs survive an INFO-level console.
     reason_records = [
         record

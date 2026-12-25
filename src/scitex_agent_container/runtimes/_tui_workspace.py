@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..config import AgentConfig
+from ._hook_files import require_hook_files
 from ._skills_boot_log import log_effective_skills
 from ._stale_poller_pidfiles import clear_stale_poller_pidfiles
 from ._to_home import deploy_to_home
@@ -93,6 +94,7 @@ def materialize_workspace(
     log_effective_skills(config, home_dir)
     ensure_global_settings_json()
     setup_settings_json(config, str(home_dir), filename="settings.json")
+    require_hook_files(home_dir, config.name)
     deploy_to_home_overlay(config)
     workdir = (
         getattr(config, "expanded_workdir", "")
@@ -106,4 +108,5 @@ def materialize_workspace(
         setup_mcp_config(config, str(upper_home))
         ensure_project_onboarding(workdir, home=upper_home)
         setup_settings_json(config, str(upper_home), filename="settings.json")
+        require_hook_files(upper_home, config.name)
     return home_dir

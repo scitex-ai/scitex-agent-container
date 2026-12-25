@@ -7,16 +7,24 @@ first cut. The review's own reproductions are the fixtures.
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+import tempfile
+
+import pytest
+
 from scitex_agent_container.cli_pkg._health_engine import (
     REASON_BLIND_VANTAGE,
     REASON_ENGINES_DISAGREE,
     REASON_ENVIRONS_UNREADABLE,
     REASON_NO_RUNNING_PROCESS,
+    REASON_ONLY_OLD_PROCESSES,
     VANTAGE_CONTAINER,
     VERDICT_MATCH,
     VERDICT_MISMATCH,
     VERDICT_UNKNOWN,
     EngineScan,
+    _current_pane_pid,
     _read_running_engine,
     engine_payload,
 )
@@ -277,3 +285,98 @@ def test_the_business_incident_would_now_be_reported_as_a_mismatch(tmp_path):
 
     # Assert
     assert payload["verdict"] == VERDICT_MISMATCH
+
+
+def _add_stat(root, pid, *, parent, comm="python"):
+    """Give a fake process its real-format ``stat``, ``comm`` and ``cgroup``."""
+    directory = root / str(pid)
+    directory.mkdir(exist_ok=True)
+    numbers = ["S", str(parent), str(pid), str(pid)] + ["0"] * 15 + ["100"]
+    (directory / "stat").write_text(f"{pid} ({comm}) {' '.join(numbers)}\n")
+    (directory / "comm").write_text(f"{comm}\n")
+    (directory / "cgroup").write_text("0::/fake.scope\n")
+
+
+def _proc_with_a_process_of_an_older_start(tmp_path):
+    """Pane 100 -> 101 runs claude; orphan 50 is left from a qwen start."""
+    root = _proc(
+        tmp_path,
+        {
+            50: {"CLAUDE_AGENT_ID": "business", "SAC_ENGINE": "qwen38-27b"},
+            101: {"CLAUDE_AGENT_ID": "business", "SAC_ENGINE": "claude"},
+        },
+    )
+    _add_stat(root, 50, parent=1, comm="postgres")
+    _add_stat(root, 100, parent=1, comm="bash")
+    _add_stat(root, 101, parent=100, comm="claude")
+    return root
+
+
+def test_a_process_left_from_an_older_start_is_not_counted(tmp_path):
+    # Arrange
+    root = _proc_with_a_process_of_an_older_start(tmp_path)
+
+    # Act
+    engine, _scan, reason = _read_running_engine(
+        "business", proc_root=root, pane_pid=100
+    )
+
+    # Assert
+    assert (engine, reason) == ("claude", None)
+
+
+def test_only_old_processes_are_reported_as_such_and_not_as_the_engine(tmp_path):
+    # Arrange: a pane that has not started its agent yet.
+    root = _proc_with_a_process_of_an_older_start(tmp_path)
+    _add_stat(root, 200, parent=1, comm="bash")
+
+    # Act
+    engine, _scan, reason = _read_running_engine(
+        "business", proc_root=root, pane_pid=200
+    )
+
+    # Assert
+    assert (engine, reason) == (None, REASON_ONLY_OLD_PROCESSES)
+
+
+def test_a_tmux_server_started_from_the_shell_of_an_agent_is_not_counted(tmp_path):
+    # Arrange
+    root = _proc(
+        tmp_path,
+        {
+            60: {"CLAUDE_AGENT_ID": "business", "SAC_ENGINE": "qwen38-27b"},
+            101: {"CLAUDE_AGENT_ID": "business", "SAC_ENGINE": "claude"},
+        },
+    )
+    _add_stat(root, 60, parent=1, comm="tmux: server")
+
+    # Act
+    engine, _scan, _reason = _read_running_engine("business", proc_root=root)
+
+    # Assert
+    assert engine == "claude"
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux binary not on PATH")
+def test_the_pane_of_an_agent_is_found_in_a_real_tmux(env_save_restore):
+    # Arrange: a private tmux server, never the one that holds real agents.
+    socket_root = tempfile.mkdtemp(prefix="sac-tmux-", dir="/tmp")
+    env_save_restore.delete("TMUX")
+    env_save_restore.set("TMUX_TMPDIR", socket_root)
+    started = subprocess.run(
+        ["tmux", "new-session", "-d", "-P", "-F", "#{pane_pid}"]
+        + ["-s", "engine-probe", "sleep 60"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=20,
+    )
+    try:
+        # Act
+        pane_pid = _current_pane_pid("engine-probe")
+    finally:
+        subprocess.run(["tmux", "kill-server"], check=False, timeout=20)
+        shutil.rmtree(socket_root, ignore_errors=True)
+
+    # Assert
+    assert pane_pid == int(started.stdout)

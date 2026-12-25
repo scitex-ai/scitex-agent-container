@@ -23,6 +23,7 @@ from ...config._resolve import resolve_with_prefix
 from .._helpers import system_msg
 from ._dispatch import try_dispatch_remote
 from ._host_routing import spec_host_fallback_peer
+from ._restart_ready import READY_WAIT_S, messages_accepted
 from ._restart_remote import _dispatch_remote_restart, brokered_restart
 from ._restart_verify import (
     read_beat_identity,
@@ -43,12 +44,11 @@ __all__ = [
 # this one is the AGENT ITSELF telling us its run never changed.
 _NOT_CYCLED = "not-cycled"
 
-# Bounded wait for the AFTER-restart beat witness (v4 step 5): the new
-# runner adopts its incarnation on its first tick after the start path
-# publishes the marker (default tick 10s), so a short poll converts an
-# instant "cannot verify" into real runner-side testimony. Only paid on
-# the fallback path — an agent whose tmux session answered never waits.
-_BEAT_WITNESS_WAIT_S = 12.0
+# Longest wait for the AFTER-restart beat witness (v4 step 5). The container
+# has to boot before its runner beats (13-15 s measured 2026-12-22); an old
+# runner that was never touched beats every 10 s. The wait ends at the first
+# beat. An agent whose tmux session answered never waits.
+_BEAT_WITNESS_WAIT_S = 45.0
 
 
 def _observe_run(name: str, *, min_ts: float | None = None, wait_s: float = 0.0):
@@ -220,13 +220,16 @@ def _restart_locally(
     # witness — see ``_observe_run``.
     before = read_run_identity(name)
     session_before = _observe_run(name)
-    restart_began = time.time()
     restart_kwargs = {"engine_override": engine}
     if fresh:
         restart_kwargs["session_override"] = "fresh"
     if drain_timeout_s > 0:
         restart_kwargs["drain_timeout_s"] = drain_timeout_s
     _result = agent_restart(name, **restart_kwargs)
+    # Only beats from here on count. The old runner still beats while it shuts
+    # down, so a beat from DURING the call can name the old run although the
+    # agent did cycle.
+    restart_returned = time.time()
     restarted = _result is not False
     if outcome_kind(_result) == KIND_ALREADY_RUNNING:
         restarted = False
@@ -237,7 +240,7 @@ def _restart_locally(
         read_run_identity(name),
         session_before=session_before,
         session_after=_observe_run(
-            name, min_ts=restart_began, wait_s=_BEAT_WITNESS_WAIT_S
+            name, min_ts=restart_returned, wait_s=_BEAT_WITNESS_WAIT_S
         ),
     )
     if verdict.verified is False:
@@ -249,6 +252,9 @@ def _restart_locally(
 
     out = {"name": name, "restarted": restarted, "dispatched": False}
     out.update(verdict.as_dict())
+    if restarted:
+        # The run is new, but its message port opens a moment later.
+        out["accepts_messages"] = messages_accepted(name)
     if no_op_reason is not None:
         # Name the no-op explicitly. Without this the envelope is
         # `{"restarted": false}` with no cause, which reads as the generic
@@ -262,6 +268,13 @@ def _restart_locally(
         )
     if not as_json:
         _print_local_outcome(name, restarted, no_op_reason, verdict)
+        if out.get("accepts_messages") is False:
+            system_msg(
+                f"Agent '{name}' does not take messages yet: its message port "
+                f"stayed closed for {READY_WAIT_S:.0f} s. Check it with:\n"
+                f"  sac agents health {name}",
+                style="warning",
+            )
     return out, restarted
 
 

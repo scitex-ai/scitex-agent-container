@@ -20,6 +20,7 @@ from scitex_agent_container._lifecycle._worktree_policy import (
     enforce_task_worktree_policy,
 )
 from scitex_agent_container.config import AgentConfig, ClaudeSpec, ProviderSpec
+from scitex_agent_container.config._harness_callables import _codex_tui_inner_argv
 from scitex_agent_container.runtimes._apptainer_inner_argv_codex import (
     CODEX_EXEC_MODULE,
     CODEX_KEY_ENV,
@@ -228,9 +229,19 @@ def test_overrides_trust_the_workdir_up_front():
     # Arrange -- otherwise Codex parks on its directory-trust picker at boot.
     config = _config()
     # Act
-    seen = _overrides(codex_config_overrides(config))
+    projects = _trusted_projects(config)
     # Assert
-    assert seen['projects."/tmp/hm-wd".trust_level'] == '"trusted"'
+    assert projects == {"/tmp/hm-wd": {"trust_level": "trusted"}}
+
+
+def test_a_trusted_path_is_never_part_of_the_setting_name():
+    # Arrange -- Codex splits the name at dots and refuses to start.
+    config = _config()
+    config.workdir = "/repo/.worktrees/agent"
+    # Act
+    names = [value.partition("=")[0] for value in codex_config_overrides(config)[1::2]]
+    # Assert
+    assert [name for name in names if "/" in name] == []
 
 
 def test_subscription_overrides_select_native_openai_and_exact_model():
@@ -430,8 +441,76 @@ def test_workdir_and_repository_root_trust_are_not_duplicated():
     )
     # Act
     flags = codex_config_overrides(config)
-    trust_entries = [
-        value for value in flags if value.endswith('.trust_level="trusted"')
-    ]
     # Assert
-    assert len(trust_entries) == 1
+    assert " ".join(flags).count("trust_level") == 1
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("web_search", '"disabled"'),
+        ("features.image_generation", "false"),
+        ("features.apps", "false"),
+        ("features.remote_plugin", "false"),
+    ],
+)
+def test_a_sealed_agent_gets_no_tool_of_the_model_host(key: str, value: str):
+    # Arrange
+    config = _config()
+    config.sandbox = object()
+    # Act
+    overrides = _overrides(codex_config_overrides(config))
+    # Assert
+    assert overrides[key] == value
+
+
+def test_an_unsealed_agent_keeps_the_web_search():
+    # Arrange
+    config = _config()
+    # Act
+    overrides = _overrides(codex_config_overrides(config))
+    # Assert
+    assert "web_search" not in overrides
+
+
+def _sealed_starter() -> list[str]:
+    config = _config()
+    config.sandbox = object()
+    argv = _codex_tui_inner_argv(config)
+    return argv[: argv.index("--")]
+
+
+def test_a_sealed_start_hides_the_state_folder_of_the_agent():
+    # Arrange
+    state = f"/state/{_config().name}"
+    # Act
+    starter = _sealed_starter()
+    # Assert
+    assert starter[starter.index(state) - 1] == "--hide"
+
+
+def test_a_sealed_start_imports_nothing_from_the_working_folder():
+    # Arrange
+    python = "/opt/venv-sac/bin/python3"
+    # Act
+    starter = _sealed_starter()
+    # Assert
+    assert starter[:2] == [python, "-I"]
+
+
+def test_one_task_runs_without_a_screen_and_without_an_old_session():
+    # Arrange
+    config = _config(session="continue")
+    setattr(config, "_one_task", "/task/task.md")
+    # Act
+    argv = codex_tui_argv(config)
+    # Assert
+    start = argv.index("--stdin")
+    assert argv[start : start + 6] == [
+        "--stdin",
+        "/task/task.md",
+        "--",
+        "exec",
+        "--json",
+        "--skip-git-repo-check",
+    ]

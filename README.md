@@ -45,9 +45,9 @@
 |---|---|
 | 1 | **Declarative agents.** One `spec.yaml` per agent — the file IS the agent (dir-as-SSoT, no hidden state). Reproducible across hosts, version-controlled, diff-reviewable. [`spec-reference.md`](docs/spec-reference.md). |
 | 2 | **Rootless Apptainer isolation.** Runs where cloud sandboxes (E2B, Modal, etc.) can't — HPC login nodes, on-prem clusters, fully air-gapped boxes. No root, no daemon, no Docker socket. Hardened by default with `--containall` ([`isolation.md`](docs/isolation.md)). |
-| 3 | **Two independent axes, one spec.** sac owns the agent PROCESS; a *harness* owns only the TURN. **Which harness drives the turn** is `spec.harness:` — `anthropic` (default), `openai`, or `codex`. **Which endpoint answers it** is the separate `spec.claude.provider:` knob — Anthropic OAuth (default), Codex/ChatGPT via scitex-genai, DeepSeek, MiMo/Xiaomi, or any Anthropic-compatible `base_url`. Swapping the endpoint does not change the harness, and vice versa. The clearest proof the axes are different: `codex` is a legal value of **both**, and it means different things — as a *harness* the Codex agent program runs the loop; as a *provider* Claude Code still drives and Codex only answers. **[What actually starts today →](#which-harnesses-actually-start)** — the registry has four entries and only the `anthropic` ones can be started. [`spec-reference.md`](docs/spec-reference.md). |
+| 3 | **Two independent axes, one spec.** sac owns the agent PROCESS; a *harness* owns only the TURN. **Which harness drives the turn** is `spec.harness:` — `anthropic` (default), `codex`, `hermes`, `opencode` or `openai`. **Which endpoint answers it** is the separate `spec.claude.provider:` knob — Anthropic OAuth (default), Codex/ChatGPT via scitex-genai, DeepSeek, MiMo/Xiaomi, or any Anthropic-compatible `base_url`. Swapping the endpoint does not change the harness, and vice versa. The clearest proof the axes are different: `codex` is a legal value of **both**, and it means different things — as a *harness* the Codex agent program runs the loop; as a *provider* Claude Code still drives and Codex only answers. **[What actually starts today →](#which-harnesses-actually-start)**: all except `openai`. [`spec-reference.md`](docs/spec-reference.md). |
 | 4 | **Fleet ops out of the box.** A2A push (`POST /v1/turn` per agent, native), health & heartbeat, restart policies, multi-account credential rotation with auto-quota-watch, MCP + CLI + Python surface, cross-host orchestration via `sac fleet`. |
-| 5 | **AGPL-3.0.** Research-freedom license — infrastructure stays open, modifications stay shareable. The [Four Freedoms for Research](#four-freedoms-for-research) below. |
+| 5 | **AGPL-3.0.** Research-freedom license — infrastructure stays open, modifications stay shareable. The [Four Freedoms for Scientific Research](#four-freedoms-for-scientific-research) below. |
 
 ## Installation
 
@@ -127,27 +127,21 @@ sac agents delete hello-agent-1 hello-agent-2 -y
 
 ### Which harnesses actually start
 
-The harness registry has **four** entries, and `spec.harness` accepts **three**
-values. Only the `anthropic` ones can be started today — a registry entry is a
-declaration, not a working launch path, and this table says which is which
-rather than letting the count imply support that is not there:
+`spec.harness` names the program that drives the agent, and `spec.runtime` how it
+runs (`tui`: in a terminal; `headless`: as a service without one):
 
-| `spec.harness` | Registry entry     | Selected by                                       | `sac agents start`? |
-|----------------|--------------------|---------------------------------------------------|---------------------|
-| `anthropic` *(default)* | `claude-code-tui`  | `spec.runtime: tui`, or unset                     | **yes** |
-| `anthropic`    | `claude-agent-sdk` | `spec.runtime: claude-agent-sdk` (legacy alias `apptainer`) | **yes** |
-| `openai`       | `openai-agents`    | the harness axis alone                            | **no** — refused |
-| `codex`        | `codex-sdk`        | the harness axis alone                            | **no** — refused |
+| `spec.harness`          | `spec.runtime`       | Program                    | `sac agents start`? |
+|-------------------------|----------------------|----------------------------|---------------------|
+| `anthropic` *(default)* | `tui`, or unset      | Claude Code                | **yes** |
+| `anthropic`             | `headless`           | Claude Agent SDK           | **yes** |
+| `codex`                 | `tui`, or unset      | Codex                      | **yes** |
+| `codex`                 | `headless`           | Codex app server           | **yes** |
+| `hermes`                | `tui`                | Hermes                     | **yes** |
+| `opencode`              | `tui`                | OpenCode                   | **yes** |
+| `openai`                | (none)               | OpenAI Agents SDK          | **no** (refused with a message) |
 
-A non-`anthropic` harness loads, validates and resolves to its registry entry,
-but every lifecycle launch path refuses it *loudly* rather than silently
-starting a Claude runner under a spec that asked for something else. The one
-working alternative today is `spec.a2a.handler: openai_session` for the OpenAI
-SDK; there is no equivalent A2A executor for `codex` yet.
-
-`spec.runtime` only discriminates *within* the `anthropic` family — the `openai`
-and `codex` families have a single entry each, so the runtime axis selects
-nothing for them.
+Each one needs its program in the image, a login or key, and its engine settings:
+see [`docs/how-sac-works.md`](docs/how-sac-works.md).
 
 ### Models
 
@@ -217,7 +211,9 @@ not copy policy rules into hooks, skills, prompts, or docs. See
 In the fleet dashboard, Enter or Ctrl/Command+Enter sends in place from either
 composer; Shift+Enter inserts a newline. Messages travel through the authenticated
 host listener, so a Docker dashboard can reach host-loopback bridges. An accepted
-receipt means completion is pending. Refusals retain the draft; an uncertain
+receipt means completion is pending; the page then asks for up to 15 minutes, while
+that agent is shown, and says whether the agent finished, failed or gave no result
+yet. A terminal agent reports only that it received the message. Refusals retain the draft; an uncertain
 outcome blocks another submission of that same draft until the operator checks
 the agent. Dispatch IDs correlate requests; they are not durable cross-worker
 delivery deduplication.
@@ -307,6 +303,7 @@ sac agents tail   <name>                  # render session.jsonl (structured tra
 sac agents recall <name>                  # human-readable session summary
 sac agents check  <name>                  # preflight (validates yaml + probes runtime deps)
 sac agents find   <capability>            # search by metadata.labels.capabilities
+sac agents list-activity                 # what each agent does now, also outside sac
 sac agents list-roles --json              # inspect declared role definitions
 sac agents show-auth-status --help        # auth observations and cache behavior
 sac agents validate-auth-verdicts --help  # compare auth verdicts with pane layout
@@ -329,11 +326,16 @@ sac a2a doctor <agent>                    # probe AgentCard endpoint
 sac a2a grant / revoke / block / unblock / grants
 
 # Image lifecycle
-sac image build [base|scitex|proxy] [--sandbox]
+sac image build [base|scitex|proxy|workspace] [--sandbox]
 sac image create-sandbox SOURCE --yes                  # SIF → writable sandbox
 sac image update  SANDBOX [-p PKG] --yes        # pip install --upgrade
 sac image freeze  SANDBOX OUT.sif         # sandbox → SIF
 sac image list                            # installed versions
+sac image verify-no-secrets IMAGE         # keys, private packages, own addresses?
+sac image list-versions [--json]          # versions of the Workspace image
+sac image set-verdict VERSION --passed    # its trial went well: make it current
+sac image remove-ended-versions --in-use-command CMD [--apply]
+sac image list-outdated [IMAGE ...]       # old packages, and which agents use them
 sac image switch VERSION [--layer base] --yes   # atomic dual-link flip
 sac image rollback [--layer base] --yes         # restore previous layer image
 sac image status                          # unified dashboard
@@ -343,6 +345,7 @@ sac image show-snapshot [-o env.json]     # generic backend metadata
 sac accounts list / save / delete / switch        # stored-credential rotation
 sac accounts status                       # one-shot quota snapshot (5h%, 7d%, tier)
 sac accounts get-quota                        # this agent's own live quota
+sac accounts render-usage-page --out FILE # HTML page: what is left, what was used
 sac accounts refresh                      # mint fresh access_token from refresh_token
 sac accounts sync-live --yes              # snapshot the active login
 sac accounts watch-live                   # watch for refreshed credentials
@@ -371,7 +374,7 @@ sac mcp show-tool agent_send --json       # one registered input schema
 sac mcp doctor                           # installation/registration checks
 sac mcp validate-connections --json       # Claude Code observation; no restart request
 sac skills list / get                     # bundled agent-facing skills
-sac dev skills install [--dry-run]        # → ~/.scitex/dev/skills/ (canonical store) + Hermes exposure
+sac dev skills install [--dry-run]        # → ~/.scitex/skills/agent-container/public/ + Hermes exposure
 
 # Federated scheduled jobs (delegates to scitex-dev ecosystem)
 sac dev service list / install / uninstall   # kind=service
@@ -402,17 +405,17 @@ immutable detached snapshot, with no stale-source bypass.
 ```bash
 sac dev skills list                        # bundled skill files
 sac dev skills get 01_installation         # print one skill
-sac dev skills install                     # canonical store + Hermes exposure
+sac dev skills install                     # skills layout + Hermes exposure
 sac dev skills install --dry-run           # preview without linking
-sac dev skills install --no-hermes-symlink # store only, skip Hermes exposure
-sac dev skills install --claude-symlink    # (legacy) also expose to Claude Code
+sac dev skills install --no-hermes-symlink # layout only, skip Hermes exposure
+sac dev skills install --dest /tmp/s       # flat symlink into /tmp/s/ instead
 ```
 
-- **Canonical store:** `~/.scitex/dev/skills/scitex-agent-container/` — `$SCITEX_DIR`-resolved,
-  the same store `scitex-dev dev skills install` manages (single source of truth, do not fork it).
-  `~/.local/state/scitex/dev/skills/` is a legacy XDG location: the pre-existing
-  `~/.claude/skills/scitex` symlink still points there, but current `scitex-dev` installs
-  land under `~/.scitex/dev/skills/`.
+- **Skills layout:** `~/.scitex/skills/agent-container/public/scitex-agent-container/` —
+  `$SCITEX_DIR`-resolved. `sac dev skills install` calls scitex-dev's layout install
+  (`scitex-dev dev skills install --package scitex-agent-container`). It links each skill
+  into `~/.agents/skills/` (Codex reads that folder), links `~/.claude/skills/` to that,
+  and removes its old links in `~/.codex/skills/`. `~/.scitex/dev/skills/` is deprecated.
 - **Hermes first:** install exposes the package at `~/.hermes/skills/scitex-agent-container/`
   by default (Hermes is the first-option harness; Claude Code is legacy). Opt out with
   `--no-hermes-symlink`.
@@ -466,9 +469,9 @@ spec:
 
 An external fleet hub can add cross-host message routing, a chatops UI, and a peer registry on top of `sac`. The dependency is one-way — the hub reads sac's on-disk state and published HTTP endpoints; sac never imports it. See **[docs/adr/0008-sac-node-transport-boundary.md](docs/adr/0008-sac-node-transport-boundary.md)** for the transport boundary sac guarantees.
 
-## Four Freedoms for Research
+## Four Freedoms for Scientific Research
 
-> Four Freedoms for Research
+> Four Freedoms for Scientific Research
 >
 > 0. The freedom to **run** your research anywhere — your machine, your terms.
 > 1. The freedom to **study** how every step works — from raw data to final manuscript.

@@ -157,6 +157,17 @@ sac agents tail ecosystem-auditor -n 5 --json
 This is the right transport for shell scripts driving an agent
 locally — no port, no JSON, no token.
 
+A Claude Code agent in the middle of a turn refuses a message by default. To
+deliver it anyway, add `--queue`:
+
+```bash
+sac agents send --yes --queue ecosystem-auditor "The deadline moved to 17:00."
+```
+
+Claude Code holds the message and reads it at the next step of its turn. sac
+reports `delivered` only when the message has left the input box; it refuses
+when the box already holds text or a question is open.
+
 ---
 
 ## 3. `sac listen` — host-level HTTP control plane
@@ -247,6 +258,25 @@ spec:
 See [`spec-reference.md` § `kind: AgentProxy`](spec-reference.md#kind-agentproxy--http-forwarder-agents)
 and [`examples/agents/proxy-agent/`](https://github.com/ywatanabe1989/scitex-agent-container/tree/develop/examples/agents/proxy-agent)
 for the full reference.
+
+## Claude Code sessions on the host
+
+Claude Code sessions of one user can write to each other (`SendMessage`,
+`ListAgents`). They meet in a socket folder that a container does not see by
+default. To let a Claude agent take part, bind that folder. For user id 1000:
+
+```yaml
+spec:
+  apptainer:
+    binds:
+      - /run/user/1000/cc-socks:/run/user/1000/cc-socks:rw
+    env:
+      XDG_RUNTIME_DIR: /run/user/1000
+```
+
+The agent then reaches every session of that user on this host, and they reach
+the agent. Do not give this to an agent that must stay apart, such as one that
+handles confidential or untrusted material. Restart the agent after the change.
 
 ## Picking a transport
 

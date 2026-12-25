@@ -9,6 +9,7 @@ it always used.
 from __future__ import annotations
 
 import shlex
+import shutil
 
 from ..config import AgentConfig
 from ._tui_auth_stage import TuiAuthStageError
@@ -59,7 +60,9 @@ class TuiSessionStartMixin:
         """
         del no_preflight, foreground, one_shot
         name = session_name_for(config)
-        live_now = [c for c in candidate_session_names_for(config) if self._mux.exists(c)]
+        live_now = [
+            c for c in candidate_session_names_for(config) if self._mux.exists(c)
+        ]
         # Duplicate-session guard: no-op idempotently (outside --force/--dry-run)
         # instead of relaunching over a live session, and say so LOUDLY.
         # BOTH names are checked: a legacy ``tui-<name>`` session from before
@@ -87,9 +90,7 @@ class TuiSessionStartMixin:
         if not dry_run:
             from ._native_tui_admission import preflight_native_tui
 
-            preflight_native_tui(
-                config, production=self._production_command_builder
-            )
+            preflight_native_tui(config, production=self._production_command_builder)
         if force:
             for stale in live_now:
                 self._mux.stop(stale)
@@ -113,10 +114,11 @@ class TuiSessionStartMixin:
         # seam (default :meth:`_default_argv` resolves the SIF + calls
         # build_run_argv(tui=True); tests inject a deterministic fake).
         argv = self._command_builder(config)
+        no_apptainer = argv is None and shutil.which("apptainer") is None
+        if no_apptainer and dry_run:
+            argv = self._argv_without_apptainer(config)
         if argv is None:
-            import shutil as _shutil
-
-            if _shutil.which("apptainer") is None and not dry_run:
+            if no_apptainer:
                 raise TuiAuthStageError(
                     "apptainer binary not found on $PATH — the TUI runtime "
                     "runs claude INSIDE apptainer (parity with the SDK "
@@ -176,18 +178,23 @@ class TuiSessionStartMixin:
                 config, argv, state_dir=state_dir_for_config(config), image=str(image)
             )
         command = " ".join(shlex.quote(a) for a in launch_argv)
+        from ._memory_scope import memory_scope_prefix
+
+        scope = memory_scope_prefix(config)
+        limited = {"launch_prefix": shlex.join(scope)} if scope else {}
         started = bool(
             self._mux.start(
                 session_name=name,
                 command=command,
                 workdir=str(workdir),
                 session_env={
-                    "CLAUDE_DISABLE_AUTO_UPDATE": "1",
+                    "DISABLE_AUTOUPDATER": "1",
                     "SAC_TMUX_BOOT_STDERR_PATH": str(boot_stderr_log),
                     "SAC_TMUX_START_DIAGNOSTICS_PATH": str(
                         state_dir_for_config(config) / "tmux.start.json"
                     ),
                 },
+                **limited,
             )
         )
         # BUG 3 (false success): whether the boot-drain observed a ready

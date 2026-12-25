@@ -174,4 +174,26 @@ def maintenance_jobs(*, executable: str | None = None) -> "list[JobSpec]":
             on_boot_sec="25min",
             on_unit_active_sec="1h",
         ),
+        JobSpec(
+            name="scitex-agent-container-workspace-image-build",
+            # A time of the week, not an interval, so only a systemd timer runs
+            # it: `sac dev timer install workspace-image-build`. The ecosystem
+            # supervisor does not read `on_calendar`; with a `schedule` here it
+            # could start a second build at another time.
+            schedule="",
+            on_calendar="Sun *-*-* 22:00:00 Asia/Tokyo",
+            # SELF-BOUNDING (14400s): one image with TeX, then every file of
+            # it is read again. Running out of time is a failure that is told.
+            command=(
+                f"/usr/bin/timeout 14400 {sac} image build workspace --yes --alarm"
+            ),
+            description=(
+                "Weekly build of the Workspace image for SciTeX Hub, with the "
+                "newest packages. An image that fails a check is not published; "
+                "a good one waits for the verdict of a trial. The current one "
+                "stays as it is. --alarm tells a person about a failure. "
+                "OFF unless jobs-enabled.txt has its name: `*` is not enough."
+            ),
+            kind="timer",
+        ),
     ]

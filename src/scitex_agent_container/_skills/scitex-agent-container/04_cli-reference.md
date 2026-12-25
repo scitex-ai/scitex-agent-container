@@ -41,20 +41,22 @@ Delegates the heavy lifting to [`scitex-container`](https://github.com/ywatanabe
 
 | Command | Purpose |
 |---|---|
-| `sac image build [base\|scitex] [--sandbox]` | Build a layered Apptainer image. Default target: `base`. `--sandbox` builds a writable rootfs directory instead of an immutable SIF. Sac is apptainer-only since 2026-05-13 — no `--runtime` flag. |
+| `sac image build [base\|scitex\|workspace] [--sandbox]` | Build an image. Default: `base`. `workspace`: for Hub customers; versions: page 24. `--sandbox`: writable directory. |
+| `sac image verify-no-secrets IMAGE` | Look for keys and own names. |
 | `sac image create-sandbox SOURCE --yes` | Create sandbox; `--dry-run` previews arguments. |
 | `sac image update SANDBOX [-p PKG] --yes` | Upgrade sandbox packages (default `scitex[all]`); `--dry-run` previews arguments offline. |
 | `sac image freeze SANDBOX OUT.sif` | Bake a sandbox back into an immutable SIF. |
-| `sac image list` | Installed SIF versions on disk. |
+| `sac image list` | Installed SIF versions. |
+| `sac image list-outdated [IMAGE ...]` | Images with old packages. |
 | `sac image switch <version> [--layer base] --yes` | Switch SAC live links; `--dry-run` previews arguments only. |
-| `sac image rollback [--layer base] --yes` | Restore the immediately older SAC image. |
-| `sac image status` | Unified container dashboard (active version, sandboxes, sizes). |
+| `sac image rollback [--layer base] --yes` | Restore the previous SAC image. |
+| `sac image status` | Active image of each SAC layer. |
 | `sac image show-snapshot [-o env.json]` | Backend metadata + lock hashes; use `image status` for named SAC layers. |
 
 Typical "scitex updates often" cycle:
 
 ```
-sac image build base -y                # create a managed timestamped artifact
+sac image build base -y                # create a timestamped artifact
 sac image status                       # read its active version
 sac image switch 2026-0914-152140 --layer base --yes
 sac image rollback --layer base --yes
@@ -67,10 +69,11 @@ sac image rollback --layer base --yes
 | `sac accounts list` | Stored Claude Code accounts + active block; per-store freshness column (`VALID (+Xh)` / `EXPIRED (-Xh)` / `ABSENT`). |
 | `sac accounts save <name>` | Snapshot current credentials under `<name>` for later rotation. |
 | `sac accounts sync-live --yes` | Snapshot a valid live login; `--dry-run` previews arguments. `--poll` treats invalid/absent input as a no-op after approval. |
-| `sac accounts watch-live` | Daemon: watch `~/.claude/.credentials.json` (inotify or poll) and run the sync engine on every change — "the moment I log in → auto-saved". |
+| `sac accounts watch-live` | Daemon: save each new login found in `~/.claude/.credentials.json`. |
 | `sac accounts switch <name>` | Switch active credentials to a stored account. |
 | `sac accounts delete <name>` | Remove a stored account. |
 | `sac accounts status` | One-shot quota snapshot (5h%, 7d%, account email + tier). |
+| `sac accounts render-usage-page --out FILE` | Page: quota, plan days. |
 | `sac accounts watch-quota` | Monitor quota and auto-rotate when threshold exceeded. |
 
 ## Network / peer / A2A

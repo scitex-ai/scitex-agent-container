@@ -23,7 +23,13 @@ from scitex_agent_container.cli import main
             "_agents_resume_rate_limited",
             "resume_pass",
             "_ratelimit",
-            {"switch_model": False},
+            {
+                "switch_model": False,
+                "switch_account": False,
+                "move_before_limit": False,
+                "engine_when_used_up": False,
+                "several_accounts_only": False,
+            },
         ),
     ]
 )
@@ -127,3 +133,13 @@ def test_model_switch_preview_and_approval_remain_explicit():
     result = CliRunner().invoke(main, args)
     # Assert
     assert (result.exit_code, json.loads(result.stdout)["switch_model"]) == (0, True)
+
+
+@pytest.mark.parametrize("flag", ["--move-before-limit", "--engine-when-used-up"])
+def test_a_flag_that_moves_agents_needs_the_account_switch(flag):
+    # Arrange
+    args = ["agents", "resume-rate-limited", "--dry-run", flag]
+    # Act
+    result = CliRunner().invoke(main, args)
+    # Assert
+    assert (result.exit_code, "--switch-account" in result.output) == (2, True)

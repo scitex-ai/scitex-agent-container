@@ -20,6 +20,8 @@ import time
 import types
 from typing import Any
 
+import pytest
+
 from scitex_agent_container._listen._host_exec import (
     ELIGIBLE_GROUPS,
     host_exec,
@@ -37,6 +39,11 @@ class _FakeRequest:
         if self._body is _BAD_BODY:
             raise ValueError("no body")
         return self._body
+
+
+def _no_list(*, name: str) -> None:
+    """The caller's spec has no ``host_programs``."""
+    return None
 
 
 def _run(coro):
@@ -107,14 +114,23 @@ def test_host_exec_returns_400_when_argv_element_not_string():
     assert resp.status_code == 400
 
 
-def test_host_exec_returns_400_when_timeout_out_of_range():
+@pytest.mark.parametrize(
+    "timeout_s", [float("nan"), float("inf"), float("-inf"), 0, -1.0, 10**400]
+)
+def test_host_exec_accepts_only_finite_positive_time_limits(timeout_s):
     # Arrange
     req = _FakeRequest(
-        {"argv": ["echo", "hi"], "timeout_s": -1.0},
-        authenticated_node="dev",
+        {"argv": ["true"], "timeout_s": timeout_s}, authenticated_node="dev"
     )
     # Act
-    resp = _run(host_exec(req))
+    resp = _run(
+        host_exec(
+            req,
+            group_resolver=lambda name: {"developer"},
+            audit_writer=_noop_audit,
+            program_resolver=_no_list,
+        )
+    )
     # Assert
     assert resp.status_code == 400
 
@@ -164,6 +180,7 @@ def test_host_exec_denies_when_group_is_not_eligible(pg_schema: str):
             req,
             group_resolver=lambda name: {"generalist"},
             audit_writer=_noop_audit,
+            program_resolver=_no_list,
         )
     )
     # Assert
@@ -179,6 +196,7 @@ def test_host_exec_allows_the_researcher_group():
             req,
             group_resolver=lambda name: {"researcher"},
             audit_writer=_noop_audit,
+            program_resolver=_no_list,
         )
     )
     # Assert
@@ -194,6 +212,7 @@ def test_host_exec_allows_the_privileged_group():
             req,
             group_resolver=lambda name: {"privileged"},
             audit_writer=_noop_audit,
+            program_resolver=_no_list,
         )
     )
     # Assert
@@ -211,6 +230,7 @@ def test_host_exec_denies_unlabeled_privileged_style_caller_helpfully(pg_schema:
             req,
             group_resolver=lambda name: set(),
             audit_writer=_noop_audit,
+            program_resolver=_no_list,
         )
     )
     # Assert
@@ -239,7 +259,7 @@ def test_host_exec_returns_zero_exit_on_true_command():
     # Arrange
     req = _FakeRequest({"argv": ["true"]}, authenticated_node="dev")
     # Act
-    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit))
+    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit, program_resolver=_no_list))
     # Assert
     assert _resp_json(resp)["exit_code"] == 0
 
@@ -248,7 +268,7 @@ def test_host_exec_returns_non_zero_exit_on_false_command():
     # Arrange
     req = _FakeRequest({"argv": ["false"]}, authenticated_node="dev")
     # Act
-    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit))
+    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit, program_resolver=_no_list))
     # Assert
     assert _resp_json(resp)["exit_code"] != 0
 
@@ -257,7 +277,7 @@ def test_host_exec_captures_stdout():
     # Arrange
     req = _FakeRequest({"argv": ["echo", "hello"]}, authenticated_node="dev")
     # Act
-    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit))
+    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit, program_resolver=_no_list))
     # Assert
     assert _resp_json(resp)["stdout"].strip() == "hello"
 
@@ -269,7 +289,7 @@ def test_host_exec_marks_timed_out_when_command_exceeds_timeout():
         authenticated_node="dev",
     )
     # Act
-    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit))
+    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit, program_resolver=_no_list))
     # Assert
     assert _resp_json(resp)["timed_out"] is True
 
@@ -281,7 +301,7 @@ def test_host_exec_returns_500_when_command_not_found():
         authenticated_node="dev",
     )
     # Act
-    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit))
+    resp = _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=_noop_audit, program_resolver=_no_list))
     # Assert
     assert resp.status_code == 500
 
@@ -296,7 +316,7 @@ def test_host_exec_calls_audit_writer_exactly_once_on_success():
     entries: list[dict[str, Any]] = []
     req = _FakeRequest({"argv": ["true"]}, authenticated_node="dev")
     # Act
-    _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=entries.append))
+    _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=entries.append, program_resolver=_no_list))
     # Assert
     assert len(entries) == 1
 
@@ -306,7 +326,7 @@ def test_host_exec_audit_entry_records_caller_and_group():
     entries: list[dict[str, Any]] = []
     req = _FakeRequest({"argv": ["true"]}, authenticated_node="named-caller")
     # Act
-    _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=entries.append))
+    _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=entries.append, program_resolver=_no_list))
     # Assert
     assert (entries[0]["caller"], entries[0]["caller_group"]) == (
         "named-caller",
@@ -319,7 +339,7 @@ def test_host_exec_audit_entry_records_argv():
     entries: list[dict[str, Any]] = []
     req = _FakeRequest({"argv": ["echo", "audit"]}, authenticated_node="dev")
     # Act
-    _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=entries.append))
+    _run(host_exec(req, group_resolver=_dev_resolver, audit_writer=entries.append, program_resolver=_no_list))
     # Assert
     assert entries[0]["argv"] == ["echo", "audit"]
 
@@ -341,6 +361,7 @@ def test_host_exec_does_not_block_the_event_loop():
             _FakeRequest({"argv": ["sleep", "0.3"]}, authenticated_node="dev"),
             group_resolver=_dev_resolver,
             audit_writer=_noop_audit,
+            program_resolver=_no_list,
         )
 
     async def _serial() -> float:
@@ -403,6 +424,7 @@ def _deny_reason(caller: str, *, group: str, registered: bool):
             group_resolver=lambda name: {group} if group else set(),
             registration_probe=lambda name: registered,
             audit_writer=lambda *a, **k: None,
+            program_resolver=_no_list,
         )
     )
 

@@ -28,7 +28,11 @@ from ._acl_validation import validate_phase3_acl
 from ._claude_validation import _VALID_MODEL_RE as _VALID_MODEL_RE  # noqa: F401
 from ._claude_validation import validate_claude
 from ._container_engine import container_runtime_removed_error
-from ._engine_validation import validate_engine_pin, validate_engines
+from ._engine_validation import (
+    validate_engine_pin,
+    validate_engine_when_used_up,
+    validate_engines,
+)
 
 # spec.harness (TOP-LEVEL: which agent SDK runs the session), plus its
 # DEPRECATED alias spec.provider — distinct from spec.claude.provider
@@ -366,11 +370,15 @@ def validate_raw(raw: dict, path: str) -> list[str]:
                 f"{type(mhc).__name__}"
             )
 
-        # container.network
+        # container.network: only "host" is real. No launch code reads this
+        # key, so "none" or "bridge" would start with full host network.
         network = container.get("network")
-        if network and network not in ("host", "bridge", "none"):
+        if network and network != "host":
             errors.append(
-                f"spec.container.network must be host|bridge|none, got '{network}'"
+                f"spec.container.network must be 'host', got '{network}': sac does "
+                "not apply any other value, so the agent would still have full "
+                "network access. For an agent without network access use "
+                "spec.sandbox (see docs/sandbox.md)."
             )
 
         # restart.policy
@@ -437,6 +445,7 @@ def validate_raw(raw: dict, path: str) -> list[str]:
         # config._engine_validation for why that split is load-bearing.
         errors.extend(validate_engines(spec, kind))
         errors.extend(validate_engine_pin(spec, kind))
+        errors.extend(validate_engine_when_used_up(spec))
 
         # spec.startup_commands destructive-command guard — REJECT an
         # unguarded recursive-force ``rm`` on a variable target (the

@@ -34,6 +34,7 @@ from pathlib import Path
 
 import pytest
 
+from scitex_agent_container.cli_pkg import _priority_ssh
 from scitex_agent_container.cli_pkg._priority_ssh import (
     _PROBE_WALL_TIMEOUT,
     _SSH_PROBE_OPTS,
@@ -230,3 +231,40 @@ def test_an_absent_peer_table_degrades_to_pass_through(env_save_restore, tmp_pat
     argv = _peer_ssh_argv("anything", ["hostname"], _OPTS)
     # Assert
     assert "anything" in argv
+
+
+def test_with_an_unreadable_peer_table_an_unknown_key_is_refused(
+    env_save_restore, tmp_path
+):
+    # Arrange
+    broken = tmp_path / "config.yaml"
+    broken.write_text("peers: [not, a, table")
+    env_save_restore.set("SCITEX_AGENT_CONTAINER_CONFIG", str(broken))
+    # Act
+    argv = _peer_ssh_argv("anything", ["hostname"], _SSH_PROBE_OPTS)
+    # Assert
+    assert [x for x in argv if x.startswith("StrictHostKeyChecking")] == [
+        "StrictHostKeyChecking=yes"
+    ]
+
+
+def test_an_unreadable_peer_table_is_named_in_the_log(
+    env_save_restore, tmp_path, caplog
+):
+    # Arrange
+    broken = tmp_path / "config.yaml"
+    broken.write_text("peers: [not, a, table")
+    env_save_restore.set("SCITEX_AGENT_CONTAINER_CONFIG", str(broken))
+    # Act
+    _peer_ssh_argv("anything", ["hostname"], _SSH_PROBE_OPTS)
+    # Assert
+    assert "the table of peers cannot be read" in caplog.text
+
+
+def test_a_start_on_an_unregistered_host_refuses_an_unknown_key():
+    # Arrange
+    source = Path(_priority_ssh.__file__).read_text()
+    # Act
+    accepting = "StrictHostKeyChecking=no" in source
+    # Assert
+    assert not accepting

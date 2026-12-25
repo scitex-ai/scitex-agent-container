@@ -17,6 +17,15 @@ from typing import Callable
 
 import scitex_logging as slogging
 
+from ...runtimes._autocompact_prompt import autocompact_notice
+from ...runtimes._dialog_footer import asks_to_confirm, asks_to_select
+from ...runtimes._trust_prompt import trust_cursor_on_no, trust_cursor_on_yes
+from ._account_prompt import (
+    OTHER_ACCOUNT,
+    is_menu,
+    session_of_other_account,
+)
+
 logger = slogging.getLogger(__name__)
 
 
@@ -63,7 +72,7 @@ def _detect_bypass_permissions(content: str) -> bool:
     return (
         "Bypass Permissions" in content
         and "2. Yes, I accept" in content
-        and "Enter to confirm" in content
+        and asks_to_confirm(content)
     )
 
 
@@ -78,7 +87,7 @@ def _detect_dev_channels(content: str) -> bool:
     """
     return (
         "1. I am using this for local development" in content
-        and "Enter to confirm" in content
+        and asks_to_confirm(content)
     )
 
 
@@ -93,7 +102,7 @@ def _detect_thinking_effort(content: str) -> bool:
     return (
         "Medium" in content
         and ("thinking" in content.lower() or "effort" in content.lower())
-        and "Enter to confirm" in content
+        and asks_to_confirm(content)
     )
 
 
@@ -104,7 +113,7 @@ def _detect_skip_permissions_yn(content: str) -> bool:
     """
     return (
         ("skip-permissions" in content or "Trust" in content)
-        and "Enter to confirm" not in content
+        and not asks_to_confirm(content)
         and ("y/n" in content.lower() or "type" in content.lower())
     )
 
@@ -116,7 +125,7 @@ def _detect_mcp_json_edit(content: str) -> bool:
     """
     return (
         ".mcp.json" in content
-        and "Enter to confirm" in content
+        and asks_to_confirm(content)
         and ("1. Yes" in content or "1. Proceed" in content or "1. Allow" in content)
     )
 
@@ -136,7 +145,7 @@ def _detect_press_enter_continue(content: str) -> bool:
         or "Hit Enter" in last
     )
     is_active = "Working\u2026" in last or "Ruminating\u2026" in last
-    has_radio = "Enter to confirm" in last or "1. " in last
+    has_radio = asks_to_confirm(last) or "1. " in last
     return has_enter_cue and not is_active and not has_radio
 
 
@@ -151,7 +160,7 @@ def _detect_file_trust(content: str) -> bool:
         "trust" in content.lower()
         and "folder" in content.lower()
         and ("y/n" in content.lower() or "yes" in content.lower())
-        and "Enter to confirm" not in content
+        and not asks_to_confirm(content)
     )
 
 
@@ -169,7 +178,7 @@ def _detect_file_trust_radio(content: str) -> bool:
     return (
         "1. Yes, I trust this folder" in content
         and "2. No, exit" in content
-        and "Enter to confirm" in content
+        and asks_to_confirm(content)
     )
 
 
@@ -190,7 +199,7 @@ def _detect_external_imports(content: str) -> bool:
     return (
         "Allow external CLAUDE.md file imports" in content
         and "1. Yes, allow external imports" in content
-        and "Enter to confirm" in content
+        and asks_to_confirm(content)
     )
 
 
@@ -241,7 +250,7 @@ def _detect_compose_pending_unsent(content: str) -> bool:
     # NBSP (U+00A0) included: Claude's Ink TUI renders the prompt gap as
     # ``❯\xa0[Pasted text …]`` (NBSP, not ASCII space); ``❯[ \t]+`` missed it
     # so a pasted-but-unsent buffer went undetected (proj-scitex-dev 2026-06-23).
-    return bool(re.search(r"❯[ \t\xa0]+\S", content))
+    return not is_menu(content) and bool(re.search(r"❯[ \t\xa0]+\S", content))
 
 
 # The Claude Code Ink TUI input-prompt marker (U+276F). The gap after it may
@@ -321,7 +330,7 @@ def _detect_done(content: str) -> bool:
 
     if codex_blocking_modal(content):
         return False
-    if "bypass permissions" in content and "Enter to confirm" not in content:
+    if "bypass permissions" in content and not asks_to_confirm(content):
         return True
     return _detect_codex_done(content)
 
@@ -330,6 +339,18 @@ def _detect_done(content: str) -> bool:
 # Detection uses numbered options + prompt text for reliability.
 # To add a new prompt, append a PromptHandler or call register_prompt().
 PROMPT_HANDLERS: list[PromptHandler] = [
+    PromptHandler(
+        name=OTHER_ACCOUNT,
+        detect=session_of_other_account,
+        keys=[],  # this path cannot follow the copied session; see _account_prompt
+        priority=0,
+    ),
+    PromptHandler(
+        name="autocompact-notice",
+        detect=autocompact_notice,
+        keys=["Escape"],  # Enter would change a setting for all models
+        priority=1,
+    ),
     PromptHandler(
         name="bypass-permissions",
         detect=_detect_bypass_permissions,
@@ -391,6 +412,18 @@ PROMPT_HANDLERS: list[PromptHandler] = [
         priority=8,
     ),
     PromptHandler(
+        name="file-trust-select-yes",
+        detect=trust_cursor_on_no,
+        keys=["Down"],  # "No, exit" is preselected; Enter here would quit
+        priority=8,
+    ),
+    PromptHandler(
+        name="file-trust-confirm-yes",
+        detect=trust_cursor_on_yes,
+        keys=["Enter"],
+        priority=8,
+    ),
+    PromptHandler(
         name="theme-selection",
         detect=_detect_theme_selection,
         keys=["1", "Enter"],  # "1. Auto (match terminal)"
@@ -440,10 +473,10 @@ def _detect_operator_question(content: str) -> bool:
     """
     c = normalize_tui_whitespace(content)
     return (
-        "Enter to select" in c
+        asks_to_select(c)
         and ("to navigate" in c or "add notes" in c)
         # Never fire on the known radio dialogs, which all say "confirm".
-        and "Enter to confirm" not in c
+        and not asks_to_confirm(c)
     )
 
 

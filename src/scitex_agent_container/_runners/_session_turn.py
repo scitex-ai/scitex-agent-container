@@ -32,6 +32,7 @@ from typing import Any, Optional
 import scitex_logging as slogging
 
 from ._incarnation import WRITER_TURN_DRIVER
+from ._session_prompt import answers, receive_until_answer, send_prompt
 from ._session_state import (
     STATE_BUSY,
     STATE_READY,
@@ -158,8 +159,8 @@ async def _drive_turn(
         )
     chunks: list[str] = []
     try:
-        await client.query(env.text)
-        async for msg in client.receive_response():
+        prompt_id = await send_prompt(client, env.text)
+        async for msg in receive_until_answer(client, prompt_id, ResultMessage):
             if stop.is_set():
                 await client.interrupt()
                 break
@@ -224,6 +225,10 @@ async def _drive_turn(
                     state_dir,
                     {"type": "result", "session_id": sid, "usage": usage},
                 )
+                if not answers(msg, prompt_id):
+                    # A turn Claude started itself: its text is not our reply.
+                    chunks.clear()
+                    continue
                 # Clean drain: record the HONEST success outcome + reply
                 # summary on the turn context BEFORE the Stop hook fires
                 # (Stop comes after this ResultMessage). The Stop hook reads

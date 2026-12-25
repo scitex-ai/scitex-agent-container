@@ -22,7 +22,11 @@ def helper_import_environment(tmp_path):
     env.update(
         {
             key: os.environ[key]
-            for key in ["COVERAGE_PROCESS_START", "COVERAGE_FILE"]
+            for key in [
+                "COVERAGE_PROCESS_START",
+                "COVERAGE_PROCESS_CONFIG",
+                "COVERAGE_FILE",
+            ]
             if key in os.environ
         }
     )

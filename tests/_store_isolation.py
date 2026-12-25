@@ -161,7 +161,11 @@ def _default_test_pg_user() -> str:
 
 #: Resolved at import for the same reason as the password file below: a test
 #: that sandboxes the environment must not change who the fixture connects as.
-PG_TEST_USER = os.environ.get("PGUSER") or _default_test_pg_user()
+PG_TEST_USER = (
+    os.environ.get("SAC_TEST_PG_USER")
+    or os.environ.get("PGUSER")
+    or _default_test_pg_user()
+)
 
 #: The password file, resolved AT IMPORT and pinned for the fixture below.
 #:
@@ -176,7 +180,21 @@ PG_TEST_USER = os.environ.get("PGUSER") or _default_test_pg_user()
 #: it — and passing it explicitly makes the fixture independent of a variable
 #: tests are entitled to change. `PGPASSFILE` is libpq's own override and takes
 #: precedence over the HOME lookup.
-_PGPASS_AT_IMPORT = os.environ.get("PGPASSFILE") or os.path.expanduser("~/.pgpass")
+_PGPASS_AT_IMPORT = (
+    os.environ.get("SAC_TEST_PG_PASSFILE")
+    or os.environ.get("PGPASSFILE")
+    or os.path.expanduser("~/.pgpass")
+)
+
+# HAND THE TEST DATABASE ON TO THE WORKERS (2026-12-23). pytest-xdist starts its
+# workers after this module replaced SCITEX_STORE_DSN, PGUSER and PGPASSFILE
+# below, so a worker saw no test database and skipped. Measured on a green CI
+# run: 2,611 tests skipped, among them all of start, restart and stop. These
+# names are read above and are never replaced.
+if PG_TEST_DSN_SOURCE:
+    os.environ["SAC_TEST_PG_DSN"] = PG_BASE_DSN
+    os.environ["SAC_TEST_PG_USER"] = PG_TEST_USER
+    os.environ["SAC_TEST_PG_PASSFILE"] = _PGPASS_AT_IMPORT
 
 #: A DSN that cannot reach anything, on purpose. Port 1 refuses instantly, and
 #: the database name is written to be legible in the error a stray write

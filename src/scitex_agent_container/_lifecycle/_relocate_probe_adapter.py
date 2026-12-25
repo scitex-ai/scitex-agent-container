@@ -50,6 +50,7 @@ import os
 from typing import Callable
 from urllib.parse import urlparse
 
+from ..runtimes._apptainer_image_ref import image_on_target
 from ._relocate_probe import FactUnavailable, TargetProbes
 from ._relocate_probe_sac import SacFacts
 from ._relocate_probe_script import (
@@ -75,6 +76,7 @@ from ._relocate_spec_reads import (
     group_labels_from_spec,
     workdirs_from_spec,
 )
+from . import _relocate_token as _token
 
 __all__ = [
     "FactUnavailable",
@@ -177,13 +179,15 @@ def questions_from_spec(
         else ""
     )
     return RemoteQuestions(
-        image=image if isinstance(image, str) else "",
+        image=image_on_target(image) if isinstance(image, str) else "",
         bind_sources=_bind_sources(spec),
         workdirs=workdirs_from_spec(spec),
         group_labels_json=labels_json,
         card_store_host=store_host,
         card_store_port=store_port,
-        credential_paths=_credential_paths(spec),
+        credential_paths=_credential_paths(spec)
+        + _token.account_login_from_spec(spec),
+        token_patterns=_token.token_patterns_from_spec(spec),
         required_ports=tuple(required_ports),
         hub_host=hub_host,
         hub_port=hub_port,
@@ -344,15 +348,15 @@ class TargetBatch(SacFacts):
         url = card_store_url_from_spec(self.spec)
         if not url:
             raise FactUnavailable(
-                "no SCITEX_CARDS_DB is declared for this agent (checked "
-                "spec.apptainer.env and the --env pairs in spec.apptainer.raw_args)"
+                "no SCITEX_STORE_DSN (or older SCITEX_CARDS_DB) is declared for this "
+                "agent (checked spec.apptainer.env, spec.env and the --env pairs in spec.apptainer.raw_args)"
             )
         return url
 
     def card_store_reachable(self) -> bool:
         if not self.questions.card_store_host:
             raise FactUnavailable(
-                "the declared SCITEX_CARDS_DB has no host:port to dial, so "
+                "the declared card store has no host:port to dial, so "
                 "reachability from the target could not be measured"
             )
         return self._yes_no("cardstore", "card-store")
@@ -377,7 +381,7 @@ class TargetBatch(SacFacts):
         file, so the report never describes an expiry from one file and a
         refresh token from another.
         """
-        creds = self.readout().credentials
+        creds = _token.usable_logins(self.spec, self.readout().credentials)
         dated = [c for c in creds if c.expires_at_ms is not None]
         if not dated:
             candidates = ", ".join(
@@ -409,6 +413,10 @@ class TargetBatch(SacFacts):
                 f"the target could not report whether {chosen.path} carries a refreshToken"
             )
         return chosen.refresh_present
+
+    def long_lived_token(self) -> str | None:
+        found = self._field("token", "one-year token")
+        return _token.token_fact(self.spec, found, self.readout().credentials)
 
     def supported_runtimes(self) -> tuple[str, ...]:
         value = self.readout().fields.get("runtimes")
@@ -487,6 +495,7 @@ def build_target_probes(
         card_store_reachable=batch.card_store_reachable,
         credential_expires_in_s=batch.credential_expires_in_s,
         credential_refresh_token_present=batch.credential_refresh_token_present,
+        long_lived_token=batch.long_lived_token if questions.token_patterns else None,
         supported_runtimes=batch.supported_runtimes,
         rejected_spec_keys=batch.rejected_spec_keys,
         ports_in_use=batch.ports_in_use,

@@ -40,7 +40,12 @@ from .._lifecycle._relocate_execute import (
     ExecuteOutcome,
     execute,
 )
-from .._lifecycle._relocate_phases import begin
+from .._lifecycle._relocate_phases import (
+    Relocation,
+    begin,
+    blocks_move_to,
+    is_past_no_return,
+)
 from .._logging import render_rich
 from .._state.relocation_pg import load_journal, save_journal
 
@@ -72,12 +77,30 @@ def _local_host() -> str:
     return resolve_host(None)
 
 
+def handed_over(name: str, to_host: str) -> Relocation | None:
+    """The unfinished move of ``name`` to ``to_host`` whose lease has moved.
+
+    The checks of a target ask whether a move may begin. This one cannot go
+    back, and they would refuse it: the agent already runs there.
+    """
+    stored = load_journal(name)
+    if stored is None or stored.is_terminal or stored.to_host != to_host:
+        return None
+    return stored if is_past_no_return(stored) else None
+
+
 def run_relocation(
-    *, name: str, spec: dict, from_host: str, to_host: str, spec_path: str = ""
+    *,
+    name: str,
+    spec: dict,
+    from_host: str,
+    to_host: str,
+    spec_path: str = "",
+    exec_fn=None,
 ) -> ExecuteOutcome:
     """Drive the relocation and print each phase as it resolves."""
     stored = load_journal(name)
-    if stored is not None and stored.to_host != to_host:
+    if blocks_move_to(stored, to_host):
         render_rich(f"[red]refusing:[/red] a relocation of {name} to {stored.to_host!r} is already "
             f"in flight at phase {stored.phase!r}. Finish or abort that one before "
             f"starting a move to {to_host!r} — resuming it under a new destination would "
@@ -104,8 +127,13 @@ def run_relocation(
         from_host=from_host,
         to_host=to_host,
         local_host=_safe_local(),
+        exec_fn=exec_fn,
     )
-    outcome = execute(relocation, effects=build_effects(adapters), now=time.time)
+    if is_past_no_return(relocation):
+        adapters.go_on_after_handover()
+    outcome = execute(
+        relocation, effects=build_effects(adapters), now=time.time, save=save_journal
+    )
     save_journal(outcome.relocation)
 
     _render(outcome, adapters)

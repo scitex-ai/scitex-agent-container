@@ -46,6 +46,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .._sandbox._one_task import CODEX_EXEC_ARGS, ONE_TASK_ATTR
 from ..config._session_continuity import SESSION_RESUME, wants_continue
 from ._apptainer_provider import ProviderEnvError, _provider_spec
 
@@ -167,15 +168,24 @@ def codex_config_overrides(config: AgentConfig) -> list[str]:
     # Codex applies a linked worktree's trust to its Git repository root.
     # That extra path comes only from SAC's typed neutral-policy plan, never
     # from a spec-authored repository hint or a broad parent directory.
-    for workdir in _trusted_project_paths(config):
-        flags += ["-c", f'projects.{json.dumps(workdir)}.trust_level="trusted"']
+    # One table value, never `projects."<path>".trust_level`: Codex splits the
+    # name at every dot, quoted or not, and exits on a path such as
+    # `/repo/.worktrees/agent` (measured on 0.179.0, 2026-12-22).
+    trusted = ",".join(
+        f'{json.dumps(path)}={{trust_level="trusted"}}'
+        for path in _trusted_project_paths(config)
+    )
+    if trusted:
+        flags += ["-c", f"projects={{{trusted}}}"]
     max_ctx = getattr(config, "max_context_tokens", None)
     if max_ctx:
         flags += _override("model_context_window", int(max_ctx))
     effort = str(getattr(config, "reasoning_effort", "") or "").strip()
     if effort:
         flags += _override("model_reasoning_effort", effort)
-    return flags
+    from .._sandbox._tools import sealed_codex_flags
+
+    return flags + sealed_codex_flags(config)
 
 
 def _session_args(config: AgentConfig) -> list[str]:
@@ -219,7 +229,10 @@ def codex_tui_argv(
         argv += ["--mcp-json", channel_mcp]
     if settings:
         argv += ["--hooks-from", settings]
-    argv.append("--")
-    argv += _session_args(config)
+    task_file = getattr(config, ONE_TASK_ATTR, "")
+    if task_file:  # one task on stdin, no screen
+        argv += ["--stdin", task_file, "--", *CODEX_EXEC_ARGS]
+    else:
+        argv += ["--", *_session_args(config)]
     argv += codex_config_overrides(config)
     return argv

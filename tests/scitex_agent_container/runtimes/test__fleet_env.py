@@ -921,3 +921,35 @@ def test_effective_env_gives_an_unlabelled_spec_its_own_name() -> None:
     env = effective_env(config)
     # Assert
     assert env["SCITEX_CARDS_AGENT_ID"] == "proj-scitex-hub"
+
+
+# ----------------------------------------------------------------------
+# The override log lines — a value can be a token.
+# ----------------------------------------------------------------------
+
+
+def test_spec_env_override_log_names_the_variable_but_no_value(caplog) -> None:
+    # Arrange
+    defaults = {"API_TOKEN": "old-secret"}
+    # Act
+    with caplog.at_level("INFO"):
+        merge_fleet_env({"API_TOKEN": "new-secret"}, defaults=defaults)
+    # Assert
+    assert [record.getMessage() for record in caplog.records] == [
+        "fleet_env: spec.env overrides fleet default API_TOKEN"
+    ]
+
+
+def test_config_yaml_override_log_names_the_variable_but_no_value(
+    tmp_path: Path, caplog
+) -> None:
+    # Arrange
+    cfg = _write_config_yaml(tmp_path / "config.yaml", {"SCITEX_STORE_DSN": "secret"})
+    # Act
+    with caplog.at_level("INFO"):
+        declared_fleet_defaults(cfg)
+    # Assert
+    assert [record.getMessage() for record in caplog.records] == [
+        f"fleet_env: config.yaml spec.{CONFIG_SECTION} overrides sac default "
+        "SCITEX_STORE_DSN"
+    ]

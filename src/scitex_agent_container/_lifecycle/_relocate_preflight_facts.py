@@ -147,6 +147,9 @@ class TargetFacts:
     #: Seconds until the target-local credential expires. Negative = expired.
     credential_expires_in_s: float | None = None
     credential_refresh_token_present: bool | None = None
+    #: Path of a usable one-year token there; "" = looked, none; None =
+    #: not asked, or the agent has a renewable login to judge instead.
+    long_lived_token: str | None = None
     supported_runtimes: tuple[str, ...] | None = None
     #: Top-level spec keys the target's validator rejects (e.g. "provider").
     rejected_spec_keys: tuple[str, ...] | None = None
@@ -193,6 +196,9 @@ class TargetFacts:
     #: What the TARGET'S OWN sac says about the spec source it would launch from.
     #: ``None`` means it was not asked or could not answer.
     spec_source_drift: SpecSourceDrift | None = None
+    #: Why the target's start would refuse the agent's own worktree. ``""`` when
+    #: it would accept it, or when the agent has none.
+    start_folder_problem: str = ""
 
 
 @dataclass(frozen=True)
@@ -220,6 +226,9 @@ class SourceFacts:
     #: no marker the newest travels, but an UNREAD marker may name a different
     #: one, so it must not be treated as absent.
     session_marker: str | None = None
+    #: Why the folder of the conversation cannot be used, and what to do. ``""``
+    #: when nothing is known to be wrong with it.
+    session_problem: str = ""
 
 
 #: RELOCATION's rollup policy, stated once, here, at the aggregation site.

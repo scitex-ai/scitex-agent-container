@@ -24,6 +24,7 @@ from pathlib import Path
 
 from .._logging import get_logger
 from ..config import AgentConfig
+from ._hook_files import require_hook_files
 from ._skills_boot_log import log_effective_skills
 from ._to_home import deploy_to_home
 from .base import RuntimeBase
@@ -61,6 +62,7 @@ def _materialize_home_layouts(config: AgentConfig, home_dir: str) -> None:
             "Refusing to start with stale config."
         )
     deploy_to_home(config, home_dir)
+    require_hook_files(Path(home_dir), config.name)
     log_effective_skills(config, home_dir)
 
 
@@ -407,6 +409,11 @@ class ClaudeSessionRuntime(RuntimeBase):
             # seam: no pid to offer. Say "unknown", do not invent one.
             return None
         return getter(config)
+
+    def wait_for_teardown(self, config: AgentConfig) -> None:
+        inner = self._container_runtime_for(config)
+        if hasattr(inner, "wait_for_teardown"):
+            inner.wait_for_teardown(config)
 
     def logs(self, config: AgentConfig, lines: int = 50) -> str:
         """Prefer the rendered ``session.jsonl`` tail (host-side via

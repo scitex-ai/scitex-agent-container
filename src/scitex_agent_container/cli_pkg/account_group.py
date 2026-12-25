@@ -29,7 +29,7 @@ class _AccountsGroup(HelpRecursiveGroup):
     """
 
     COMMAND_CATEGORIES = [
-        ("Inspect (read-only)", ["list", "status", "get-quota"]),
+        ("Inspect (read-only)", ["list", "status", "get-quota", "render-usage-page"]),
         (
             "Stored accounts",
             [
@@ -47,7 +47,15 @@ class _AccountsGroup(HelpRecursiveGroup):
         ),
         (
             "Credential material",
-            ["refresh", "mint-token", "sync-live", "sync-openai"],
+            [
+                "add-token",
+                "check-tokens",
+                "add-codex",
+                "refresh",
+                "mint-token",
+                "sync-live",
+                "sync-openai",
+            ],
         ),
         ("Distribute to peers", ["send-credentials"]),
         (
@@ -204,6 +212,11 @@ from ._account_list_cmd import register_list_command
 register_list_command(account)
 
 
+from ._account_render_usage_page import register_render_usage_page_command
+
+register_render_usage_page_command(account)
+
+
 @account.command("delete")
 @click.argument("name")
 @click.option(
@@ -294,6 +307,14 @@ register_keepalive_command(account)
 from ._account_login import register_login_command
 
 register_login_command(account)
+
+from ._account_tokens import register_token_commands
+
+register_token_commands(account)
+
+from ._account_add_codex import register_add_codex_command
+
+register_add_codex_command(account)
 
 
 # ---------------------------------------------------------------------------
@@ -498,7 +519,8 @@ def account_quota(json_out: bool, strict: bool) -> None:
         # see a deterministic shape.
         ordered = {
             "account": meta["account"],
-            "used_pct_5h": meta["used_pct_5h"],
+            # null when the usage API reports no 5h window.
+            "used_pct_5h": meta.get("used_pct_5h"),
             "used_pct_7d": meta["used_pct_7d"],
             "token_ttl_hours": meta["token_ttl_hours"],
         }
@@ -508,9 +530,11 @@ def account_quota(json_out: bool, strict: bool) -> None:
         # match the telegrammer signature shape (operator's wire example
         # used integer percents); TTL is shown with 2 decimal places so
         # a "0.5h left" warning is legible.
+        pct_5h = meta.get("used_pct_5h")
+        shown_5h = "unknown" if pct_5h is None else f"{round(pct_5h)} percent"
         click.echo(
             f"account={meta['account']} "
-            f"5h={round(meta['used_pct_5h'])} percent "
+            f"5h={shown_5h} "
             f"7d={round(meta['used_pct_7d'])} percent "
             f"ttl={meta['token_ttl_hours']:.2f}h"
         )

@@ -12,19 +12,21 @@ FLOW:
    per-agent token (``X-SAC-Agent-Token``, minted at agent start) to
    ``request.state.authenticated_agent`` — see :mod:`.agent_tokens`.
 2. Caller identity (:mod:`._host_exec_identity`): the agent token's name; a
-   body ``caller`` that disagrees with it is refused. Without a token the
-   body claim is accepted ONLY as a logged, audited legacy path for agents
-   started before tokens existed (``SAC_HOST_EXEC_REQUIRE_AGENT_TOKEN=1``
+   body ``caller`` that disagrees with it, or a token nobody was given, is
+   refused. Without a token the body claim is accepted, logged and audited as
+   ``identity: claimed`` for agents started before tokens existed
+   (``listen.require_agent_tokens: true`` in config.yaml or the env switch
    refuses it). The GROUP GATE below is applied to this name.
 3. GROUP GATE: resolve the caller's group via
    ``resolve_group_name`` and refuse with 403 unless it is one of
    ``ELIGIBLE_GROUPS`` (developer, researcher, privileged). The operator
    explicitly scoped arbitrary host-exec to developer + researcher
-   (2026-07-01 Q1a) and added ``privileged`` on 2026-07-02.
+   (2026-07-01 Q1a) and added ``privileged`` on 2026-07-02. A caller whose spec
+   has ``host_programs`` is then held to that list (:mod:`._host_exec_programs`).
 4. Execute the child — no shell, argv list only. Capture stdout/stderr, honour
    an optional timeout, return exit_code + duration. See "WHY THIS ENDPOINT
    WEDGED" below for the three guards that bound it.
-5. Audit log every invocation as one JSONL line to
+5. Audit log every invocation (a detached one before it starts) as one JSONL line to
    ``~/.scitex/agent-container/runtime/logs/host_exec.log`` — {ts, caller,
    identity, caller_group, argv, cwd, exit_code, duration_s, timed_out};
    identity refusals are audited too (``refused``). The operator
@@ -103,6 +105,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
+from dataclasses import replace
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -112,7 +115,7 @@ from .._state.state_store_acl_policy_store import POLICY_STORE
 from .._state.state_store_nodes import comms_policy_row_exists, resolve_group_names
 from ..config._group_resolver import groups_intersect
 from ._acl import deny_response
-from ._host_exec_audit import _AUDIT_LOG_PATH, _append_audit, _audit_log_path
+from ._host_exec_audit import _append_audit, _audit_log_path
 from ._host_exec_child import (
     _POST_KILL_DRAIN_S,
     _TERM_GRACE_S,
@@ -120,8 +123,9 @@ from ._host_exec_child import (
     _run_child,
 )
 from ._host_exec_identity import (
+    IDENTITY_OPERATOR_TOKEN,
     refusal_audit_entry,
-    require_agent_token_from_env,
+    agent_token_is_required,
     resolve_caller_identity,
 )
 from ._host_exec_inflight import (
@@ -132,9 +136,9 @@ from ._host_exec_inflight import (
     register_inflight,
     unregister_inflight,
 )
+from ._host_exec_programs import program_refusal, resolve_host_programs
 from ._plane_restart_detach import (
-    PLANE_RESTART_DELAY_S,
-    plane_restart_log_path,
+    schedule_plane_command,
     spawn_detached_plane_command,
 )
 from ._plane_targeting_argv import targets_listen_plane
@@ -170,6 +174,8 @@ async def host_exec(
     group_resolver=resolve_group_names,
     registration_probe=comms_policy_row_exists,
     audit_writer=_append_audit,
+    program_resolver=resolve_host_programs,
+    plane_spawner=spawn_detached_plane_command,
     require_agent_token: bool | None = None,
 ) -> JSONResponse:
     """``POST /v1/host_exec`` — see module docstring for the full contract.
@@ -217,11 +223,11 @@ async def host_exec(
     else:
         try:
             timeout_s = float(timeout_raw)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return JSONResponse(
                 {"error": "'timeout_s' must be a number if present"}, status_code=400
             )
-        if timeout_s <= 0 or timeout_s > _MAX_TIMEOUT_S:
+        if not 0 < timeout_s <= _MAX_TIMEOUT_S:  # false for NaN too
             return JSONResponse(
                 {"error": f"'timeout_s' must be in (0, {_MAX_TIMEOUT_S}]"},
                 status_code=400,
@@ -249,7 +255,7 @@ async def host_exec(
 
     # ---- 2. Caller identity + group gate -----------------------------------
     if require_agent_token is None:
-        require_agent_token = require_agent_token_from_env()
+        require_agent_token = agent_token_is_required()
     resolved = resolve_caller_identity(
         request.state, claimed_caller, require_agent_token=require_agent_token
     )
@@ -265,11 +271,13 @@ async def host_exec(
     # ``metadata.labels.groups``. Resolving only the FIRST element made
     # ``grant`` — whose spec lists privileged AND developer — ineligible
     # here for the same reason it could not spawn.
-    groups = group_resolver(name=caller)
+    # The operator, proven by the operator token, needs no group.
+    operator = resolved.identity == IDENTITY_OPERATOR_TOKEN and caller is None
+    groups = {"operator"} if operator else group_resolver(name=caller)
     # The eligible group(s) this caller actually holds — what AUTHORISED the
     # exec, and what the audit line records. Sorted so the value is stable.
     authorised = sorted(ELIGIBLE_GROUPS & {str(g).strip().lower() for g in groups})
-    if not groups_intersect(groups, ELIGIBLE_GROUPS):
+    if not operator and not groups_intersect(groups, ELIGIBLE_GROUPS):
         # SAME DECISION, HONEST MESSAGE. An empty group set means one of
         # two things, and the old message asserted the first while the
         # truth was often the second:
@@ -313,6 +321,15 @@ async def host_exec(
             )
         )
 
+    # The caller's own list of permitted programs; it only narrows the gate above.
+    refusal = None
+    if not operator:
+        refusal = program_refusal(caller, argv, cwd_raw, extra_env, program_resolver)
+    if refusal is not None:
+        resolved = replace(resolved, refusal=refusal)
+        audit_writer(refusal_audit_entry(resolved, claimed_caller, argv, cwd_raw))
+        return deny_response(reason=refusal)
+
     # ---- 3. Execute --------------------------------------------------------
     merged_env: dict[str, str] | None
     if extra_env is not None:
@@ -336,40 +353,24 @@ async def host_exec(
     # `_agent_restart.py` already uses for agent self-restart (setsid + a short
     # delay so THIS response flushes before the bounce), rather than inventing a
     # third variant of "don't decapitate yourself".
+    who_and_what = {
+        "caller": caller,
+        "identity": resolved.identity,
+        "caller_group": ",".join(authorised),
+        "caller_groups": sorted(str(g).strip() for g in groups),
+        "argv": argv,
+        "cwd": cwd_raw,
+    }
     verdict = targets_listen_plane(argv)
     if verdict.targets_plane:
-        log_path = plane_restart_log_path()
-        try:
-            spawn_detached_plane_command(argv, env=merged_env, log_path=log_path)
-        except OSError as exc:
-            # Launch failure of the detached child itself — surface it typed,
-            # never a fake "scheduled".
-            return JSONResponse(
-                {
-                    "error": f"{type(exc).__name__}: {exc}",
-                    "argv": argv,
-                    "detached": False,
-                },
-                status_code=500,
-            )
-        return JSONResponse(
-            {
-                "status": "scheduled",
-                "argv": argv,
-                "caller": caller,
-                "reason": verdict.reason,
-                "delay_s": PLANE_RESTART_DELAY_S,
-                "log": log_path,
-                "detail": (
-                    "This command would restart the listen daemon that is serving "
-                    "the request, so it was NOT run inline — running it inline "
-                    "returns exit_code -15 with no output and no way to tell "
-                    f"success from failure. It is scheduled detached in "
-                    f"~{PLANE_RESTART_DELAY_S}s. Verify with an INDEPENDENT probe "
-                    "(e.g. GET /v1/health) rather than by re-running this command."
-                ),
-            },
-            status_code=202,
+        return schedule_plane_command(
+            argv,
+            reason=verdict.reason,
+            env=merged_env,
+            cwd=cwd_raw,
+            audit_entry=who_and_what,
+            audit_writer=audit_writer,
+            spawner=plane_spawner,
         )
 
     started = time.monotonic()
@@ -383,7 +384,7 @@ async def host_exec(
 
     entry = InflightExec(
         exec_id=next_exec_id(),
-        caller=caller,
+        caller=caller or "operator",
         argv=tuple(argv),
         timeout_s=timeout_s,
         started_monotonic=started,
@@ -446,12 +447,7 @@ async def host_exec(
     audit_writer(
         {
             "ts": time.time(),
-            "caller": caller,
-            "identity": resolved.identity,
-            "caller_group": ",".join(authorised),
-            "caller_groups": sorted(str(g).strip() for g in groups),
-            "argv": argv,
-            "cwd": cwd_raw,
+            **who_and_what,
             "timeout_s": timeout_s,
             "exit_code": exit_code,
             "duration_s": duration_s,
@@ -486,7 +482,6 @@ async def host_exec(
 
 
 __all__ = [
-    "_AUDIT_LOG_PATH",
     "_append_audit",
     "_audit_log_path",
     "ELIGIBLE_GROUPS",

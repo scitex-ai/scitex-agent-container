@@ -329,7 +329,7 @@ def _run_504_against_state_dir(
         return await asyncio.to_thread(
             _http_post,
             f"http://127.0.0.1:{p}/v1/turn",
-            b'{"text": "wedge me"}',
+            b'{"text": "wedge me", "wait": true}',
         )
 
     async def _driver() -> tuple[int, dict | None]:

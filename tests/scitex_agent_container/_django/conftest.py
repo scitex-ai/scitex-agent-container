@@ -99,6 +99,7 @@ class _Listener(BaseHTTPRequestHandler):
 
     request_paths: list[str] = []
     request_bodies: list[dict[str, Any]] = []
+    exchanges: dict[str, dict[str, Any]] = {}
 
     def log_message(self, *args: Any) -> None:
         return  # silence request logging in tests
@@ -132,6 +133,12 @@ class _Listener(BaseHTTPRequestHandler):
                 self._send(200, json.dumps(STATUS[name]).encode())
             else:
                 self._send(404, b'{"error": "unknown agent", "kind": "unknown_agent"}')
+        elif "/exchanges/" in path:
+            exchange = type(self).exchanges.get(path.rsplit("/", 1)[-1])
+            if exchange is None:
+                self._send(404, b'{"error": "unknown exchange"}')
+            else:
+                self._send(200, json.dumps(exchange).encode())
         elif path.endswith("/tail"):
             name = path.rsplit("/tail", 1)[0].rsplit("/", 1)[-1]
             if name == "alpha":
@@ -225,6 +232,13 @@ def listener_posts(loopback):
 
 
 @pytest.fixture
+def listener_exchanges(loopback):
+    """What the loopback listener answers per exchange id."""
+    _Listener.exchanges.clear()
+    return _Listener.exchanges
+
+
+@pytest.fixture
 def unreachable_listener(env_save_restore):
     """Point the app at a closed port with no token: an unreachable listener."""
     env_save_restore.delete("SCITEX_AGENT_CONTAINER_API_TOKEN")
@@ -302,3 +316,17 @@ def _isolate_global_cache():
         yield _module.CACHE
     finally:
         _module.CACHE = original
+
+
+@pytest.fixture(autouse=True)
+def _keep_the_real_audit_log_clean(tmp_path_factory):
+    """No test may write into this machine's own GUI audit log."""
+    from scitex_agent_container._django._constants import AUDIT_LOG_ENV
+
+    before = os.environ.get(AUDIT_LOG_ENV)
+    os.environ[AUDIT_LOG_ENV] = str(tmp_path_factory.mktemp("audit") / "gui-audit.log")
+    yield
+    if before is None:
+        os.environ.pop(AUDIT_LOG_ENV, None)
+    else:
+        os.environ[AUDIT_LOG_ENV] = before

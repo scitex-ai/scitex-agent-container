@@ -44,6 +44,7 @@ __all__ = [
     "list_tree",
     "read_session_marker",
     "search_transcripts",
+    "start_report",
     "start_standby",
     "target_home",
     "target_hostname",
@@ -310,6 +311,19 @@ def start_standby(
         f"printf '{MARK_BOOT}%s\\n' \"$?\""
     )
     return shell.run(body, exec_fn=exec_fn, timeout_s=timeout_s)
+
+
+def start_report(run) -> str:
+    """The start's own exit status, and the END of what it printed.
+
+    ``run.exit_code`` is the status of the script around it. The reason of a
+    refusal is at the end: a version warning can fill the beginning.
+    """
+    status = one_marked(run, MARK_BOOT)
+    said = " ".join(
+        line for line in run.stdout.split("\n") if not line.startswith(MARK_BOOT)
+    ).strip()
+    return f"start exit {'unknown' if status is None else status} — {said[-600:]}"
 
 
 def deliver_prompt(

@@ -21,12 +21,18 @@ from __future__ import annotations
 
 import shlex
 import subprocess
+import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
+
+from starlette.responses import JSONResponse
 
 __all__ = [
     "PLANE_RESTART_DELAY_S",
     "build_detached_command",
     "plane_restart_log_path",
+    "schedule_plane_command",
     "spawn_detached_plane_command",
 ]
 
@@ -89,6 +95,7 @@ def spawn_detached_plane_command(
     *,
     env: dict[str, str] | None,
     log_path: str,
+    cwd: str | None = None,
     delay_s: int = PLANE_RESTART_DELAY_S,
 ) -> list[str]:
     """Fire-and-forget ``argv`` after ``delay_s``, fully detached. Returns the argv.
@@ -111,5 +118,56 @@ def spawn_detached_plane_command(
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         env=env,
+        cwd=cwd,
     )
     return detached
+
+
+def schedule_plane_command(
+    argv: list[str],
+    *,
+    reason: str | None,
+    env: dict[str, str] | None,
+    cwd: str | None,
+    audit_entry: dict[str, Any],
+    audit_writer: Callable[[dict[str, Any]], None],
+    spawner: Callable[..., Any] = spawn_detached_plane_command,
+) -> JSONResponse:
+    """Write the audit line, start ``argv`` detached, answer 202.
+
+    The line comes first: the command may end this listener, and nobody waits for
+    its result. ``audit_entry`` says who asked for what. A command that could not
+    be started leaves a second line with ``exec_error`` and gets a 500.
+    """
+    log_path = plane_restart_log_path()
+    entry = {**audit_entry, "detached": True, "log": log_path}
+    audit_writer({"ts": time.time(), **entry})
+    try:
+        spawner(argv, env=env, log_path=log_path, cwd=cwd)
+    except OSError as exc:
+        # Launch failure of the detached child itself: surface it typed, never a
+        # fake "scheduled".
+        error = f"{type(exc).__name__}: {exc}"
+        audit_writer({"ts": time.time(), **entry, "exec_error": error})
+        return JSONResponse(
+            {"error": error, "argv": argv, "detached": False}, status_code=500
+        )
+    return JSONResponse(
+        {
+            "status": "scheduled",
+            "argv": argv,
+            "caller": audit_entry.get("caller"),
+            "reason": reason,
+            "delay_s": PLANE_RESTART_DELAY_S,
+            "log": log_path,
+            "detail": (
+                "This command would restart the listen daemon that is serving "
+                "the request, so it was NOT run inline — running it inline "
+                "returns exit_code -15 with no output and no way to tell "
+                f"success from failure. It is scheduled detached in "
+                f"~{PLANE_RESTART_DELAY_S}s. Verify with an INDEPENDENT probe "
+                "(e.g. GET /v1/health) rather than by re-running this command."
+            ),
+        },
+        status_code=202,
+    )

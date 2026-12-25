@@ -27,6 +27,7 @@ The copy pipeline's exit code is recorded as EVIDENCE and is never the answer.
 
 from __future__ import annotations
 
+from ._relocate_agent_cwd import plan_target_cwd, read_worktree, runtime_dir
 from ._relocate_execute import StepResult
 from ._relocate_liveness import observe_running
 from ._relocate_provenance import PROVENANCE_FILENAME, render_provenance
@@ -37,7 +38,6 @@ from ._relocate_target_ssh import (
     SID_ABSENT,
     list_tree,
     read_session_marker,
-    target_home,
     write_text_file,
 )
 from ._relocate_transcript_home import transcript_home_from_spec
@@ -70,6 +70,7 @@ class TransportEffects:
     def source_transcript_dir(self) -> tuple[str | None, str | None, str]:
         """``(path, encoded_name, why)`` for the SOURCE's transcript directory.
 
+        An agent with a recorded worktree ran there, not in ``spec.workdir``.
         Derived by asking ONLY the source. Split out of :meth:`_resolve_dirs`
         because SOURCE_STOP needs it before the target is involved in anything:
         it waits for that directory to stop changing, and routing that through
@@ -90,7 +91,14 @@ class TransportEffects:
                 None,
                 "the spec declares no workdir, so no project directory can be encoded",
             )
-        src_resolved = resolved_path(self.source, workdir, exec_fn=self.exec_fn)
+        own = read_worktree(self.source, self.agent, exec_fn=self.exec_fn)
+        if own is not None and own.problem:
+            return None, None, own.problem
+        if own is not None:
+            self.source_repo_root = own.repo_root
+            src_resolved = own.path
+        else:
+            src_resolved = resolved_path(self.source, workdir, exec_fn=self.exec_fn)
         if not src_resolved:
             return (
                 None,
@@ -105,8 +113,8 @@ class TransportEffects:
     def _resolve_dirs(self) -> tuple[str | None, str | None, str]:
         """Source and target transcript directories, or ``(None, None, why)``.
 
-        The target's directory name is RECOMPUTED from the target's own resolved
-        workdir rather than copied from the source's — see
+        The target's directory name is RECOMPUTED from the folder the target will
+        start the agent in rather than copied from the source's — see
         :mod:`_relocate_transport_paths`. A mismatch is normal and is logged, not
         refused: it is the whole reason the name is derived instead of reused.
         """
@@ -115,7 +123,18 @@ class TransportEffects:
             return None, None, why
 
         home = transcript_home_from_spec(self.spec)
-        tgt_resolved = resolved_path(self.target, self._workdir(), exec_fn=self.exec_fn)
+        if self.source_repo_root:
+            planned = plan_target_cwd(
+                self.target, self.agent, self.spec, exec_fn=self.exec_fn
+            )
+            if planned.problem:
+                return None, None, planned.problem
+            self.target_repo_root = planned.repo_root
+            tgt_resolved = planned.path
+        else:
+            tgt_resolved = resolved_path(
+                self.target, self._workdir(), exec_fn=self.exec_fn
+            )
         tgt = derive_target_dir(
             target_home=home.path,
             target_resolved_workdir=tgt_resolved,
@@ -215,15 +234,11 @@ class TransportEffects:
         ywata-note-win has 2-5 transcripts, so every one of them passed preflight
         and then stopped, copied, and refused with the agent already off.
 
-        The marker is read from the SOURCE's own sac tree, which is rooted at the
-        ssh user's ``$HOME`` there — the same home
-        :mod:`_relocate_effects_standby` writes the target's marker under, and
-        deliberately NOT the container home the transcripts follow.
+        The marker is in the SOURCE's own sac tree, NOT in the container home.
         """
-        home = target_home(self.source, exec_fn=self.exec_fn)
+        state_dir = runtime_dir(self.source, self.agent, exec_fn=self.exec_fn)
         marker: str | None = None
-        if home:
-            state_dir = f"{home}/.scitex/agent-container/runtime/{self.agent}"
+        if state_dir:
             raw = read_session_marker(self.source, state_dir, exec_fn=self.exec_fn)
             if raw is not None:
                 marker = "" if raw == SID_ABSENT else raw
@@ -252,7 +267,9 @@ class TransportEffects:
         )
         return None
 
-    def _carry_directories(self, source_dir: str, target_dir: str, names) -> StepResult | None:
+    def _carry_directories(
+        self, source_dir: str, target_dir: str, names
+    ) -> StepResult | None:
         """Carry ``memory/`` and confirm it by listing the tree on BOTH hosts.
 
         ``None`` when everything arrived. Measured 2026-08-11: a completed
@@ -351,7 +368,10 @@ class TransportEffects:
             when=self.now(),
             session=self.session_uuid,
             transcripts=[(f.name, f.byte_count, f.line_count) for f in self.sent],
-            directories=plan.directories,
+            directories=(
+                *plan.directories,
+                *([self.repo_memory_dir] if self.repo_memory_dir else ()),
+            ),
             refused=plan.refused,
             displaced_to=displaced,
         )
@@ -468,7 +488,9 @@ class TransportEffects:
                 hint=verdict.hint,
             )
 
-        refused = self._carry_directories(source_dir, target_dir, plan.directories)
+        refused = self._carry_directories(
+            source_dir, target_dir, plan.directories
+        ) or self._carry_repo_memory(source_dir)
         if refused is not None:
             return refused
 

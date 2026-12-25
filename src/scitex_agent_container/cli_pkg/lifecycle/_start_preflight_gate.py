@@ -107,6 +107,7 @@ def make_preflight_runner(
         ran["done"] = True
         if broker_self:
             return
+        from ..._lifecycle._engine_used_up import read_stay
         from ..._state._preflight_creds import check_spec_oauth_credentials
 
         try:
@@ -134,7 +135,7 @@ def make_preflight_runner(
                         "parses. This is NOT a credential fault — sac does not "
                         "read ~/.claude/.credentials.json for agent starts."
                     )
-                if engine_override:
+                if engine_override or read_stay(cfg):
                     from ..._lifecycle._engine_select import select_engine_at_start
 
                     # Match this start's auth without adding a network probe.

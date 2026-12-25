@@ -21,6 +21,7 @@ fixture which is what ``Path.home()`` reads on POSIX.
 from __future__ import annotations
 
 import importlib
+import contextlib
 import os
 from pathlib import Path
 from typing import Any, Iterator
@@ -180,6 +181,7 @@ class FakeRuntime:
         if self.stop_should_raise is not None:
             raise self.stop_should_raise
         self.stop_calls.append(config)
+        self.running = False
 
     def logs(self, config: AgentConfig, lines: int) -> str:
         return self.logs_text
@@ -537,6 +539,37 @@ def test_agent_start_force_restarts_when_already_running(
     )
     # Assert: force triggered stop AND start on the same runtime instance.
     assert len(runtime.stop_calls) == 1 and len(runtime.start_calls) == 1
+
+
+def test_agent_start_force_launches_nothing_beside_an_agent_that_stays(
+    pg_schema: str, tmp_path: Path, registry: Registry
+) -> None:
+    # Arrange
+    from scitex_agent_container._lifecycle._stop_escalate import StopEscalationError
+
+    class _StayingRuntime(FakeRuntime):
+        def is_running(self, config: AgentConfig) -> bool:
+            return True
+
+    spec = _write_spec(tmp_path)
+    registry.add("alpha", str(spec), "cld-alpha")
+    runtime = _StayingRuntime()
+    # Act
+    try:
+        lc.agent_start(
+            str(spec),
+            registry=registry,
+            runtime_factory=lambda _c: runtime,
+            handover_mod=FakeHandover(),
+            sleep_fn=_no_sleep,
+            force=True,
+            liveness_verifier=lambda _cfg, _rt: True,
+            thread_factory=FakeThread,
+        )
+    except StopEscalationError:
+        pass
+    # Assert
+    assert runtime.start_calls == []
 
 
 # ---------------------------------------------------------------------------
@@ -1510,6 +1543,68 @@ def test_agent_restart_calls_runtime_stop_then_start(
     assert ok is True and len(runtime.stop_calls) == 1 and len(runtime.start_calls) == 1
 
 
+def test_agent_restart_leaves_the_agent_running_when_before_stop_raises(
+    pg_schema: str, tmp_path: Path, registry: Registry
+) -> None:
+    # Arrange
+    registry.add("alpha", str(_write_spec(tmp_path)), "cld-alpha")
+    runtime = FakeRuntime(start_result=True)
+
+    def before_stop() -> None:
+        raise InterruptedError("it began to work")
+
+    # Act
+    with contextlib.suppress(InterruptedError):
+        lc.agent_restart(
+            "alpha",
+            registry=registry,
+            runtime_factory=lambda _c: runtime,
+            sleep_fn=_no_sleep,
+            handover_mod=FakeHandover(),
+            thread_factory=FakeThread,
+            before_stop=before_stop,
+        )
+    # Assert
+    assert (runtime.stop_calls, runtime.start_calls) == ([], [])
+
+
+def test_agent_restart_on_a_named_engine_ends_the_stay_on_another(
+    pg_schema: str, tmp_path: Path, registry: Registry
+) -> None:
+    # Arrange
+    from scitex_agent_container._lifecycle._engine_used_up import begin_stay, stay_path
+
+    engines = (
+        "  engines:\n"
+        "    own: {harness: anthropic, model: sonnet, default: true}\n"
+        "    gpt: {harness: codex, model: gpt-5}\n"
+        "  engine_when_used_up: gpt\n"
+    )
+    registry.add("alpha", str(_write_spec(tmp_path, extra_spec=engines)), "cld-alpha")
+    prev = os.environ.get("SCITEX_AGENT_CONTAINER_RUNTIME_DIR")
+    os.environ["SCITEX_AGENT_CONTAINER_RUNTIME_DIR"] = str(tmp_path / "rt")
+    try:
+        begin_stay("alpha", "gpt")
+        # Act
+        lc.agent_restart(
+            "alpha",
+            registry=registry,
+            runtime_factory=lambda _c: FakeRuntime(start_result=True),
+            sleep_fn=_no_sleep,
+            handover_mod=FakeHandover(),
+            thread_factory=FakeThread,
+            engine_override="own",
+        )
+        stays = stay_path("alpha").exists()
+    finally:
+        if prev is None:
+            os.environ.pop("SCITEX_AGENT_CONTAINER_RUNTIME_DIR", None)
+        else:
+            os.environ["SCITEX_AGENT_CONTAINER_RUNTIME_DIR"] = prev
+    # Assert
+    assert stays is False
+
+
 def test_agent_restart_preserves_session_marker_and_resolves_continue(
     pg_schema: str, tmp_path: Path, registry: Registry
 ) -> None:
@@ -2214,7 +2309,7 @@ def test_agent_status_surfaces_neutral_runtime_control_state(
     spec = _write_spec(tmp_path)
     registry.add("alpha", str(spec), "cld-alpha")
     runtime = FakeRuntime(running=True)
-    runtime.control_state = lambda _config: {  # type: ignore[attr-defined]
+    runtime.observe_control_state = lambda _config: {  # type: ignore[attr-defined]
         "turn_admission": "stale_latched",
         "detail": "provider stale circuit breaker latched after 5 attempts",
     }

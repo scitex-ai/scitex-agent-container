@@ -89,7 +89,7 @@ engines:
   qwen38-27b:
     model: qwen38-27b
     provider:
-      base_url: http://100.64.0.1:18772     # the GATEWAY (it load-balances the replicas)
+      base_url: http://GATEWAY_HOST:18772     # the GATEWAY (it load-balances the replicas)
       auth_token_env: SCITEX_GENAI_GATEWAY_API_KEY
     reasoning_effort: low
     max_context_tokens: 1048576
@@ -111,6 +111,9 @@ entry serve a Claude-Code agent and a Codex agent unchanged.
 #### Precedence — five steps, first hit wins, nothing falls back
 
 1. `--engine <key>` on the command line (start time only).
+   Without it, an agent that went to its
+   [`engine_when_used_up`](spec-reference.md#specengine_when_used_up--where-to-go-when-every-account-is-used-up)
+   stays there until it goes back.
 2. `spec.engine: <key>` — the spec pins itself, immune to any fleet edit.
 3. A legacy backend declaration in `spec.claude` (`model` and/or `provider`) —
    **also a pin**. COMPAT ONLY; deleted when the migration ends.

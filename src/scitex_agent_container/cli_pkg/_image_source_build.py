@@ -95,6 +95,9 @@ _COPY_IGNORE = shutil.ignore_patterns(
     ".coverage",
     ".coverage.*",
     ".DS_Store",
+    # Hook scripts log blocked commands next to themselves, with the names of
+    # the person and the paths that ran them.
+    ".*.sh.log",
     # Generated metadata belongs to the distribution that produced the
     # source install.  It is not source code and must never be copied into a
     # new image build context: once .git disappears inside Apptainer, the

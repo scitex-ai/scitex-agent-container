@@ -162,9 +162,10 @@ def _merge_into(
             continue  # idempotent — first layer keeps ownership
         else:
             owner = prov.get(path, "(earlier layer)")
+            # No values in the message: under ``env`` one can be a token.
             raise LayerMergeConflict(
-                f"to_home config conflict at '{path}': layer '{owner}' sets "
-                f"{cur!r} but layer '{layer}' sets {val!r}. Each key must be "
+                f"to_home config conflict at '{path}': layer '{owner}' and "
+                f"layer '{layer}' set different values. Each key must be "
                 f"owned by exactly ONE layer (no silent override). "
                 f"Fix: set '{path}' in only one cascade layer."
             )

@@ -36,15 +36,19 @@ from ._recovery_command_preview import emit_preview
 _STYLE = {
     Verdict.RESUMED: ("green", "RESUMED"),
     Verdict.SWITCHED: ("green", "SWITCHED"),
+    Verdict.MOVED_EARLY: ("green", "MOVED-EARLY"),
     Verdict.WAITING: ("cyan", "WAITING"),
     Verdict.ALREADY_ON_TARGET: ("cyan", "ALREADY-ON-TARGET"),
     Verdict.WOULD_RESUME: ("yellow", "WOULD-RESUME"),
     Verdict.WOULD_SWITCH: ("yellow", "WOULD-SWITCH"),
+    Verdict.WOULD_MOVE: ("yellow", "WOULD-MOVE"),
     Verdict.COOLING_DOWN: ("yellow", "COOLING-DOWN"),
     Verdict.CAPPED: ("yellow", "CAPPED"),
     Verdict.OVER_BUDGET: ("red", "OVER-BUDGET"),
     Verdict.FAILED: ("red", "FAILED"),
     Verdict.SWITCH_FAILED: ("red", "SWITCH-FAILED"),
+    Verdict.ONE_ACCOUNT: ("red", "ONE-ACCOUNT"),
+    Verdict.NO_FREE_ACCOUNT: ("red", "NO-FREE-ACCOUNT"),
     Verdict.RESET_UNKNOWN: ("magenta", "RESET-UNKNOWN"),
     Verdict.SWITCH_UNVERIFIED: ("magenta", "SWITCH-UNVERIFIED"),
     Verdict.UNREADABLE: ("magenta", "UNREADABLE"),
@@ -109,6 +113,49 @@ def _print_report(report) -> None:
     "--apply/--yes to type anything.",
 )
 @click.option(
+    "--switch-account",
+    "switch_account",
+    is_flag=True,
+    default=False,
+    help="Do not wait when the spec names several accounts and one has quota "
+    "left: restart the agent on it with the same conversation. OFF by default; "
+    "needs --apply/--yes to restart anything.",
+)
+@click.option(
+    "--move-before-limit",
+    "move_before_limit",
+    is_flag=True,
+    default=False,
+    help="Also move an idle Claude Code agent whose account has less than 10% of "
+    "its quota left, when another account has clearly more. OFF by default; "
+    "needs --switch-account.",
+)
+@click.option(
+    "--engine-when-used-up",
+    "engine_when_used_up",
+    is_flag=True,
+    default=False,
+    help="When no account can run, restart an agent on the Codex engine its spec "
+    "names in engine_when_used_up, and bring it back later. Its conversation then "
+    "goes to OpenAI. OFF by default; needs --switch-account.",
+)
+@click.option(
+    "--several-accounts-only",
+    "several_accounts_only",
+    is_flag=True,
+    default=False,
+    help="Never touch an agent whose spec does not name several accounts; one "
+    "that is at its limit is only reported. With --engine-when-used-up, an engine in "
+    "engine_when_used_up counts as another account.",
+)
+@click.option(
+    "--alarm-command",
+    default="",
+    metavar="COMMAND",
+    help="Run COMMAND once for agents that newly stand still at their limit, with "
+    "the agents as JSON on its standard input. Needs --apply/--yes.",
+)
+@click.option(
     "--dry-run",
     is_flag=True,
     help="Describe arguments only; no observation or state recording.",
@@ -123,6 +170,11 @@ def resume_rate_limited(
     limit: int,
     interval: float,
     switch_model: bool,
+    switch_account: bool,
+    move_before_limit: bool,
+    engine_when_used_up: bool,
+    several_accounts_only: bool,
+    alarm_command: str,
     as_json: bool,
 ) -> None:
     """Resume LIVE agents parked behind a provider rate wall that has RESET.
@@ -176,7 +228,35 @@ def resume_rate_limited(
     agent, or a spec carrying no model — is NEVER switched, however its pane
     reads; every other agent keeps the verdict it has today.
 
-    The agent is CONTINUED, never restarted: its session, context and
+    \b
+    SEVERAL ACCOUNTS (--switch-account, OFF by default):
+      $ sac agents resume-rate-limited --switch-account
+      $ sac agents resume-rate-limited --apply --switch-account
+      $ sac agents resume-rate-limited --apply --switch-account \\
+            --alarm-command /path/to/tell-me
+
+    \b
+    BEFORE THE LIMIT (--move-before-limit, OFF by default):
+      $ sac agents resume-rate-limited --switch-account --move-before-limit
+      $ sac agents resume-rate-limited --apply --switch-account --move-before-limit
+
+    The first line changes nothing and names for every agent why it would or
+    would not move. An agent moves only while it is idle: no turn, no unsent
+    text, no background shell or subagent. It moves early at most once in three
+    hours, and at most one agent per pass goes to the same account.
+
+    \b
+    ON ANOTHER ENGINE (--engine-when-used-up, OFF by default):
+      $ sac agents resume-rate-limited --switch-account --engine-when-used-up
+      $ sac agents resume-rate-limited --apply --switch-account --engine-when-used-up
+
+    Only for agents whose spec names a Codex engine in engine_when_used_up. When
+    no Claude account can run, such an agent is restarted on Codex with its
+    conversation, which then goes to OpenAI. It comes back while it is idle, after
+    at least 5 hours, when a Claude account has 30% or more left; at the limit of
+    all GPT accounts it comes back as soon as any Claude account can run.
+
+    Without these switches the agent is CONTINUED, never restarted: its session, context and
     conversation all survived the wall. Rate-limited exactly like its siblings
     (30-min/agent debounce, <=2/agent/hour, --limit per pass); an agent that
     cannot be woken is RECORDED as degraded rather than nudged forever.
@@ -194,19 +274,40 @@ def resume_rate_limited(
             "arguments only, or --apply/--yes to request guarded recovery."
         )
 
+    if move_before_limit and not switch_account:
+        raise click.UsageError("--move-before-limit needs --switch-account")
+    if engine_when_used_up and not switch_account:
+        raise click.UsageError("--engine-when-used-up needs --switch-account")
+
     if dry_run:
         emit_preview(
             "resume-rate-limited",
             limit=limit,
             interval=interval,
             switch_model=switch_model,
+            switch_account=switch_account,
+            move_before_limit=move_before_limit,
+            engine_when_used_up=engine_when_used_up,
+            several_accounts_only=several_accounts_only,
+            **({"alarm_command": alarm_command} if alarm_command else {}),
         )
         return
 
     outcome = resume_pass(
-        apply=apply, limit=limit, interval=interval, switch_model=switch_model
+        apply=apply,
+        limit=limit,
+        interval=interval,
+        switch_model=switch_model,
+        switch_account=switch_account,
+        move_before_limit=move_before_limit,
+        engine_when_used_up=engine_when_used_up,
+        several_accounts_only=several_accounts_only,
     )
     code = outcome.exit_code()
+    if alarm_command and apply:
+        from .._ratelimit._tell import tell_once
+
+        tell_once(outcome.reports, alarm_command)
 
     if _json_flag(ctx, as_json):
         click.echo(
@@ -214,6 +315,10 @@ def resume_rate_limited(
                 {
                     "mode": "apply" if apply else "check",
                     "switch_model": switch_model,
+                    "switch_account": switch_account,
+                    "move_before_limit": move_before_limit,
+                    "engine_when_used_up": engine_when_used_up,
+                    "several_accounts_only": several_accounts_only,
                     "exit_code": code,
                     "counts": outcome.counts(),
                     "pass_recorded": outcome.heartbeat_ok,
@@ -225,10 +330,13 @@ def resume_rate_limited(
         raise SystemExit(code)
 
     mode = "apply" if apply else "check (records pass state)"
-    shown = outcome.of(*_ALWAYS_SHOWN)
+    # A check of these moves names the reason for every agent. A timer does not:
+    # that would be the same lines every five minutes.
+    every = (move_before_limit or engine_when_used_up) and not apply
+    shown = outcome.reports if every else outcome.of(*_ALWAYS_SHOWN)
     render_rich(
         f"[bold]sac agents resume-rate-limited[/bold]  {mode} — "
-        f"{len(shown)} agent(s) behind a rate wall, "
+        f"{len(shown)} agent(s) to report, "
         f"{len(outcome.reports) - len(shown)} with nothing to report\n",
         __name__,
     )

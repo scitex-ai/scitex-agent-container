@@ -91,7 +91,8 @@ BILLING_EXHAUSTED_RE = re.compile(
 #: is absent the caller supplies the frame it is reading the pane in, which is
 #: the only defensible substitute for a label the provider did not print.
 _RESET_RE = re.compile(
-    r"resets?\s+(?:at\s+)?(?P<clock>"
+    r"resets?\s+(?:at\s+)?(?:(?P<month>[A-Z][a-z]{2})\s+(?P<day>\d{1,2}),?\s+"
+    r"(?:at\s+)?)?(?P<clock>"
     r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?Z?"  # ISO instant
     r"|\d{1,2}(?::\d{2})?\s*(?:am|pm)"  # 8am / 7:10pm
     r"|\d{1,2}:\d{2}"  # 23:00
@@ -99,6 +100,7 @@ _RESET_RE = re.compile(
     re.IGNORECASE,
 )
 
+_MONTHS = "janfebmaraprmayjunjulaugsepoctnovdec"
 _ISO_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(Z?)$")
 _CLOCK_RE = re.compile(r"^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$", re.IGNORECASE)
 
@@ -249,7 +251,29 @@ def parse_reset_at(
             hour = 0
     if not (0 <= hour <= 23 and 0 <= minute <= 59):
         return None, raw
+    if match.group("month"):
+        return _on_date(match, hour=hour, minute=minute, now=now, tz=tz), raw
     return resolve_clock_near(hour=hour, minute=minute, now=now, tz=tz), raw
+
+
+def _on_date(
+    match: re.Match[str], *, hour: int, minute: int, now: datetime, tz: timezone
+) -> datetime | None:
+    """``resets Dec 27, 1pm``: that day, in the year that puts it nearest."""
+    month = _MONTHS.find(match.group("month").lower())
+    if month % 3:
+        return None
+    found = []
+    for year in (now.year - 1, now.year, now.year + 1):
+        try:
+            found.append(
+                datetime(
+                    year, month // 3 + 1, int(match.group("day")), hour, minute, tzinfo=tz
+                )
+            )
+        except ValueError:
+            continue
+    return min(found, key=lambda day: abs(day - now), default=None)
 
 
 def observe_pane(

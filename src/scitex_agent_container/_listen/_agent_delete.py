@@ -14,34 +14,68 @@ cohesive responsibility (agent-lifecycle delete), mirroring the existing
 
 from __future__ import annotations
 
+import asyncio
 import os
+import signal
+import time
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from .._runners._session_state import state_dir_for
+from ._acl import check_lineage_acl, deny_response
+from ._agent_exec_liveness import _pid_alive
+from ._agent_name import checks_agent_name
+from ._request_caller import resolve_request_caller
 
 __all__ = ["agent_delete"]
 
 
-async def agent_delete(request: Request) -> JSONResponse:
+#: How long a request waits for the process to end before it says that it runs on.
+_EXIT_WAIT_S = 15.0
+_EXIT_POLL_S = 0.1
+
+
+def _is_running(pid: int) -> bool:
+    """Does ``pid`` still run? A process that only waits to be reaped does not."""
+    if not _pid_alive(pid):
+        return False
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
+    except OSError:  # no /proc, or it ended right now: the next look decides
+        return True
+    return stat.rpartition(")")[2].split()[0] not in ("Z", "X")
+
+
+@checks_agent_name
+async def agent_delete(
+    request: Request,
+    *,
+    manage_gate=check_lineage_acl,
+    send_signal: Callable[[int, int], None] = os.kill,
+    exit_wait_s: float = _EXIT_WAIT_S,
+) -> JSONResponse:
     """DELETE /agents/<name> — stop the agent.
 
-    Four cases distinguished by the response code:
+    Five cases distinguished by the response code:
 
-      * **200 OK** — agent is live; ``pid`` file present; SIGTERM sent.
+      * **200 OK** — SIGTERM sent and the process has ended.
+      * **504** — SIGTERM sent, the process still runs after the wait;
+        the body says ``"stopped": false``.
       * **410 Gone** (PR-1) — agent is *stillborn*: a ``STARTUP_FAILED``
         marker is on disk (set by the POST /agents handler on a
         non-zero ``sac agents start`` exit). The body carries the
         failure details so the caller doesn't need to also
         ``GET .../status``.
       * **404 Not Found** — agent never existed or was already deleted.
-      * **403 Forbidden** (PR-3) — caller is identified (via
-        ``request.state.authenticated_node``) but lacks lineage-scoped
-        permission to operate on this target. Nothing sets that
-        attribute since 2026-08-28, so this branch is unreachable over
-        HTTP today; see the gate below. Body shape:
+      * **403 Forbidden** — the request carries a token nobody was
+        given, or the token of an agent that may not manage the target.
+        The rule is :func:`._acl.check_lineage_acl`, the same one restart
+        uses: the agent itself, agents above it in the lineage, and the
+        groups named there. The host-wide key alone is the operator. Body:
         ``{"error": "ACL deny", "kind": "acl_deny", "reason": "..."}``
         — the 5th kind in the wire taxonomy pinned with clew.
 
@@ -51,21 +85,12 @@ async def agent_delete(request: Request) -> JSONResponse:
     irrelevant) but the caller can't touch it.
     """
     name = request.path_params["name"]
-    # PR-3 — lineage-scoped ACL gate. ``authenticated_node`` was the
-    # resolved per-node identity; the middleware that set it was removed
-    # 2026-08-28 (nothing ever minted a per-node bearer, so it was always
-    # ``None`` in any case), and this route reads no other caller shape —
-    # no body, no query param. So ``caller`` is ``None`` on every request
-    # and ``check_lineage_acl`` admits it as administrative. Stated plainly
-    # because the alternative is a reader assuming DELETE is lineage-gated
-    # against a non-admin caller that has never existed. The gate is kept:
-    # it costs nothing, and it is where a real caller identity would land.
-    # It still runs BEFORE we touch the state dir / pid file so a denied
-    # caller learns nothing about whether the target exists.
-    from ._acl import check_lineage_acl, deny_response
-
-    caller = getattr(request.state, "authenticated_node", None)
-    decision, reason = check_lineage_acl(caller=caller, target=name)
+    # Runs BEFORE we touch the state dir / pid file, so a refused caller learns
+    # nothing about whether the target exists.
+    who = resolve_request_caller(request.state, None)
+    if who.refusal:
+        return deny_response(who.refusal)
+    decision, reason = manage_gate(caller=who.caller, target=name)
     if decision == "deny":
         return deny_response(reason or "lineage ACL deny")
     sd = state_dir_for(name)
@@ -112,7 +137,25 @@ async def agent_delete(request: Request) -> JSONResponse:
         return JSONResponse({"error": "no pid file"}, status_code=404)
     try:
         pid = int(pid_file.read_text().strip())
-        os.kill(pid, 15)  # SIGTERM
+        if pid <= 1:
+            raise ValueError(f"pid file of {name!r} names no agent process: {pid}")
+        send_signal(pid, signal.SIGTERM)
     except (OSError, ValueError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=500)
+    deadline = time.monotonic() + exit_wait_s
+    while _is_running(pid):
+        if time.monotonic() >= deadline:
+            return JSONResponse(
+                {
+                    "name": name,
+                    "stopped": False,
+                    "pid": pid,
+                    "error": (
+                        f"process {pid} got SIGTERM and still runs after "
+                        f"{exit_wait_s:g} s; ask again, or end it on the host"
+                    ),
+                },
+                status_code=504,
+            )
+        await asyncio.sleep(_EXIT_POLL_S)
     return JSONResponse({"name": name, "stopped": True, "pid": pid})

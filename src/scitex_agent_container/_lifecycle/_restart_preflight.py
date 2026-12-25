@@ -65,6 +65,8 @@ from typing import Any
 
 import scitex_logging as slogging
 
+from .._account.claude_tokens import login_token_file
+from .._state._claude_token_file import read_token_file
 from ..config import AgentConfig
 
 logger = slogging.getLogger(__name__)
@@ -166,6 +168,13 @@ def resolve_successor_credential(config: AgentConfig) -> tuple[Path | None, str]
         return None, ""
 
     claude_spec = getattr(config, "claude", None)
+    token_file = login_token_file(claude_spec)
+    if token_file is not None:
+        # Nothing to renew or probe; an unusable file must stop us here,
+        # while the running agent is still up.
+        read_token_file(token_file)
+        return None, ""
+
     designated = str(getattr(claude_spec, "credentials_file", "") or "").strip()
     if designated:
         src = Path(designated).expanduser()
@@ -386,7 +395,7 @@ def preflight_from_config_path(
 
 
 def preflight_workspace_from_config_path(
-    config_path, *, engine_override=None, cli_path=None
+    config_path, *, engine_override=None, cli_path=None, session_override=None
 ):
     """Refuse an inadmissible successor workspace without provisioning it."""
     from ..config import load_config
@@ -397,3 +406,9 @@ def preflight_workspace_from_config_path(
     select_engine_at_start(successor, engine_override, probe=False, log=False)
     options = {} if cli_path is None else {"cli_path": cli_path}
     enforce_task_worktree_policy(successor, provision=False, **options)
+
+    from ..runtimes.tui_session import state_dir_for_config
+    from ._history_follow import check_history_can_follow
+
+    successor.claude.session = session_override or "continue"
+    check_history_can_follow(successor, state_dir_for_config(successor))

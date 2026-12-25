@@ -79,15 +79,20 @@ def tick_nudges(
     now: float,
     status_of: Callable[[str], str | None],
     send_nudge: Callable[[NudgeRecord], bool | None],
-    escalate: Callable[[NudgeRecord], None],
+    escalate: Callable[[NudgeRecord], bool | None],
     initial_delay_s: float,
     max_delay_s: float,
     max_transport_failures: int = 3,
 ) -> list[tuple[str, str]]:
-    """Advance due rows once; persistence happens before each side effect.
+    """Advance due rows once; a nudge attempt is saved before it is sent.
 
-    Pre-persisting attempts/escalation is the restart-dedup boundary: a crash
-    after the outbound call cannot resend the same nudge window forever.
+    Pre-persisting attempts is the restart-dedup boundary: a crash after the
+    outbound call cannot resend the same nudge window forever.
+
+    An escalation is the reverse: its final state is saved only after
+    ``escalate`` succeeded. ``False`` (or an exception) means that nobody was
+    told, so the row stays pending and is tried again. A crash between the two
+    steps can escalate twice, which is better than never.
     """
     if initial_delay_s <= 0 or max_delay_s < initial_delay_s:
         raise ValueError("invalid nudge backoff bounds")
@@ -102,9 +107,18 @@ def tick_nudges(
             actions.append((record.dispatch_id, "stopped"))
             continue
         if now >= record.deadline:
+            # On a pending row, ``escalated_at`` is the last attempt that failed.
+            if (
+                record.escalated_at is not None
+                and now < record.escalated_at + max_delay_s
+            ):
+                continue
             escalated = replace(record, state="escalated", escalated_at=float(now))
+            if escalate(escalated) is False:
+                repo.put(replace(escalated, state="pending"))
+                actions.append((record.dispatch_id, "escalation_failed"))
+                continue
             repo.put(escalated)
-            escalate(escalated)
             actions.append((record.dispatch_id, "escalated"))
             continue
         if now < record.next_nudge_at:
@@ -126,13 +140,18 @@ def tick_nudges(
                 consecutive_transport_failures=failures,
             )
             if failures >= max_transport_failures:
+                # Saved as pending first: the next due nudge tries again if
+                # the escalation fails.
+                repo.put(failed)
                 failed = replace(
                     failed,
                     state="transport_unreachable",
                     escalated_at=float(now),
                 )
+                if escalate(failed) is False:
+                    actions.append((record.dispatch_id, "escalation_failed"))
+                    continue
                 repo.put(failed)
-                escalate(failed)
                 actions.append((record.dispatch_id, "transport_unreachable"))
             else:
                 repo.put(failed)

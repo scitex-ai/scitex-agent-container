@@ -55,6 +55,7 @@ from ._agent_list_row import (  # noqa: F401
     _movement_fields,
     build_agent_row,
 )
+from ._agent_list_spec_uuid import spec_uuid_of
 
 
 def _all_port_claims() -> dict[str, int]:
@@ -513,6 +514,9 @@ def get_agent_list_data(
                 runtime_identity_source=identity["runtime_identity_source"],
                 probe_runtime=probe_runtime,
                 probe_error=probe_error,
+                spec_uuid=spec_uuid_of(
+                    name, cfg, host=local_host, active_instances=active_instances
+                ),
                 labels=labels,
             )
         )

@@ -1,0 +1,11 @@
+# Never installed in the Workspace image, also when a package asks for them:
+# the build tells the installer to skip these names, and check_image.py stops
+# the build when one is there all the same. "name  # reason".
+scitex-agent-container  # runs agents; not for customers
+claude-agent-sdk  # contains the Claude Code program
+claude-code-telegrammer  # Telegram
+newb  # tests a package with an agent; brings claude-agent-sdk (asked for by scitex-dev)
+openai-agents  # agent program
+openai-codex  # agent program
+hermes-agent  # agent program
+scitex-cards  # task board of agents

@@ -103,7 +103,7 @@ def test_spec_overlay_is_refused():
 
 
 @pytest.mark.parametrize(
-    "flag", ["--net", "--network=bridge", "--overlay", "--workdir"]
+    "flag", ["--net", "--network=bridge", "--dns=1.1.1.1", "--overlay", "--workdir"]
 )
 def test_raw_args_cannot_reopen_the_seal(flag):
     # Arrange
@@ -131,3 +131,12 @@ def test_profile_env_refuses_another_engine_key():
     # Assert
     with pytest.raises(ValueError, match="model_key"):
         seal_profile_env(cfg, {"K2": "v"}, auth_env="K2")
+
+
+def test_a_sealed_codex_agent_keeps_the_folder_with_its_login():
+    # Arrange
+    cfg = _cfg()
+    # Act
+    names = allowed_env_names(cfg)
+    # Assert
+    assert "CODEX_HOME" in names

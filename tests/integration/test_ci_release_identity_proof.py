@@ -10,6 +10,8 @@ keep the generic refusal (control).
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import importlib.util
 from pathlib import Path
 
@@ -90,3 +92,57 @@ def test_verify_branch_uses_the_helper():
     wired = "check_stored_proof(json.loads(regular_bytes(path)), proof)" in source
     # Assert
     assert wired
+
+
+COMMIT = "c" * 40
+PYPROJECT = b'[project]\nname = "scitex-agent-container"\nversion = "1.2.3"\n'
+
+
+def _github(status: str, asked: list):
+    """Answer the release check like GitHub, for a tag at COMMIT."""
+
+    def query(path):
+        asked.append(path)
+        if "/git/ref/tags/" in path:
+            return {
+                "ref": "refs/tags/v1.2.3",
+                "object": {"type": "commit", "sha": COMMIT},
+            }
+        if "/compare/" in path:
+            return {"base_commit": {"sha": COMMIT}, "status": status}
+        blob = b"blob %d\0" % len(PYPROJECT) + PYPROJECT
+        return {
+            "encoding": "base64",
+            "content": base64.b64encode(PYPROJECT).decode(),
+            "sha": hashlib.sha1(blob).hexdigest(),
+        }
+
+    return query
+
+
+def test_release_on_develop_history_is_accepted(release_identity):
+    # Arrange
+    query = _github("ahead", [])
+    # Act
+    identity = release_identity.resolve("v1.2.3", query)
+    # Assert
+    assert identity["commit"] == COMMIT
+
+
+def test_release_outside_develop_history_is_refused(release_identity):
+    # Arrange
+    query = _github("diverged", [])
+    # Act
+    refused = pytest.raises(ValueError, match="accepted develop history")
+    # Assert
+    with refused:
+        release_identity.resolve("v1.2.3", query)
+
+
+def test_history_question_leaves_out_the_file_list(release_identity):
+    # Arrange
+    asked = []
+    # Act
+    release_identity.resolve("v1.2.3", _github("ahead", asked))
+    # Assert
+    assert any(path.endswith("...develop?per_page=1&page=2") for path in asked)

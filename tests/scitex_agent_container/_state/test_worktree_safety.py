@@ -170,3 +170,15 @@ def test_unsafe_when_path_does_not_exist(tmp_path: Path) -> None:
     result = is_safe_to_reap(missing)
     # Assert
     assert result is False
+
+
+def test_unsafe_with_an_untracked_file_that_git_is_told_to_hide(
+    worktree_merged: Path,
+) -> None:
+    # Arrange
+    _run(worktree_merged, "config", "status.showUntrackedFiles", "no")
+    (worktree_merged / "work.txt").write_text("not saved anywhere else\n")
+    # Act
+    safe = is_safe_to_reap(worktree_merged)
+    # Assert
+    assert safe is False

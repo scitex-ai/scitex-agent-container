@@ -33,14 +33,15 @@ from __future__ import annotations
 import os
 import sys
 import time
-from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable
 
 from .._logging import write_stream
 from .._reconcile._budget import DEFAULT_PASS_CAP, Budget, read_history, save_history
 from ._banner import observe_pane
+from ._outcome import AgentReport, PassOutcome
 from ._resume import real_resume
 from ._rule import Verdict, decide
 
@@ -76,89 +77,8 @@ _BUDGET_VERDICTS = {
 #: cannot be woken is retried without limit.
 _SPENT = (Verdict.RESUMED, Verdict.FAILED)
 
-
-@dataclass(frozen=True)
-class AgentReport:
-    """One agent, one verdict, and WHY — in machine and human form."""
-
-    name: str
-    verdict: Verdict
-    reason: str
-    detail: str
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "name": self.name,
-            "verdict": self.verdict.value,
-            "reason": self.reason,
-            "detail": self.detail,
-        }
-
-
-@dataclass(frozen=True)
-class PassOutcome:
-    """Everything one pass concluded and did."""
-
-    reports: tuple[AgentReport, ...] = ()
-    alarm: Any = None
-    heartbeat_ok: bool = False
-    applied: bool = False
-
-    def of(self, *verdicts: Verdict) -> tuple[AgentReport, ...]:
-        return tuple(r for r in self.reports if r.verdict in verdicts)
-
-    def counts(self) -> dict[str, int]:
-        out = {v.value: 0 for v in Verdict}
-        for report in self.reports:
-            out[report.verdict.value] += 1
-        return {k: v for k, v in out.items() if v}
-
-    def exit_code(self) -> int:
-        """0 clean · 1 we owed a resume and did not deliver it · 2 we were blind.
-
-        WAITING IS ZERO, and that is the load-bearing line. A wall that has
-        not lifted yet is the NORMAL state during a rate limit, not a fault:
-        exiting non-zero there would put this unit into a permanent failed
-        state for hours at a time, and an alarm that is always on is an alarm
-        nobody reads. The pass is doing exactly its job when it holds.
-
-        RESET_UNKNOWN is TWO, with UNREADABLE and BUDGET_UNKNOWN, because all
-        three are unresolved readings rather than known-bad outcomes: we saw a
-        wall and cannot say when it lifts, or we could not look at all, or we
-        cannot read our own memory of what we already did. Each needs a human,
-        and none may be logged as a healthy tick.
-
-        The code is not shouted into a void: the ecosystem supervisor's
-        ``PeriodicRunner`` persists it per run as ``exit_code`` / ``ok`` in
-        ``~/.scitex/dev/runtime/periodic-executions.jsonl``, alongside a
-        record for a run it could not START at all. See :mod:`._alarm` for
-        why that log, and not this package's own event log, is the reader of
-        record.
-
-        SWITCH_UNVERIFIED joins the TWOs for the same reason RESET_UNKNOWN is
-        there: we typed three steps into an agent's pane and the pane will not
-        say whether the model changed. That is an unresolved reading, not a
-        known-bad outcome, and it is the one state of this remedy a human must
-        actually look at.
-        """
-        if self.of(
-            Verdict.UNREADABLE,
-            Verdict.RESET_UNKNOWN,
-            Verdict.BUDGET_UNKNOWN,
-            Verdict.SWITCH_UNVERIFIED,
-        ):
-            return 2
-        if self.of(
-            Verdict.FAILED,
-            Verdict.OVER_BUDGET,
-            Verdict.COOLING_DOWN,
-            Verdict.CAPPED,
-            Verdict.WOULD_RESUME,
-            Verdict.SWITCH_FAILED,
-            Verdict.WOULD_SWITCH,
-        ):
-            return 1
-        return 0
+#: A limit is on the screen: whose it is depends on the running process.
+_AT_A_LIMIT = (Verdict.WAITING, Verdict.RESET_UNKNOWN, Verdict.RESUME)
 
 
 def history_path() -> Path:
@@ -205,9 +125,7 @@ def _perform(
             f"{decision.detail} — but {check.detail}",
         )
     if not apply:
-        return AgentReport(
-            name, Verdict.WOULD_RESUME, decision.reason, decision.detail
-        )
+        return AgentReport(name, Verdict.WOULD_RESUME, decision.reason, decision.detail)
     woke = resume_fn(name)
     verdict = Verdict.RESUMED if woke else Verdict.FAILED
     detail = (
@@ -236,6 +154,16 @@ def resume_pass(
     switch_model: bool = False,
     switch_fn: Callable[[str, str], bool | None] | None = None,
     switch_history_file: Path | None = None,
+    switch_account: bool = False,
+    several_accounts_only: bool = False,
+    find_account: Callable[[Any], str | None] | None = None,
+    move_fn: Callable[[str], bool] | None = None,
+    limit_age: Callable[[Any], Any] | None = None,
+    running: Callable[[Any], Any] | None = None,
+    move_before_limit: bool = False,
+    early_seams: dict[str, Any] | None = None,
+    engine_when_used_up: bool = False,
+    other_seams: dict[str, Any] | None = None,
     default_tz: timezone = timezone.utc,
     err_stream: Any = None,
 ) -> PassOutcome:
@@ -267,10 +195,33 @@ def resume_pass(
         The model-switch seams: the three-step mutation and the ledger that
         remembers whose model this pass already changed. That ledger is
         SEPARATE from the resume one — see :mod:`._switch_pass`.
+    switch_account, find_account, move_fn, limit_age, running
+        Restart a held agent on another account that has quota left
+        (:mod:`._account_move`). Default ``False``. A move spends the same
+        budget as a resume.
+    move_before_limit, early_seams
+        With ``switch_account``: also move an idle agent whose account is nearly
+        used up (:mod:`._early_move`). Default ``False``. The seams are the
+        keyword arguments of :class:`._early_move.EarlyMoves`.
     """
     from .._reconcile._pass import fleet_spec_paths
     from ..config import load_config
+    from ._account_move import (
+        MOVE,
+        decide_move,
+        find_free_account,
+        names_several_accounts,
+        only_login,
+        real_move,
+        report_one_account,
+    )
+    from ._early_move import EarlyMoves
+    from ._left_down import LeftDown
+    from ._limit_age import real_limit_age
     from ._modelcap import observe_model_cap
+    from ._other_engine import OTHER_ENGINE, OtherEngine
+    from ._other_engine import keeping_stay, with_conversation
+    from ._running import own_limit, real_running
     from ._switch import real_switch
     from ._switch_pass import (
         SWITCH_SPENT,
@@ -315,8 +266,7 @@ def resume_pass(
         )
         if switch_budget is None:
             write_stream(
-                f"[{SUBSYSTEM}] REFUSING to switch any model: "
-                f"{switch_read.detail}",
+                f"[{SUBSYSTEM}] REFUSING to switch any model: {switch_read.detail}",
                 stream,
             )
 
@@ -344,6 +294,39 @@ def resume_pass(
         write_stream(
             f"[{SUBSYSTEM}] could not read the fleet's panes: {exc}",
             stream,
+        )
+
+    def remember(name: str) -> None:
+        """Record that ``name`` was touched; without a record touch no other."""
+        budget.record(name, now)
+        # stx-allow: fallback (reason: a ledger write that fails must stop this pass from waking anything else — the alternative is an unbounded loop with no memory — but must not lose the reports already earned)
+        try:
+            save_history(history_file, budget.history, now=now)
+        except OSError as exc:
+            budget.spent = budget.pass_cap
+            write_stream(
+                f"[{SUBSYSTEM}] CANNOT RECORD resumes to {history_file}: {exc} "
+                f"— capping this pass so nothing is woken without memory",
+                stream,
+            )
+
+    left_down = LeftDown(history_file.with_name("account-moves-open.json"))
+    early = None
+    if switch_account and move_before_limit:
+        early = EarlyMoves(
+            history_file.with_name("account-moves-early.json"),
+            now=now,
+            budget=budget,
+            running=running or real_running,
+            **(early_seams or {}),
+        )
+    other = None
+    if switch_account and engine_when_used_up:
+        other = OtherEngine(
+            now=now,
+            budget=budget,
+            running=running or real_running,
+            **(other_seams or {}),
         )
 
     reports: list[AgentReport] = []
@@ -374,6 +357,14 @@ def resume_pass(
             second=observe_pane(pane2, now=moment, default_tz=default_tz),
             now=moment,
         )
+        choice = names_several_accounts(config) or (other and only_login(config))
+        if several_accounts_only and not choice:
+            stuck = report_one_account(config, decision)
+            if stuck is not None:
+                reports.append(
+                    AgentReport(name, stuck.verdict, stuck.reason, stuck.detail)
+                )
+            continue
 
         # THE MODEL-CAP BRANCH. Evaluated only when armed, so with the flag
         # off this pass is byte-for-byte the pass it was before the branch
@@ -425,6 +416,65 @@ def resume_pass(
                 )
                 continue
 
+        wake = resume_fn
+        if switch_account:
+            process = None
+            if decision.verdict in _AT_A_LIMIT:
+                process = (running or real_running)(config)
+                decision = own_limit(name, decision, process, pane2)
+            woken = budget.history.get(name, []) if budget is not None else []
+            find = find_account or partial(
+                find_free_account, spent=process.account if process else ""
+            )
+            down = left_down.decide(name, decision, session_present)
+            move = down or decide_move(
+                config,
+                decision,
+                find,
+                woken_before=any(now - moment_s < 3600 for moment_s in woken),
+                age=limit_age or real_limit_age,
+                running=process,
+            )
+            if move is not None:
+                move = with_conversation(config, move, process)
+                if other is not None and down is not None:
+                    move = other.when_down(config, move, find)
+                elif other is not None:
+                    move = other.instead(config, move, process)
+                decision = move
+                if move.reason == MOVE:
+                    wake = left_down.noting(
+                        keeping_stay(
+                            config,
+                            move.engine,
+                            move_fn or real_move,
+                            running or real_running,
+                        )
+                    )
+                elif move.reason == OTHER_ENGINE:
+                    wake = left_down.noting(other.go(config))
+
+        if other is not None and decision.verdict is Verdict.NO_SESSION and apply:
+            other.forget_if_down(config)
+        if other is not None and decision.verdict is Verdict.NOT_LIMITED:
+            report = other.back(
+                config, (pane1, pane2), apply=apply, noting=left_down.noting
+            )
+            if report is not None:
+                if report.verdict in (Verdict.MOVED_EARLY, Verdict.FAILED):
+                    remember(name)
+                reports.append(report)
+                continue
+
+        if early is not None and decision.verdict is Verdict.NOT_LIMITED:
+            report = early.handle(
+                config, (pane1, pane2), apply=apply, noting=left_down.noting
+            )
+            if report.verdict in (Verdict.MOVED_EARLY, Verdict.FAILED):
+                remember(name)
+            reports.append(report)
+            continue
+
         if decision.verdict is not Verdict.RESUME:
             reports.append(
                 AgentReport(name, decision.verdict, decision.reason, decision.detail)
@@ -436,20 +486,10 @@ def resume_pass(
             budget=budget,
             apply=apply,
             now=now,
-            resume_fn=resume_fn,
+            resume_fn=wake,
         )
         if budget is not None and report.verdict in _SPENT:
-            budget.record(name, now)
-            # stx-allow: fallback (reason: a ledger write that fails must stop this pass from waking anything else — the alternative is an unbounded loop with no memory — but must not lose the reports already earned)
-            try:
-                save_history(history_file, budget.history, now=now)
-            except OSError as exc:
-                budget.spent = budget.pass_cap
-                write_stream(
-                    f"[{SUBSYSTEM}] CANNOT RECORD resumes to {history_file}: {exc} "
-                    f"— capping this pass so nothing is woken without memory",
-                    stream,
-                )
+            remember(name)
         reports.append(report)
 
     outcome = PassOutcome(reports=tuple(reports), applied=apply)

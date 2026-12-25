@@ -126,9 +126,9 @@ def run_argv_on_host(
     no monkeypatching is needed.
     """
     if exec_fn is None:
-        from ._host_exec_client import request_host_exec
+        from ._host_exec_here import host_exec
 
-        exec_fn = request_host_exec
+        exec_fn = host_exec
 
     try:
         body = exec_fn(list(argv), timeout_s=timeout_s)

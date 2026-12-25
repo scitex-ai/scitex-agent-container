@@ -213,6 +213,38 @@ def test_native_hooks_dialog_refuses_before_shortcut_or_settle_readiness(frames)
     assert result is False
 
 
+_BANNER = ">_ OpenAI Codex (v0.163.0)\n  permissions: YOLO mode\n"
+_LOADING = _BANNER + "  Resuming session\u2026\n? for shortcuts\n"
+
+
+@pytest.mark.parametrize(
+    ("frames", "ready"),
+    [
+        pytest.param([_BANNER, _HOOKS], False, id="a-question-follows-the-banner"),
+        pytest.param([_BANNER, _BANNER], True, id="nothing-follows"),
+        pytest.param([_LOADING] * 30 + [_HOOKS], False, id="it-loads-a-long-time"),
+    ],
+)
+def test_the_codex_banner_alone_does_not_end_the_boot(frames, ready):
+    # Arrange
+    pane = _ScriptedPane(frames)
+    # Act
+    result = drain_modals_until_ready(
+        "s",
+        capture_fn=pane.capture,
+        send_keys_fn=pane.send,
+        exists_fn=pane.exists,
+        timeout_s=100,
+        poll_s=0,
+        settle_quiet_s=1,
+        settle_max_s=10,
+        sleep_fn=_noop_sleep,
+        time_fn=iter(range(200)).__next__,
+    )
+    # Assert
+    assert result is ready
+
+
 @pytest.mark.parametrize("frames", [[_HOOKS], ["still booting", _HOOKS]])
 def test_native_hooks_dialog_receives_no_drain_keys(frames):
     # Arrange

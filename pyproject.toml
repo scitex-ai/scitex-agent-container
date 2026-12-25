@@ -11,7 +11,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "scitex-agent-container"
-version = "0.47.0"
+version = "0.48.0"
 description = "Declarative YAML-based framework for defining, managing, and orchestrating AI coding agent instances"
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -93,7 +93,10 @@ dependencies = [
     # the earlier Store correctness floors are recorded in the history below.
     # 0.62.24 adds native nested-path deprecated_alias forwarding, required
     # by the retained Stop entry's real `dev hooks decide-stop` route.
-    "scitex-dev>=0.62.24",
+    # 0.73.0 moves runtime files of named packages only and locks the home.
+    "scitex-dev>=0.73.0",
+    # `sac image list-outdated` compares versions (_drift/_image_packages.py).
+    "packaging>=23.2",
     # SAC directly opens PostgreSQL channel connections and classifies lost
     # connections with psycopg exceptions. Match scitex_dev.store's driver
     # floor and binary extra so a bare install does not require system libpq.
@@ -439,7 +442,10 @@ dev = [
     # doesn't pull the gh CLI plumbing — only maintainers / CI rotation.
     "scitex-git>=0.3.0",
     "pytest>=7.0.0,<9.0.0",
-    "pytest-cov>=4.0.0",
+    "pytest-cov>=7.0.0",
+    # 7.10 knows `patch = ["subprocess"]`; from 7.13 on it needs no start file
+    # written into site-packages while the tests run.
+    "coverage[toml]>=7.13.0",
     "pytest-xdist>=3.0.0",
     # A2A v1.0 push-channel work (ADR-0001 commit 1) introduced async
     # tests against the inbox broker. STRICT asyncio mode keeps the
@@ -1009,9 +1015,10 @@ ignore = ["E501"]
 
 [tool.coverage.run]
 # Subprocess + multi-process coverage: child Python interpreters
-# (subprocess.run, jupyter nbconvert --execute, etc.) are wired in via
-# tests/conftest.py force-set of COVERAGE_PROCESS_START + a .pth shim.
-# See ~/proj/scitex-dev/src/scitex_dev/_skills/general/05_development_06_subprocess-coverage.md.
+# (subprocess.run, jupyter nbconvert --execute, etc.) are measured by
+# coverage's own `patch`. tests/conftest.py sets no COVERAGE_* variable.
+# See scitex-dev, _skills/general/05_development/06_subprocess-coverage.md.
+patch = ["subprocess"]
 parallel = true
 branch = true
 source = ["scitex_agent_container"]

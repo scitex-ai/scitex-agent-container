@@ -87,6 +87,12 @@ _MANAGED_KEYS = frozenset(
 # <agent>.jsonl). Consumed by event_log.summarize() which feeds the
 # fleet dashboard's Last tool / Last MCP / Last action rows. Without
 # this wiring those rows render as dashes (fleet todo#59).
+#: Where the check for host commands lies, relative to ``.claude``.
+_HOST_CHECK = "sac/check_host_command.py"
+#: "0": Claude waits for an MCP call. By default it moves one to the background
+#: after two minutes, and no hook can mask the result that arrives later.
+_WAIT_FOR_MCP = {"CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0"}
+
 _HOOKS_CONFIG = {
     "PreToolUse": [
         {
@@ -144,6 +150,25 @@ _HOOKS_CONFIG = {
         }
     ],
 }
+
+
+#: The user's settings also send host commands through the Bash hooks.
+_HOST_CHECK_GROUP = {
+    "matcher": "mcp__.*__host_exec_local",
+    "hooks": [
+        {"type": "command", "command": f'python3 -I "$HOME/.claude/{_HOST_CHECK}"'}
+    ],
+}
+
+
+def _with_host_check(hooks: dict, claude_dir: Path) -> dict:
+    """``hooks`` plus the check around host commands, whose script is written."""
+    script = claude_dir / _HOST_CHECK
+    script.parent.mkdir(parents=True, exist_ok=True)
+    source = Path(__file__).with_name("_host_command_check.py")
+    script.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    around = ("PreToolUse", "PostToolUse")
+    return {**hooks, **{ev: [*hooks[ev], _HOST_CHECK_GROUP] for ev in around}}
 
 
 def _load_settings_dict(path: Path) -> dict:
@@ -306,8 +331,10 @@ def setup_settings_json(
 
     # Always inject hook wiring — even if skip-permissions / dev-channels
     # aren't active we still want Last tool / Last MCP / Last action rows
-    # to populate on the dashboard (fleet todo#59).
-    settings["hooks"] = _HOOKS_CONFIG
+    # to populate on the dashboard (fleet todo#59). A sealed run hides sac, so
+    # sac's own commands would only fail there, on every tool call.
+    sealed = getattr(config, "sandbox", None) is not None
+    settings["hooks"] = {} if sealed else _HOOKS_CONFIG
 
     # Register sac-statusline as the statusLine command so the JSON payload
     # is persisted to ~/.scitex/agent-container/runtime/statusline/<agent>.json each
@@ -315,13 +342,16 @@ def setup_settings_json(
     # approximation (sac issue #52). sac-statusline both persists the payload
     # and renders the line itself, so this is the only statusLine command an
     # agent ever needs and it depends on nothing outside sac.
-    settings["statusLine"] = {"type": "command", "command": "sac-statusline"}
+    if not sealed:
+        settings["statusLine"] = {"type": "command", "command": "sac-statusline"}
 
     if not settings:
         return
 
     claude_dir = Path(workdir) / ".claude"
     settings_path = claude_dir / filename
+    if filename == "settings.json" and not sealed:
+        settings["hooks"] = _with_host_check(_HOOKS_CONFIG, claude_dir)
 
     # Merge with existing file
     existing = _load_settings_dict(settings_path)
@@ -336,10 +366,13 @@ def setup_settings_json(
     # against registered agent names, and a per-subagent suffix is not one.
     # Not a managed key on cleanup: the identity stays valid after a stop.
     identity = resolve_board_identity(config)
+    env_block = existing.get("env")
+    env_block = dict(env_block) if isinstance(env_block, dict) else {}
     if identity:
-        env_block = existing.get("env")
-        env_block = dict(env_block) if isinstance(env_block, dict) else {}
         env_block[BOARD_ID_ENV] = identity
+    if filename == "settings.json" and not sealed:
+        env_block = {**_WAIT_FOR_MCP, **env_block}
+    if env_block:
         settings["env"] = env_block
 
     # Filename migration (settings.local.json -> settings.json): when we are

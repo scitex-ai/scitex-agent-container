@@ -25,6 +25,14 @@ def managed_image_path(reference: str) -> Path | None:
     return Path.home() / ".scitex" / "agent-container" / "containers" / f"{name}.sif"
 
 
+def image_on_target(reference: str) -> str:
+    """Where another host keeps this image; ``~`` is that host's home."""
+    name = str(reference or "").strip()
+    if name not in MANAGED_IMAGES:
+        return name
+    return f"~/.scitex/agent-container/containers/{name}.sif"
+
+
 def legacy_managed_image_name(reference: str) -> str | None:
     """Logical name for an old managed filesystem reference, else ``None``.
 
@@ -57,6 +65,7 @@ def image_artifact_identity(path: Path | str) -> dict[str, str]:
 __all__ = [
     "MANAGED_IMAGES",
     "image_artifact_identity",
+    "image_on_target",
     "legacy_managed_image_name",
     "managed_image_path",
 ]

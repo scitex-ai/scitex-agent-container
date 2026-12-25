@@ -8,7 +8,10 @@ pane holds ``codex`` itself, not a python parent.
 
     python3 -m scitex_agent_container.runtimes._apptainer_codex_exec \\
         [--mcp-config PATH]... [--mcp-json JSON]... [--hooks-from SETTINGS] \\
-        -- <codex args...>
+        [--hide PATH]... [--stdin FILE] -- <codex args...>
+
+With ``--hide`` (a sealed run) Codex starts through :mod:`.._sandbox._hide` and
+cannot see those paths. With ``--stdin`` Codex reads FILE as its input.
 
 Why here and not on the host: ``~/.mcp.json`` and the inline channel JSON
 exist only in the container, and ``codex_cli_bin.bundled_codex_path()`` on
@@ -28,7 +31,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 from .._logging import get_logger
@@ -48,6 +53,9 @@ __all__ = [
 #: Codex reads its hooks from this file under CODEX_HOME (measured in the
 #: 0.147 binary: "hooks/hooks.json", "failed to serialize hooks.json").
 HOOKS_FILENAME = "hooks.json"
+
+#: Marks the folder of the ``openai-codex-cli-bin`` package.
+_PACKAGE_FILE = "codex-package.json"
 
 _log = get_logger(__name__)
 
@@ -299,11 +307,33 @@ def _load_documents(paths: list[str], inline: list[str]) -> list[object]:
     return documents
 
 
+def _hidden_argv(codex_argv: list[str], hidden: list[str]) -> list[str]:
+    """``codex_argv`` under the mask of a sealed run.
+
+    The bundled program lies inside the SAC environment that gets hidden, so
+    Codex runs from a copy in the container's own ``/tmp``. Its package holds
+    helper programs too, without which it runs no command.
+    """
+    from .._sandbox._hide import hide_argv
+
+    source = Path(shutil.which(codex_argv[0]) or codex_argv[0])
+    copy = Path(tempfile.mkdtemp(prefix="sac-codex-"))
+    package = source.parent.parent
+    if (package / _PACKAGE_FILE).is_file():
+        shutil.copytree(package, copy, dirs_exist_ok=True)
+        program = copy / source.relative_to(package)
+    else:
+        program = Path(shutil.copy2(source, copy))
+    return hide_argv(sys.executable, hidden, [str(program), *codex_argv[1:]])
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     paths: list[str] = []
     inline: list[str] = []
+    hidden: list[str] = []
     hooks_from = ""
+    stdin_file = ""
     while args and args[0] != "--":
         flag = args.pop(0)
         if flag == "--mcp-config" and args:
@@ -312,6 +342,10 @@ def main(argv: list[str] | None = None) -> int:
             inline.append(args.pop(0))
         elif flag == "--hooks-from" and args:
             hooks_from = args.pop(0)
+        elif flag == "--hide" and args:
+            hidden.append(args.pop(0))
+        elif flag == "--stdin" and args:
+            stdin_file = args.pop(0)
         else:
             _log.error("codex-exec: unexpected argument %r", flag)
             return 2
@@ -322,6 +356,12 @@ def main(argv: list[str] | None = None) -> int:
         write_hooks_from(hooks_from, os.environ.get("CODEX_HOME", ""))
     codex_argv = [binary, *args, *mcp_overrides(_load_documents(paths, inline))]
     try:
+        if stdin_file:
+            with open(stdin_file, "rb") as source:
+                os.dup2(source.fileno(), 0)
+        if hidden:
+            codex_argv = _hidden_argv(codex_argv, hidden)
+            binary = codex_argv[0]
         os.execv(binary, codex_argv)
     except OSError as exc:
         _log.error(

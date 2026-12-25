@@ -150,5 +150,11 @@ class ApptainerSpec:
     is too small for a multi-GB image). Verified 2026-06-20 in
     sac-scitex.sif."""
 
+    memory_max: str = ""
+    """Most memory the agent and everything it starts may use, e.g. ``"16G"``.
+    Beyond it the kernel ends the largest process of the agent, not the agent as
+    a whole and nothing of others. Empty = no limit. TUI runtime only; needs
+    systemd for the user. See ``runtimes/_memory_scope.py``."""
+
 
 __all__ = ["ApptainerSpec"]

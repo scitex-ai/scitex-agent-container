@@ -65,6 +65,9 @@ _KNOWN_SPEC_KEYS = frozenset(
         # today. It is ABSENT from the explicit-required map in
         # ``_explicit_fields`` deliberately. See ``config._engine_library``.
         "engine",
+        # Where the agent may go when its accounts are used up. OPTIONAL,
+        # empty = never. See ``_lifecycle._engine_used_up``.
+        "engine_when_used_up",
         "available_engines",
         "available_harnesses",
         "engines",  # MULTI-backend surface: several named engines, one
@@ -107,6 +110,9 @@ _KNOWN_SPEC_KEYS = frozenset(
         "to_home_layers",
         "comms",  # Phase-3 ACL: outbound/inbound + a2a listen toggle
         "lineage",  # Phase-3 ACL: group=solitary + may_spawn
+        # Host programs the agent may start through host_exec. OPTIONAL:
+        # absent = no restriction. See ``config._host_programs``.
+        "host_programs",
         "delegation",  # harness-neutral child concurrency/isolation policy
         # Per-project worktree controls (``authority_branch`` override).
         # OPTIONAL, deliberately: absent/empty keeps the manifest default

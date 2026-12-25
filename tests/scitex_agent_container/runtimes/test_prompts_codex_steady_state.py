@@ -95,3 +95,16 @@ def test_working_ultra_fast_codex_is_ready_but_not_accepting() -> None:
     state = (is_ready(pane), is_accepting(pane))
     # Assert
     assert state == (True, False)
+
+
+def test_a_model_name_of_several_words_is_the_input_prompt_too():
+    # Arrange
+    rule = "─" * 40
+    pane = (
+        f"• Done.\n{rule}\n› Ask Codex to do anything\n{rule}\n"
+        "  GPT-6.3 Astra default · /work\n  ← for agents · ? for shortcuts\n"
+    )
+    # Act
+    ready = is_ready(pane)
+    # Assert
+    assert ready is True

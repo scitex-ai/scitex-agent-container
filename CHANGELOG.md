@@ -6,6 +6,658 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-25
+
+**Before the first host gets 0.48.0**, add the new column `host_programs` to the shared database:
+see "0.48.0" in `docs/deploy-runbook.md`. Older versions go on working with it.
+
+### Added
+- `listen.require_agent_tokens: true` in `config.yaml`: starting, restarting, deleting,
+  reading the transcript of, and sending to an agent, replacing its definition, and
+  `host_exec` need the agent's own token or the operator token. The default is `false`:
+  names are taken as sent unless `listen.require_agent_tokens` is on. Agents started by
+  an older version send no token, so restart them before you turn it on. `sac listen`
+  says at its start which rule holds. The operator token is a file that `sac listen`
+  writes and the `sac` command on the host reads; see `docs/spec-reference.md` for this
+  and for what is not covered.
+- `sac accounts check-tokens --left-over-above PERCENT --within DURATION` finds the
+  accounts that still have more than that much of their weekly quota left shortly before
+  its reset, when it would be lost. Each account is `left-over`, `fine` or `unknown`, also
+  in `--json`. `--alarm-command` gets one line per account, once for each reset.
+- `sac agents list-activity` lists every agent and what it does now, also the Claude Code
+  and Codex sessions in tmux that sac did not start, on this host and its peers: state
+  (question, idle for how many minutes, unknown, working, stopped), model and effort,
+  what is left of the account's quota, last activity, host. `--json`, and `--html FILE`
+  for one self-contained page. What cannot be read is shown as `?`. It types nothing and
+  changes no agent. See `docs/list-activity.md`.
+- The page of `sac agents list-activity --html` is made for a person with a phone. Each
+  account stands once at the top with what is left; then questions, agents that stand
+  still, and the others by name. Idle for less than `--idle-after` minutes (10) is `just
+  finished`. Stopped and unreadable agents fold into one line per host. New:
+  `--lang ja`, `--timezone`, `--label NAME=TEXT` and `--except-host`.
+- `sac agents check-screens --idle-after MINUTES --idle-message FILE` tells an agent to
+  go on that has finished: it stands at its empty prompt, and neither it nor one of its
+  subagents wrote anything for so long. Text that somebody typed there is never touched.
+  An agent that is idle again after three such messages is reported once: it needs new
+  work. It gets no more until it has worked for 5 minutes in one go, or `--idle-rest`
+  minutes (360) have passed. Nothing is typed where Claude Code is not the running program
+  or somebody scrolls. Sessions that end in `-plain` and those of `--except` are left out.
+- `sac agents check-screens --alarm-language ja` writes the alarm in Japanese.
+- The Workspace image has a life cycle. `sac image build workspace` looks for secrets and
+  own names itself, needs the list of own names, and publishes nothing when a check
+  fails. A new version is `built`; `sac image set-verdict VERSION --passed` makes it
+  current, `--failed REASON` does not. For the current version `--failed REASON`
+  brings the last good one back. `sac image list-versions [--json]` prints
+  `versions.json`, which SciTeX Hub reads (form in `docs/images.md`).
+  `sac image remove-ended-versions --in-use-command CMD [--apply]` removes versions that
+  are past their last day and that no project uses. The weekly job
+  `workspace-image-build` (Sunday 22:00 Asia/Tokyo) is off until a host names it;
+  `--alarm` sends one message when a build fails.
+- `sac agents resume-rate-limited --switch-account --engine-when-used-up` lets an agent go
+  on with Codex, with its conversation, when no Claude account can run. Only agents whose
+  spec names `engine_when_used_up` change, also those with one single login, if it is a
+  one-year token. The agent comes back while it is idle, after
+  at least 5 hours, when a Claude account has 30% or more left, or at once when all GPT
+  accounts are used up and a Claude account can run. With `CODEX_HOME` exported sac cannot
+  take the conversation along, so the engine stays as it is and the report says why. Off
+  by default.
+- `spec.engine_when_used_up: KEY` names the Codex engine an agent may go on with when no
+  account of its own engine can run. The conversation then goes to OpenAI. Empty or absent
+  means never. An agent that is on it stays on it at every start and restart until
+  `--engine` names another. `sac agents check` prints the engine.
+- `sac agents check-screens NAME_PATTERN...` finds tmux sessions of Claude Code that
+  stand still at a menu, also sessions that sac did not start. It only looks unless
+  `--apply` is given. With it, the usage-limit menu is closed with Esc once the account
+  has quota again, a permission question is answered "No" after 10 minutes (never "Yes")
+  and reported only when that did not help or when it is the third within an hour, and the question after a restart gets the full session.
+  `--alarm-command` gets one text for all sessions, each named at most once an hour and
+  once when it works again. `--silent-after MINUTES` also names sessions without a
+  sign of life in their own transcript or status files. Each run is noted under
+  `last_run` in `check-screens.json`. It reads the screens without an AI model. Only
+  with `--apply`, and only while a session stands at its limit, it asks the account of
+  that session for its quota: one tiny request to a model.
+- `sac agents resume-rate-limited --switch-account --move-before-limit` moves an idle
+  Claude Code agent to another account before its own is used up: when less than 10%
+  of its quota is left and the account a start would take has at least 20 percentage
+  points more. It moves only while no turn, no unsent text and no background work is on
+  the screen, looks once more directly before the stop, moves an agent early at most
+  once in three hours, and sends at most one agent per pass to the same account. Off by
+  default. Without `--apply` it changes no agent and names for each one why it would or
+  would not move.
+- The agent image has `zstd` and `unar`. `unar` opens ZIP files with Japanese file names
+  written on Windows, which `unzip` turns into unreadable names.
+- `sac image build workspace` builds `scitex-workspace`, the image that customers of
+  SciTeX Hub get in the Workspace console: JupyterLab, the SciTeX packages, TeX with
+  Japanese fonts, and no agent program. The build stops when a package is older than
+  promised (scitex-stats 1.4.2: older ones compute wrong p-values), when a package
+  of an agent is in it, or when scitex-writer cannot make a PDF of a new paper. A package list and a sha256 are written beside the image.
+- `sac image verify-no-secrets IMAGE [--json]` reads every file of an image and reports
+  keys, tokens, git histories, private packages and own addresses by path, never by
+  value. Exit status 0 clean, 1 found, 3 could not check. `--internal`, for an image
+  that stays with you, leaves out own addresses inside installed packages.
+- Skill page `36_agent-names.md`: an agent that works on a schedule has its rhythm as the
+  first word of its name (`daily-scitex-tester`).
+- The agent image can compile Japanese and Chinese papers: `texlive-lang-cjk`,
+  `texlive-lang-chinese`, `fonts-noto-cjk` and `poppler-utils` are part of it, and
+  scitex-writer is at least 2.59.0. The build turns one English and one Japanese paper
+  into a PDF, reads the text back, and stops when that fails.
+  xeCJK uses the Noto Japanese fonts when a paper names none: its Chinese default
+  dropped characters such as U+8133 from the PDF without an error.
+- The image build tries a failed download again, up to five times. Before, one dropped
+  connection threw away the whole build.
+- `spec.host_programs` limits an agent to named host programs, for example
+  `[bash, /home/me/bin/send.sh]`. Until now an agent of the group developer,
+  researcher or privileged could start any host command through
+  `host_exec_local`. Without the field nothing changes; `[]` permits none. With a
+  list, a request may not set `cwd` or `env`. A refusal names the permitted
+  programs; a policy that cannot be read refuses. Starting other agents is not
+  covered, and an agent that can write its own spec or scripts can get around it:
+  `docs/spec-reference.md` says what is not protected.
+- `sac accounts render-usage-page --out FILE [--lang en|ja] [--ledger CSV]` writes one
+  HTML page on all AI accounts: what is left of the week, and on one time axis the
+  resets, the days without quota and the end of a cancelled plan; `--mark TIME=TEXT`
+  adds a line for a date of your own. Below: extra credit, gift credit, paid API keys,
+  models used in 7 days, models you can use, and payments from a CSV file. `--json` prints the same data. A
+  vendor that does not answer is shown with its last value and the time of that value;
+  what is not known is shown as unknown. Nothing is written if the page would hold an
+  e-mail address or a login. Logins are read, never renewed.
+- The stored Claude usage also has `used_pct_7d_precise`, `extra_usage`,
+  `promo_credits` and `model_limits` (weekly limits of one model); the Codex rows of
+  `sac accounts list --json` also have `plan`, `has_credits` and `has_promo`.
+- `sac image list-outdated [IMAGE ...] [--json]` shows which images hold old
+  SciTeX packages and which agents use them. It reads the versions inside each
+  image and compares them with PyPI. A running agent that was started with
+  another image than its definition names now is shown with both and counts as
+  old. The exit status is 0 when all is current, 1 when something is old and 3
+  when something could not be read, so "could not check" never looks like
+  "current". Agents of other hosts are counted, not checked.
+- Hermes agents get the skills and MCP servers of the shared agent folder
+  (`~/.scitex/agent-container/.agents`, and the same folder in the project). The
+  agent's own `.mcp.json` wins, `null` removes a server or a key, and
+  `exclude_skills` works for shared skills too. Private skills (`private` or
+  `…-private`) are never handed over. A sealed agent (`spec.sandbox`)
+  gets nothing from it. A broken file there stops the start; the error names the
+  file and never shows a value.
+- `sac sandbox exec-agent NAME --input DIR --prompt-file FILE --expect FILE --out DIR
+  --timeout SECONDS [--json]` gives one task to a sealed Claude Code or Codex agent and waits
+  for the result. The input is read-only; the new folder `--out` holds what the
+  agent wrote, the evidence (conversation, network log, sha256 of the input) and
+  `result.json` with status, reason, working time and token counts. The exit status
+  tells a missing file, a failed agent, a refused start and a time-out apart.
+- `spec.apptainer.memory_max` (for example `"16G"`) limits the memory of an agent
+  and everything it starts. Beyond it only the largest process of that agent
+  ends; before, forgotten processes of one agent could take down the host.
+- `spec.sandbox.tools`: a sealed Claude Code agent must name the built-in tools it
+  may use; the start is refused without the list. Before, it was offered tools
+  that publish pages or message other sessions through the model's own host, past
+  the network seal. Connectors of the account are off as well.
+- A Codex TUI agent can run sealed (`spec.sandbox`). Before, it never started,
+  because the seal hides sac and Codex was started through sac. It gets no tool
+  that works through the model's own host: live web search, image generation, apps
+  and plugins are switched off. Hermes and OpenCode have not been examined for
+  such tools yet.
+- An agent keeps its conversation when it changes between Claude Code and Codex:
+  `sac agents restart NAME --engine KEY` converts the newest conversation and goes
+  on with it, and the same on the way back. The older session is never changed.
+  If it cannot be converted, a restart is refused while the agent still runs;
+  `--fresh` begins empty. `sac agents install-converter` installs the converter.
+- `sac agents convert-history` writes a Claude Code session as a Codex session,
+  or the reverse, so an agent can change its harness and keep its conversation.
+  It keeps the session id, shortens the copy to what fits a context window and
+  never changes the source. `--workdir` names the new agent's folder when it is
+  not the old one. It needs `txcript` 0.14.4, checked by checksum.
+- `spec.claude.token_file` names a file with a long-lived token from
+  `claude setup-token`. The token is never renewed, so several agents can share
+  it. The file must be readable by its owner only.
+- `sac accounts add-token NAME...` logs in to several Claude accounts for one
+  year each, and `sac accounts check-tokens` shows their quota. With
+  `token_file: ~/.scitex/agent-container/claude-login/*/token` every start takes
+  the account with the most quota left per hour until its weekly reset, because
+  unused quota is lost then.
+- `sac accounts add-codex NAME...` logs in to several Codex accounts. With
+  `subscription.account: "openai:*"` every start chooses in the same
+  way.
+- `sac agents resume-rate-limited --switch-account` restarts an agent that is at
+  its usage limit on another account with quota left, with the same conversation.
+  It is off by default and needs a spec that names several accounts.
+  `--several-accounts-only` leaves all other agents alone, and the new job
+  `scitex-agent-container-move-limited-agents` runs both every five minutes. An
+  agent at its limit whose spec names one account is reported as `ONE-ACCOUNT`,
+  one for which no account is free as `NO-FREE-ACCOUNT`. `--alarm-command` runs
+  a command of yours once for every agent that comes to such a standstill.
+- An agent whose Claude account changed carries its conversation over by itself.
+  sac answers Claude's question with "Copy to ... and continue", each key only
+  after it has seen which row is selected. The copy has a new session id, and
+  later starts follow it although `resume_id` names the old one. **The new account
+  then sees the history**: give an agent only logins that may see it.
+- Plain matplotlib draws Japanese labels in the `sac-scitex` image by default.
+- `sac image build` no longer copies hook logs from the source checkout into the
+  image. They hold blocked commands and local user names.
+- The `sac-scitex` image requires figrecipe 0.54.1 or later (readable month
+  labels on the x axis).
+- Container images ship a Japanese font (`fonts-noto-cjk`), precompiled Python
+  files in `/opt/venv-sac`, and every exact package version in
+  `/opt/python-packages.txt`.
+
+### Changed
+- Starting an agent with a full home folder is much faster: the search for its prompt
+  files looks at names first. In one home with large package caches: 32 s before, 2 s
+  now, and a start searches several times.
+- **Upgrade step**: `node_comms_policy` has the new column `host_programs`. In a
+  database where sac may not change tables, add it before the first host gets this
+  release; otherwise no agent starts and no message is delivered there. The command
+  is in `docs/deploy-runbook.md`. sac 0.47.2 keeps working with the new column.
+- The pages about bring-your-own machines and WSL connectivity use example names and
+  addresses.
+- The tests, the import check, the quality audit and the docs build of a pull request run
+  on GitHub's machines when the organization variable `CI_CHECKS_RUNS_ON` says so.
+  Releases stay on our own.
+- The two hooks that sac runs on every tool call cost much less CPU time, with the
+  same decisions and the same stored events. `event ingest` writes the event without
+  loading the command line tool, and `deny_self_matching_pgrep_wait.sh` starts Python
+  only for a command that holds `pgrep` and `while` or `until`. The settings of an
+  agent stay as they are. Copy the new hook files to where your agents get them from.
+- The agent image contains scitex-cards 0.56.26 (it was 0.53.4).
+- Pin the shared `scitex-ai/.github` workflows to `68e52b9`. The throwaway
+  PostgreSQL of the test jobs keeps its data in memory, so its start does
+  not wait for a busy runner disk.
+- Direct callers of a headless agent's `/v1/turn` that read the reply from the
+  response must send `"wait": true`. Agents pick this up with a new image.
+- The guide says how a Claude agent in a container and Claude Code sessions on
+  the host can write to each other (`docs/talking-to-agents.md`).
+
+### Fixed
+- Inside a container, starting, restarting and deleting an agent, and the other requests of
+  the `sac` command to `sac listen`, send the agent's own token, as `host_exec` does. An
+  agent started by an older version has no token; its requests go out as before.
+- The session-start hook that removes old worktrees keeps a worktree that holds ignored
+  files other than caches, such as notes under `GITIGNORED/` or a `.env`, and one that a
+  process works in.
+- `host_exec` takes only finite, positive time limits.
+- The clean-up of worktrees keeps a worktree with untracked files also when git is
+  configured to hide them (`status.showUntrackedFiles=no`).
+- A `host_exec` command that restarts the listener is in the log before it starts, and runs
+  in the folder the request names.
+- `sac listen` goes on answering other requests, `/v1/health` too, while it checks that an
+  agent it has just started is up.
+- `host_exec` refuses an agent token that is not recognised. A call that only names its
+  agent, without a token, still works by default and is in the log as `identity: claimed`.
+- `DELETE /agents/NAME` on `sac listen` goes by the agent token of the request and by the same
+  rule as a restart: the agent itself, agents above it in the lineage, the groups that may
+  manage it, and the operator on the host. It says "stopped" only when the process has
+  ended; after 15 seconds it answers with status 504 and `"stopped": false`.
+  Reading a transcript (`/agents/NAME/tail`) also goes by the agent token of the request.
+- `sac listen` answers a host-wide key with a non-ASCII character with status 403 instead
+  of 500. A transcript or a waiting agent token that is a link is not read.
+- `sac listen` accepts only plain agent names: letters, digits, `.`, `_` and `-`, a letter
+  or digit first, no `..`. Other names get status 400. An agent may replace an existing
+  definition only if it created that agent; the operator on the host may as before.
+- When a request to `sac listen` carries an agent's own token, starting and restarting
+  agents go by the rights of that agent. A `caller` field that names another agent, or a
+  token that is not recognised, is refused with a message. A request with the host-wide
+  key alone works as before.
+- Stopping a session right after its start no longer fails now and then. The processes of a
+  terminal were listed before tmux had set it up, or its systemd scope was already removed
+  when sac looked whether it was empty. sac now lists them again for up to 2 seconds, and
+  counts a removed scope as empty. It signals only a terminal that leads its own session.
+  A process that tmux moved to another scope no longer counts as ended. When a stop fails,
+  the log names the reason.
+- sac inside a container no longer says that it stopped a headless agent of the host. It
+  cannot see the processes of the host, so the agent counts as running there, the stop
+  fails, and no second one is started.
+- A move to another host (`sac agents relocate`) that ended after the handover can be
+  finished: run the same command again. It refused forever before, and also blocked a move
+  to any other host.
+- A message is typed into an agent's terminal once, also when it has to be tried again. If
+  the Enter key was lost, the next try only presses Enter. If the agent took the message
+  but the database was away, the next try writes the result and types nothing.
+- `sac dev migrate-job-names --yes` no longer installs the renamed unit when the old one could
+  not be stopped. A failed stop counts as harmless only when systemd says that the unit
+  does not run; otherwise the job stays as it was and the command fails.
+- `sac agents stop` says that an agent stopped only when it no longer runs. If its process
+  outlives the stop, the command fails, and the agent stays in the registry, so `start`
+  does not begin a second one. `--force` with an unreadable spec and `agents delete` check
+  the same.
+- A forced start (`sac agents start NAME --force`, also used when an agent restarts itself)
+  never runs a second container beside the first. A headless agent that ignored the stop
+  kept running, and both used the same conversation. Now the start waits, then ends the
+  old process, and starts nothing if that fails.
+- A pid file counts only for the process it was written for. After a reboot the number can
+  belong to another program: a headless agent then looked alive and did not start, and
+  stopping an agent, its turn bridge or its A2A server could end that other program.
+- The check whether an agent runs on another host, and the start there, refuse a host whose
+  SSH key is not in `known_hosts`. For a host outside the table of peers, or when that table
+  could not be read, any key was accepted. An unreadable table is now named in the log.
+- A message queued for a working agent (`sac agents send --queue`) is sent only while the
+  input box holds that message and nothing else. Before, Enter could also send a line that
+  a person had begun there. Nothing is typed while somebody scrolls in the pane: Enter
+  went to the copy mode of tmux and the message stayed in the box.
+- A field of another version of sac in `check-screens.json` no longer discards all that
+  `sac agents check-screens` remembers.
+- `AgentConfig(...)`, `ClaudeSpec(...)` and `ApptainerSpec(...)` with values by position
+  give the same result as in 0.47.2. The new fields had shifted the ones after them.
+- `sac agents relocate` refuses before it stops the agent when the agent's worktree on
+  the target is on a branch the start there would refuse, such as `develop`.
+- A restart no longer kills a container that is unmounting when its agent ended only
+  during the 15 seconds the restart waits. It gets the same 3 minutes as an agent
+  that ended earlier.
+- `sac agents restart NAME --engine KEY` converts the conversation on trial before it
+  stops the agent. An empty or unreadable conversation, a failing converter or a
+  folder without write permission, also the one inside the store that the session goes
+  into, now refuses while the agent still runs.
+- `sac agents start NAME --fresh`, and `session: fresh` in the definition, begin a new
+  conversation for a headless agent too. Before, a stopped agent went on with its
+  saved conversation. The old conversation stays on disk. For an agent whose definition
+  lies in a project, the start forgets the session noted in that project, not that of an
+  agent of the same name in the home folder.
+- `sac image verify-no-secrets` reports a password in the environment script of a sandbox
+  folder. It read the folder `.singularity.d` under a wrong name and said "nothing found".
+  Image files (`.sif`) were read correctly.
+- `sac image verify-no-secrets` also reports a password that comes from the Docker image
+  an image is built on, in folders and in image files. apptainer writes such a variable
+  in a form that was skipped.
+- The build of the agent image and the Workspace image stops when the English test paper
+  cannot be made. Before, only the text of the Japanese one decided.
+- `sac agents send --queue` works with headless agents. They refused the message with
+  "invalid turn request"; it now waits behind the current turn like every other one.
+- The reply of a headless agent behind an `AgentProxy` can be collected: the proxy
+  forwards `GET /v1/exchanges/<id>` too. It passed on the receipt of a turn, but the
+  address in it did not exist there, so a sender that waits got an error.
+- `sac agents relocate` accepts an agent with `account: NAME` when the target has the
+  renewable browser login of that account but no one-year token, as a start does. Only
+  the login of that account counts, not `~/.claude` of the target.
+- A sealed Codex agent finds its login whatever `env.model_key` names. The seal had
+  dropped `CODEX_HOME`, so Codex looked in an empty folder unless the spec allowed that
+  name itself.
+- A Claude agent with `account: NAME` starts and restarts when that account has only the
+  one-year token of `sac accounts add-token`. The start looked for a browser login, so it
+  was refused, or moved the agent to another account. Such an agent now stays on the
+  account it names, as with `token_file`. A paused account is still not used.
+- `sac agents start --dry-run`, `sac agents explain` and a restart that is refused no
+  longer change the login of a Codex agent that is running. When the spec had come to
+  name another account, they had pointed the running agent to it, where its container
+  could not read it. The login now changes only when the agent really starts.
+- A Codex agent started with `CODEX_HOME` set to the folder of a stored account no longer
+  destroys that login. sac had replaced the file by a link to itself.
+- sac recognizes the input prompt of Codex 0.180.0. That version writes the model as
+  "GPT-6.3 Astra"; sac expected one word and took the idle agent for blocked.
+- `sac agents resume-rate-limited --switch-account` no longer restarts an agent at its
+  limit on the same account while telling it that it has another. That happened when
+  all other accounts were used up and the quota of its own could not be read. The agent
+  is reported as NO-FREE-ACCOUNT instead.
+- `sac agents resume-rate-limited --switch-account` looks at the engine an agent runs
+  on, not only at its spec. An agent that was started on Codex with `--engine` and
+  reached the limit of its GPT account was judged by the old limit of its time on
+  Claude: it was only told to go on. Now it moves to another GPT account, or to the
+  engine of its spec when none is free. A Claude limit that Codex shows from the taken
+  over conversation counts no more.
+- `sac agents resume-rate-limited --engine-when-used-up` does not restart a Codex agent at
+  its limit on the same used-up GPT account when the quota of that account cannot be read.
+  The agent is reported as NO-FREE-ACCOUNT.
+- An agent whose spec names its worktree starts again after it changed to another topic
+  branch there. The start was refused with "worktree ownership conflict". Another agent's
+  worktree and protected branches are refused as before.
+- A start task that fails no longer leaves Python's message "Future exception was never
+  retrieved" behind. It came at some later moment, once in the middle of JSON output.
+- The dialogs of Claude Code are recognised whatever their capitals. Newer versions write
+  "enter to confirm", so a start with a long conversation waited at "Resume from summary /
+  Resume full session" until somebody answered.
+- `sac agents restart`, and the move to another account at a usage limit, prove the source
+  of the spec before they stop the agent. A refusal used to come after the stop and left
+  the agent down.
+- `sac agents resume-rate-limited --switch-account` starts an agent again that a failed move
+  left down. The next runs used to skip it, because it had no session any more.
+- The agent image needs scitex-stats 1.4.2 or newer: older versions compute wrong
+  p-values. It also needs figrecipe 0.57.2, scitex-session 0.9.3, scitex-live-paper
+  0.5.72 and scitex-writer 2.60.2. Before, a package index that was some minutes old
+  could put an older version into the image without a word.
+- The Workspace image needs figrecipe 0.57.2 or newer, which corrects wrong values in
+  saved interactive figures, and today's versions of the other SciTeX packages.
+- When the database lacks a column or table, `sac agents start` says what is missing,
+  which command adds it and who may run it, instead of printing a traceback.
+- The database upgrade has a command of its own,
+  `python -m scitex_agent_container._state._store_upgrade`. It ends with status 0 when
+  sac's tables are up to date, also when a store has no tables yet or belongs to a role
+  that this login may not read; it names both. It works for a login that inherits the
+  owner's rights without being allowed to `SET ROLE`, and waits at most 2 seconds for a
+  lock, because everybody who needs the table waits behind it.
+- `sac listen` answers send, spawn and host_exec with status 503 and the reason when the
+  database is older than this sac. It was "500 Internal Server Error" without a word.
+- `sac agents restart` checks the policy table before it stops the agent. Before, an
+  agent was stopped and then not started again when a column was missing.
+- A spec that declares `SAC_LISTEN_BEARER` in `spec.env` (any placeholder) starts its agent without the host-wide key of `sac listen`. sac used to overwrite the declared value.
+- The lint rule STX-SAC004 no longer stops with a ValueError on Python 3.11 when a
+  function holds an f-string with a full-width space or another character that needs
+  an escape.
+
+- `sac agents start NAME --dry-run` also shows the command of a TUI agent on a host
+  without `apptainer`. Before, it ended without the command and without a word.
+- The log of hook events loses no event when several tool calls end at the same time.
+  Before, an event could vanish while another one shortened the full log.
+- Commands print their result at every log level. With `SCITEX_LOGGING_LEVEL=warning`,
+  `sac agents list NAME`, `sac agents tail` and many others printed nothing and ended
+  with code 0, and an unknown agent gave code 1 without a word.
+- The check of our skill pages runs. It looked for them in `tests/` and was always
+  skipped. Twelve pages shared their number with another page and have the numbers 60
+  to 71 now; `sac dev skills get` still finds them by the old name. (#1737)
+- Removed the CI workflow `spartan-capacity-canary`. It asked for a runner on
+  Spartan, and there is none any more.
+- Agents never get the Cloudflare Global key, which may do anything on the account.
+  They get the scoped token instead. This holds for full scope too, where every
+  name in the secret files is passed on.
+- The fleet page sends a message only to the agent that is shown. After a click on
+  an agent of another host the message box kept the address of the agent before,
+  and an answer that arrived late could bring that agent back. The address now
+  changes with the selection, and the box is closed for agents of other hosts.
+- The fleet page shows what became of a message. Before, it said "completion is
+  pending" for ever. Now it asks again for up to 15 minutes and shows that the
+  agent has finished, has failed, or has given no result yet. An agent in a
+  terminal can only report that it has received the message. The page stops
+  asking when you choose another agent or leave the page.
+- A test of the message stream that cannot stop now fails after 15 seconds with a
+  clear message. Before, it could hold up the whole test run without an end.
+- `sac agents health` and `sac agents start NAME --engine KEY` look only at the running
+  session to see which engine is in use. Before, a program left from an earlier
+  start was counted too, so they could report a wrong engine or refuse the start.
+- `sac agents status` no longer shows the Claude account and quota of the host for an
+  agent that runs Codex, Hermes or OpenCode. These fields are now empty for it.
+- `sac doctor` on a busy host says "drift check timed out" when git is too slow.
+  Before, it said that the folder is not a git repository or has no upstream
+  branch, which was not true. git now gets 15 seconds instead of 5.
+- `sac doctor --strict` also fails when it could not find out whether the local agent
+  files are up to date. Before, it reported success.
+- Closing a tmux session of an agent no longer kills a whole control group in which
+  other programs run too. Before, every pane in a shared group could be
+  killed. sac now kills the group only when each process in it is proven to belong
+  to the agent, and otherwise says why it did not.
+- When a message to another agent got no answer and sac could not tell the operator
+  about it, the report is now tried again later. Before, sac counted the failed
+  try as done, and nobody was told.
+- The documentation says what sac does with an agent's `.mcp.json` (merged with the
+  shared one, the agent's value wins) and with links in `to_home/` (replaced by
+  the real files). It still described the old behaviour.
+- Running the tests no longer writes a `.pth` file into the Python environment.
+  Coverage measures child processes by its own setting (`patch = ["subprocess"]`,
+  coverage 7.13 or later). You can delete the old file
+  `_scitex_agent_container_subprocess_coverage.pth` from site-packages.
+- Every row of `sac agents list --json` has `spec_uuid`, the fixed identity of the
+  agent. Before, the list did not show it, although two agents on two hosts can
+  have the same name. It is empty for an agent that was never started and has no
+  `uuid` in its spec.
+- `sac install-shell-completion` no longer writes into `~/.bashrc` or `~/.zshrc`.
+  It writes one file each for `sac` and `scitex-agent-container` into the folder
+  that the shell already searches, also where the rc file is kept in git. For zsh
+  it prints the line your configuration needs. Old lines that end in
+  `# sac-completion: ...` stay and do no harm; you can delete them.
+- `sac dev skills install` puts the skills where scitex-dev looks for them,
+  `~/.scitex/skills/agent-container/public/`. Before, they went to the deprecated
+  folder `~/.scitex/dev/skills`. It now also links them into `~/.agents/skills`
+  and `~/.claude/skills`. `--dest` still installs into a folder of your choice.
+- `sac dev skills install` no longer deletes a folder it did not make. Before, a
+  folder named `scitex-agent-container` at the destination was removed with
+  everything in it. Now the command stops and changes nothing. Copies made with
+  `--no-link` carry the file `.scitex-skills.json`, so sac knows them again; move
+  an older copy away once.
+- Claude Code no longer updates itself inside an agent. Each update put 312 MB
+  into the agent's layer and was never used, because the image's version comes
+  first. sac had set a variable name that Claude Code does not know.
+- `sac agents relocate` takes the sub-agents and long tool results of a
+  conversation to the other host. Before, they stayed behind and an earlier
+  sub-agent could not be continued.
+- An agent that continues a session from outside sac, and a twin, now get the
+  sub-agents and long tool results of that session too. Before, only the
+  conversation was copied, and earlier sub-agents could not be continued.
+- An idle Claude Code agent no longer refuses messages as "mid-turn" while the
+  line of a finished sub-agent, `Done (28.8k tokens)`, is on its screen. The other
+  way round, an agent whose working line ends in "thinking" is now seen as busy.
+- A Codex agent that waits at its question about hooks is no longer reported as
+  started. sac still leaves the answer to a person, and now says how to give it.
+- An agent starts again after a mount was added below a folder it had created
+  itself. Before: "destination ... doesn't exist in container".
+- A Codex TUI agent with `subscription.account: openai:*` can be restarted. The
+  check before the stop refused the name, although the start accepts it.
+- The test suite no longer reads the secret files of the account that runs it. On
+  a self-hosted runner it loaded and decrypted them again and again; one test
+  file takes 4 s instead of 62 s without that.
+- A start is refused when the agent's `settings.json` names a hook script that its
+  home does not hold. Claude Code ignores such a hook, so the agent ran without
+  that rule and nobody noticed.
+- A command sent through `host_exec_local` now passes the hooks that check `Bash`
+  commands. They are registered for the tool `Bash`, so the host tool ran past
+  all of them. A check that cannot decide refuses the command. What those hooks
+  mask in an output is masked in the output of the host as well.
+  Claude Code moves an MCP call to the background after two minutes, and its late
+  answer reaches no hook. So sac now lets Claude wait for the call
+  (`CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0` in the agent's `settings.json`; a value
+  of your own there wins). Start longer work with `systemd-run --user` instead.
+
+- `sac agents resume-rate-limited --switch-account` does not restart an agent
+  because of a limit message from before its last restart. If nobody has spoken
+  to that agent since, it is told to go on. A reset such as "Dec 27, 1pm" is read.
+- Starting an agent no longer moves other packages' files in `~/.scitex`, and
+  two agents can start at the same moment (needs scitex-dev 0.73.0).
+- `sac agents relocate` recognises a one-year Claude login on the target host.
+  Before, it judged another login file there, or reported one without a date as
+  expired since 1970. It also works when run directly on a host, and no longer
+  reports an image given by name (`image: sac-base`) as absent.
+- `sac agents relocate` finds the conversation of an agent that runs in its own
+  git worktree, and puts it where the target host will open it. The agent's
+  `memory/` travels too. If the worktree is gone, relocate says so.
+- `sac agents start --resume ID` finds a conversation in the agent's own worktree
+  or in its overlay. It looked under `spec.workdir` only and refused the start.
+- `sac agents relocate` judges unsaved work by the agent's own worktree as well.
+  sac's `.worktrees/` folder no longer counts as unsaved work, and unpushed now
+  means "on no remote branch". A count that failed is never taken as clean.
+- A change to another package's file in `~/.scitex` that stays after the commit of
+  a start no longer refuses every start on that host. This happened where a git
+  hook marks `*.src` files executable. A start checks sac's own folder there.
+- `sac agents relocate` reports the exit status and the last lines of the start
+  on the target. It showed `exit 0` and a version warning for a refused start.
+- The dry run of `sac agents relocate` asks the target whether its start would accept
+  the agent folder. Before, a refusal came only after the agent was stopped.
+- `sac agents relocate` moves an agent more than once. It took a finished move for
+  one still in flight, so an agent could not move on or back.
+- `sac agents relocate` reads the card store from `SCITEX_STORE_DSN`, also in
+  `spec.env`. It knew only the older `SCITEX_CARDS_DB`.
+- An agent with `claude.account` reads its own role, skills and settings, and
+  keeps its own conversations, once `sac accounts add-token NAME` has stored a
+  one-year token for that account. Without one, or with no login setting, Claude
+  uses the login folder instead; sac now says so at start.
+- `sac agents restart` returns once the agent can take a message, like `start`.
+  A message sent right after a restart could be refused. The JSON output has a
+  new field `accepts_messages`.
+- `sac agents start --dry-run` leaves no secret on disk. It had left the
+  agent's GitHub token, API key and other logins in the agent's folders, also
+  for agents that were never started. Files that were there before keep their
+  content. To remove what earlier dry runs left, delete `home/.env` and
+  `secret-env/` in the runtime folder of an agent that is not running.
+- An agent no longer stays at Claude Code's notice about the new autocompact
+  default. sac closes it without changing the setting.
+- A sealed run (`spec.sandbox`) no longer gets sac's own hooks and status line.
+  sac is hidden there, so each of them failed on every tool call.
+- An agent in a git worktree no longer waits at its first start for an answer
+  about CLAUDE.md imports.
+- Codex agents read their own role and helper agents. `to_home/.codex/AGENTS.md`
+  and `to_home/.codex/agents/` reached the container, but Codex looks in the
+  folder sac names with `CODEX_HOME`, so it never saw them.
+- A restarted headless agent uses the packages of a new image. sac took a
+  process number from inside the old container for a running agent and refused
+  to clear the outdated copies in the agent's own layer.
+- `sac agents start` right after a stop starts the agent. While the old
+  container was still unmounting, which takes minutes on a busy disk, it said
+  "already running" and launched nothing. It now waits up to 180 s, and fails
+  with the reason if the container is still there. `sac agents restart` waits
+  the same way instead of force-killing the container.
+- Claude TUI agents also pass the trust question in a git repository, where
+  Claude Code now writes "Yes, I trust this repository". A first start in such a
+  folder waited at that question until it timed out.
+- `sac agents send` reports a turn that a busy terminal agent refused. It used to
+  say "accepted, do not resend" although nothing was queued.
+- `spec.container.network: none` and `bridge` are refused. They were accepted
+  but never applied, so the agent kept full network access. Use `spec.sandbox`
+  for an agent without network access.
+- Agents start again on accounts without a 5h usage window. The usage API now
+  answers `"five_hour": null` and reports weekly limits only; the quota cache
+  treated that as a failed reading, dropped the 7d figure as well, and
+  `sac agents start` refused with "quota unknown". A missing 5h window is now
+  stored and shown as unknown (never 0%); a missing 7d figure still fails.
+- The first start of an agent whose worktree does not exist yet works again.
+  The early worktree check pointed the agent at the planned worktree before it
+  was created, so provisioning failed with "git inspection failed ... No such
+  file or directory".
+- A start is no longer stopped because of an earlier start: the launch check
+  read an old apptainer FATAL from the append-only `stdout.log` and killed a
+  container that was booting. Each launch now writes a marker and only the text
+  after the last one counts.
+- Claude TUI agents pass the current folder-trust question. Claude Code now
+  preselects "No, exit" in a menu without numbers; sac moves to "Yes" and
+  confirms only once the screen shows it selected.
+- `sac agents create` writes a spec that can start: the minimal template now
+  mounts the agent's workdir, and the account list is read from the store that
+  `sac accounts` uses instead of a folder that does not exist.
+- `sac agents check` reports a workdir that `start` would refuse, such as a
+  folder that is not a git repository. It said "Ready to deploy" before. `start`
+  now names the remedy in one line instead of a traceback.
+- Codex agents start in sac's own worktrees. The trusted folder was passed as
+  part of a setting name, which Codex splits at dots, so it exited on every
+  path with a dot such as `.worktrees/`.
+- Headless Codex agents continue their conversation after a restart. The
+  runner did not record it, so every restart began a new one.
+- Codex agents on a ChatGPT subscription no longer receive the host's
+  `OPENAI_API_KEY`, which Codex could have used instead of the subscription.
+- A Codex agent that fails to open reports what Codex printed, not only
+  "Broken pipe".
+- Sealed runs (`spec.sandbox`, `sac sandbox exec`) can no longer look up names
+  through the host. On hosts with systemd-resolved, Apptainer mounted its socket
+  into the container, which answered for any name despite the closed network.
+- An agent can continue a Claude session that was started without sac: set
+  `spec.claude.session: resume` and `resume_id`. The first start copies the
+  transcript from the host user's `~/.claude/projects`; the original is kept.
+- sac no longer presses Enter on Claude's menu for a session of another account,
+  whose first row quits. Rows of menus sac does not know are no longer taken for
+  unsent text.
+- A headless Claude agent's reply belongs to the message it answers. When Claude
+  had also run a turn of its own, such as after a restart that ended background
+  commands, the sender got that turn's (often empty) text. Needs a new image.
+- Stopping a headless agent waits up to 10 s for its process to exit. A restart
+  could start the new container while the old one was still shutting down.
+- `sac agents restart` no longer reports a good restart of a headless agent as
+  failed ("did NOT cycle"). It took the heartbeat that the old process writes
+  while shutting down for proof that nothing had changed.
+- `sac agents create` declares `to_home_layers`, so a new spec no longer
+  starts with a warning that it must be migrated.
+- `sac agents check` no longer says "Ready to deploy" when the workdir is
+  missing on this machine or is not mounted into the container.
+- `sac agents start` says a headless agent is ready only once its message
+  port accepts connections, so a message sent right after it is not refused.
+- Codex agents on one OpenAI account share one login file. Each start used to
+  copy the login, and because a Codex refresh token works once, the first
+  agent to renew it logged the others out. An agent's own newer copy is saved
+  to the account store on its next start. Sessions stay with the agent.
+- `sac agents tail` honours `SCITEX_AGENT_CONTAINER_RUNTIME_DIR`.
+- `sac agents send` to a headless agent no longer reports an error after the
+  agent received the message. The headless runner now answers `POST /v1/turn`
+  with the HTTP 202 receipt every sender requires, serves
+  `GET /v1/exchanges/<id>` with the delivery status and the reply, and accepts
+  `exchange_id` on a retry without running the turn twice.
+- `sac accounts probe-api-keys --restart-capped` restarts an agent once for one
+  used-up quota. Before, one probe without an answer made sac forget that it had
+  already restarted the agent, and the agent lost its conversation again and
+  again until the quota was reset.
+- `null` in an agent's `to_home/.mcp.json` removes a server, or a key such as
+  `env`, that the shared `.mcp.json` gives it. Before, the `null` itself was
+  written into the agent's file.
+- The warning that an agent overrides a shared MCP setting names the server and
+  the key only. Before, it also wrote the old and the new value to the log, and
+  such a value can be a token.
+- `sac ci explain` (and the old `sac ci why`) no longer says "no failures" for a
+  run that failed, was cancelled or is still going but has no failed job. It ends
+  with an error that shows the state and the link of the run.
+- Messages about starting and stopping agents go to stderr also when another
+  program uses sac as a library. Before, they went to stdout if that program
+  sent its own log there. They are still written to the log files.
+- The release workflow accepts only a `vX.Y.Z` tag as the typed version. Before,
+  it ran shell commands that were typed into that field.
+- Messages about environment variables and settings no longer show their values,
+  because a value can be a token or a password. This covers overridden fleet
+  defaults, a setting that two `to_home` layers define differently, a value with
+  an unexpanded `${VAR}`, and misplaced `raw_args`. They show the name only.
+- The log line about a stopped leftover MCP server names the program and its
+  module or script. Before, it showed all arguments, and one can be a token.
+
+
+## [0.47.2] - 2026-12-24
+
+0.47.1 was tagged but never published; this release replaces it.
+
+### Fixed
+
+- The agents page follows its operator lists everywhere. Behind a host's login
+  it is only for the names in `SCITEX_AGENT_CONTAINER_LIFECYCLE_OPERATORS` or
+  `SCITEX_AGENT_CONTAINER_CROSSHOST_OPERATORS`; an empty list admits nobody.
+- The release check no longer refuses a release because develop has moved far
+  ahead of it.
+
 ## [0.47.0] - 2026-12-15
 
 ### Added
@@ -1472,6 +2124,10 @@ the same day, `develop`'s tip ran green (17081 passed) while `main` ran red.
 
 ### Added
 
+- `sac agents send --queue`: a message reaches a Claude Code agent during its
+  turn. It waits behind the current turn and is read at the next step. sac
+  reports success only when Claude Code took it out of its input box. Without
+  the option a busy agent still refuses the message.
 - **The account quota cache refreshes on a schedule (#1085).** Placement decisions
   were reading day-old numbers; a stale snapshot now triggers a re-measure rather
   than being trusted.

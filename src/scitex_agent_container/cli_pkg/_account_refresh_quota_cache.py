@@ -101,7 +101,8 @@ def account_refresh_quota_cache(cache_path: str | None, as_json: bool) -> None:
         # account has headroom; one multi-line record keeps the table aligned
         # under a single level prefix.
         rows = [
-            f"  {row['name']:20s}  5h={row['h5']:.0f}% "
+            f"  {row['name']:20s}  "
+            f"5h={'?' if row['h5'] is None else format(row['h5'], '.0f') + '%'} "
             f"7d={row['d7']:.0f}% ttl={row['ttl_h']:.2f}h"
             for row in results
             if row["error"] is None

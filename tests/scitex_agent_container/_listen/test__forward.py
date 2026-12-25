@@ -513,3 +513,13 @@ def test_default_host_is_loopback_when_cfg_omits_host(isolated_state_store):
     response = asyncio.run(_run())
     # Assert
     assert response.status_code == 202
+
+
+def test_turn_payload_carries_the_delivery_mode():
+    # Arrange
+    from scitex_agent_container._listen._forward import _turn_payload
+
+    # Act
+    payload = _turn_payload("hello", None, "queue")
+    # Assert
+    assert payload == {"text": "hello", "delivery_mode": "queue"}

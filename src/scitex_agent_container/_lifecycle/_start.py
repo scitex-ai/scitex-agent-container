@@ -19,6 +19,7 @@ from ..config import AgentConfig, load_config, resolve_config
 # pre-launch region moved to ``_start_prelaunch`` (512-line cap), and callers /
 # tests import them from here. The CALLS now live in that module.
 from ._a2a_port import resolve_a2a_port  # noqa: F401
+from ._engine_used_up import end_stay
 from ._handover_loader import _load_handover_module
 from ._hook_runner import _fire_forget_hook, _run_hooks
 from ._identity_drift import check_board_identity_at_launch  # noqa: F401
@@ -48,14 +49,18 @@ from ._start_preflight import (  # noqa: F401
 )
 from ._start_prelaunch import run_prelaunch
 from ._start_supervision import start_background_supervision
-from ._worktree_policy import enforce_task_worktree_policy
+from ._worktree_policy import check_task_worktree_policy, enforce_task_worktree_policy
 
 
-def _should_clear_persisted_session(
-    *, force: bool, explicit_session_override: str | None
-) -> bool:
-    """Separate process replacement from explicit conversation replacement."""
-    return force and explicit_session_override == "fresh"
+def _should_clear_persisted_session(*, session: str | None, dry_run: bool) -> bool:
+    """Whether this start begins a new conversation.
+
+    The headless runners continue whatever the marker names, so ``fresh`` has to
+    remove it. ``session`` is the mode of this start: the command line, else the
+    spec. A replaced process alone (``force``) keeps the conversation.
+    """
+    mode = str(session or "").strip().lower()
+    return not dry_run and mode in ("fresh", "new-session")
 
 
 def agent_start(
@@ -213,7 +218,7 @@ def agent_start(
             config.claude.session = session_override
         if resume_id_override is not None:
             config.claude.resume_id = resume_id_override
-        enforce_task_worktree_policy(config, provision=False)
+        check_task_worktree_policy(config)
     # The PRE-LAUNCH GAUNTLET — every gate that must hold before the
     # runtime is built and before any forced stop, so a refusal never
     # tears down a running agent it cannot bring back: the two
@@ -255,6 +260,12 @@ def agent_start(
     # Lazy import breaks the ``_start`` <-> ``_stop`` cycle (restart cleanup
     # stops here; ``agent_restart`` starts there).
     from ._stop import agent_stop
+
+    # An agent that has ended is not running, even while its container is still
+    # unmounting: wait for that instead of reporting "already running".
+    wait_for_teardown = getattr(runtime, "wait_for_teardown", None)
+    if wait_for_teardown is not None and not dry_run:
+        wait_for_teardown(config)
 
     # Already running?
     forced_stop = False
@@ -312,6 +323,11 @@ def agent_start(
         from ..runtimes._native_tui_admission import preflight_native_tui
 
         preflight_native_tui(config, production=True)
+        if resume_id_override is None:
+            from ..runtimes.tui_session import state_dir_for_config
+            from ._history_follow import check_history_can_follow
+
+            check_history_can_follow(config, state_dir_for_config(config))
     if really_running:
         if force:
             # PRE-STOP auth pre-flight (INCIDENT self-restart-one-way-
@@ -346,11 +362,24 @@ def agent_start(
                 allow_active_turn_kill=False,
                 managed_turn_probe=managed_turn_probe,
                 stop_instance_resolver=stop_instance_resolver,
+                replaced_next=True,
             )
             forced_stop = True
             # Small grace period so the previous container is fully torn
             # down before we try to create a new one with the same name.
             sleep_fn(1)
+            # A process that ignored the stop is killed, or this raises: never
+            # two containers with one conversation.
+            from ._stop import _DEFAULT_WAIT_FOR_STOP_TIMEOUT_S
+            from ._stop_escalate import ensure_previous_runtime_down
+
+            ensure_previous_runtime_down(
+                config.name,
+                config_path,
+                runtime_factory=lambda _config: runtime,
+                sleep_fn=sleep_fn,
+                timeout_s=_DEFAULT_WAIT_FOR_STOP_TIMEOUT_S,
+            )
         elif dry_run:
             # Dry-run inspects the planned workspace even while the live
             # agent is running — the prep does not touch the container.
@@ -396,13 +425,10 @@ def agent_start(
         resolve_a2a_port(config)
 
     # Process replacement and conversation replacement are independent.
-    # Internal restart cleanup replaces the process; only an explicitly
-    # requested ``--fresh`` session override may wipe the conversation.
-    if _should_clear_persisted_session(
-        force=force,
-        explicit_session_override=session_override,
-    ):
-        _clear_persisted_session_id(config.name)
+    # Internal restart cleanup replaces the process; only ``fresh``, from the
+    # command line or the spec, wipes the conversation.
+    if _should_clear_persisted_session(session=config.claude.session, dry_run=dry_run):
+        _clear_persisted_session_id(config)
 
     # Hook env vars — let hooks know about the agent context
     hook_env = {
@@ -414,10 +440,13 @@ def agent_start(
     if dry_run:
         # Materialize the workspace via the runtime's dry-run path; skip
         # hooks, registry, context-manager, health monitor.
+        from ._dry_run_secrets import secrets_put_back
+
         try:
-            return runtime.start(
-                config, no_preflight=no_preflight, force=force, dry_run=True
-            )
+            with secrets_put_back(config):
+                return runtime.start(
+                    config, no_preflight=no_preflight, force=force, dry_run=True
+                )
         except TypeError:
             # Older runtimes without dry_run support — fail loudly so
             # the caller knows this runtime can't dry-run.
@@ -490,6 +519,11 @@ def agent_start(
     # Seed-if-absent preserves a later SDK fork (see ``_session_seed``).
     from ._session_seed import seed_pinned_session_id
 
+    if uses_production_runtime and resume_id_override is None:
+        # Before the seed: a session of the other harness, when that is newer.
+        from ._history_follow import follow_history
+
+        follow_history(config, state_dir_for_config(config))
     seed_pinned_session_id(config, runtime)
 
     # Twin context-inheritance (``sac agents twin``). When this spec carries
@@ -527,6 +561,8 @@ def agent_start(
         config_path=str(Path(config_path).resolve()),
         screen_name=config.screen_name,
     )
+    if engine_override:
+        end_stay(config.name)
 
     # Record the state.db ``instances`` row for a LOCAL start. The
     # cross-host dispatcher (cli_pkg/lifecycle/_dispatch.py) writes the
