@@ -181,6 +181,8 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A `host_exec` command that restarts the listener is in the log before it starts, and runs
+  in the folder the request names.
 - `sac listen` goes on answering other requests, `/v1/health` too, while it checks that an
   agent it has just started is up.
 - `host_exec` refuses an agent token that is not recognised. A call that only names its

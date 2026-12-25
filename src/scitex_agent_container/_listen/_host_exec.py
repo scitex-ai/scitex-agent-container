@@ -26,7 +26,7 @@ FLOW:
 4. Execute the child — no shell, argv list only. Capture stdout/stderr, honour
    an optional timeout, return exit_code + duration. See "WHY THIS ENDPOINT
    WEDGED" below for the three guards that bound it.
-5. Audit log every invocation as one JSONL line to
+5. Audit log every invocation (a detached one before it starts) as one JSONL line to
    ``~/.scitex/agent-container/runtime/logs/host_exec.log`` — {ts, caller,
    identity, caller_group, argv, cwd, exit_code, duration_s, timed_out};
    identity refusals are audited too (``refused``). The operator
@@ -137,8 +137,7 @@ from ._host_exec_inflight import (
 )
 from ._host_exec_programs import program_refusal, resolve_host_programs
 from ._plane_restart_detach import (
-    PLANE_RESTART_DELAY_S,
-    plane_restart_log_path,
+    schedule_plane_command,
     spawn_detached_plane_command,
 )
 from ._plane_targeting_argv import targets_listen_plane
@@ -175,6 +174,7 @@ async def host_exec(
     registration_probe=comms_policy_row_exists,
     audit_writer=_append_audit,
     program_resolver=resolve_host_programs,
+    plane_spawner=spawn_detached_plane_command,
     require_agent_token: bool | None = None,
 ) -> JSONResponse:
     """``POST /v1/host_exec`` — see module docstring for the full contract.
@@ -348,40 +348,24 @@ async def host_exec(
     # `_agent_restart.py` already uses for agent self-restart (setsid + a short
     # delay so THIS response flushes before the bounce), rather than inventing a
     # third variant of "don't decapitate yourself".
+    who_and_what = {
+        "caller": caller,
+        "identity": resolved.identity,
+        "caller_group": ",".join(authorised),
+        "caller_groups": sorted(str(g).strip() for g in groups),
+        "argv": argv,
+        "cwd": cwd_raw,
+    }
     verdict = targets_listen_plane(argv)
     if verdict.targets_plane:
-        log_path = plane_restart_log_path()
-        try:
-            spawn_detached_plane_command(argv, env=merged_env, log_path=log_path)
-        except OSError as exc:
-            # Launch failure of the detached child itself — surface it typed,
-            # never a fake "scheduled".
-            return JSONResponse(
-                {
-                    "error": f"{type(exc).__name__}: {exc}",
-                    "argv": argv,
-                    "detached": False,
-                },
-                status_code=500,
-            )
-        return JSONResponse(
-            {
-                "status": "scheduled",
-                "argv": argv,
-                "caller": caller,
-                "reason": verdict.reason,
-                "delay_s": PLANE_RESTART_DELAY_S,
-                "log": log_path,
-                "detail": (
-                    "This command would restart the listen daemon that is serving "
-                    "the request, so it was NOT run inline — running it inline "
-                    "returns exit_code -15 with no output and no way to tell "
-                    f"success from failure. It is scheduled detached in "
-                    f"~{PLANE_RESTART_DELAY_S}s. Verify with an INDEPENDENT probe "
-                    "(e.g. GET /v1/health) rather than by re-running this command."
-                ),
-            },
-            status_code=202,
+        return schedule_plane_command(
+            argv,
+            reason=verdict.reason,
+            env=merged_env,
+            cwd=cwd_raw,
+            audit_entry=who_and_what,
+            audit_writer=audit_writer,
+            spawner=plane_spawner,
         )
 
     started = time.monotonic()
@@ -458,12 +442,7 @@ async def host_exec(
     audit_writer(
         {
             "ts": time.time(),
-            "caller": caller,
-            "identity": resolved.identity,
-            "caller_group": ",".join(authorised),
-            "caller_groups": sorted(str(g).strip() for g in groups),
-            "argv": argv,
-            "cwd": cwd_raw,
+            **who_and_what,
             "timeout_s": timeout_s,
             "exit_code": exit_code,
             "duration_s": duration_s,

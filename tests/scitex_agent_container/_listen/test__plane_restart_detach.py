@@ -22,10 +22,13 @@ failed on 2026-08-09 (``exit_code -15``, empty stdout, outcome unknowable):
 
 from __future__ import annotations
 
+import time
+
 from scitex_agent_container._listen._plane_restart_detach import (
     PLANE_RESTART_DELAY_S,
     build_detached_command,
     plane_restart_log_path,
+    spawn_detached_plane_command,
 )
 
 _ARGV = ["systemctl", "--user", "restart", "sac-listen.service"]
@@ -114,3 +117,23 @@ def test_the_default_delay_matches_the_agent_self_restart_delay() -> None:
     here = PLANE_RESTART_DELAY_S
     # Assert
     assert here == _SELF_RESTART_DELAY_S
+
+
+def test_the_detached_command_runs_in_the_requested_folder(tmp_path) -> None:
+    # Arrange
+    folder = tmp_path / "here"
+    folder.mkdir()
+    seen = tmp_path / "seen"
+    # Act
+    spawn_detached_plane_command(
+        ["sh", "-c", f"pwd > {seen}.part && mv {seen}.part {seen}"],
+        env=None,
+        log_path=str(tmp_path / "log"),
+        cwd=str(folder),
+        delay_s=0,
+    )
+    deadline = time.monotonic() + 10
+    while not seen.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    # Assert
+    assert seen.read_text().strip() == str(folder)
