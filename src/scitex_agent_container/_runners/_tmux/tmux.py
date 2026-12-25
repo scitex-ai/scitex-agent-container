@@ -210,32 +210,12 @@ class TmuxManager(UnscrolledInput):
         """Terminate a tmux session.
 
         Returns True only after the exact session and the identity-snapshotted
-        pane process group are both gone.
+        pane process group are both gone; otherwise the log names the reason.
         """
-        if not TmuxManager.exists(session_name):
-            return False
+        from ._stop_session import stop_session
 
-        pane_pid = TmuxManager.pane_pid(session_name)
-        if pane_pid is None:
-            return False
-        from ._process_group import (
-            capture_owned_process_tree,
-            terminate_owned_process_tree,
-        )
-
-        owned_processes = capture_owned_process_tree(pane_pid)
-        if not owned_processes:
-            return False
-        process_tree_dead = terminate_owned_process_tree(owned_processes)
-        subprocess.run(
-            ["tmux", "kill-session", "-t", exact_target(session_name)],
-            capture_output=True,
-            check=False,
-        )
-        from ._session_gone import wait_session_gone
-
-        return process_tree_dead and wait_session_gone(
-            session_name, exists=TmuxManager.exists
+        return stop_session(
+            session_name, exists=TmuxManager.exists, pane_pid=TmuxManager.pane_pid
         )
 
     @staticmethod

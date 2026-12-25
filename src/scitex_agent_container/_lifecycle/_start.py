@@ -362,11 +362,24 @@ def agent_start(
                 allow_active_turn_kill=False,
                 managed_turn_probe=managed_turn_probe,
                 stop_instance_resolver=stop_instance_resolver,
+                replaced_next=True,
             )
             forced_stop = True
             # Small grace period so the previous container is fully torn
             # down before we try to create a new one with the same name.
             sleep_fn(1)
+            # A process that ignored the stop is killed, or this raises: never
+            # two containers with one conversation.
+            from ._stop import _DEFAULT_WAIT_FOR_STOP_TIMEOUT_S
+            from ._stop_escalate import ensure_previous_runtime_down
+
+            ensure_previous_runtime_down(
+                config.name,
+                config_path,
+                runtime_factory=lambda _config: runtime,
+                sleep_fn=sleep_fn,
+                timeout_s=_DEFAULT_WAIT_FOR_STOP_TIMEOUT_S,
+            )
         elif dry_run:
             # Dry-run inspects the planned workspace even while the live
             # agent is running — the prep does not touch the container.

@@ -94,6 +94,16 @@ def _displace_dir(unit_dir: Path, stamp: str) -> Path:
     return unit_dir / ".old" / stamp
 
 
+def _why_not_inert(step: _migrate.Step) -> str | None:
+    """None if systemd says that the unit of a failed stop does not run."""
+    argv = (*step.argv[:-2], "is-active", step.argv[-1])
+    asked = subprocess.run(list(argv), capture_output=True, text=True)  # noqa: S603
+    state = asked.stdout.strip()
+    if state in ("inactive", "failed", "unknown"):
+        return None
+    return f"systemd calls it {state!r}" if state else "systemd did not say its state"
+
+
 def _run_step(step: _migrate.Step, *, unit_dir: Path, stamp: str) -> tuple[bool, str]:
     """Perform one step. Returns ``(ok, detail)``; never raises for a
     step's own failure, so the report can show every outcome rather than
@@ -115,6 +125,9 @@ def _run_step(step: _migrate.Step, *, unit_dir: Path, stamp: str) -> tuple[bool,
         # daemon has not read it. Treating that as fatal would abort a
         # migration over the very state it is there to clean up.
         if proc.returncode != 0 and step.action in ("stop", "disable"):
+            why = _why_not_inert(step)
+            if why is not None:
+                return False, f"{tail}; {why}"
             return True, f"already inert ({tail})"
         return proc.returncode == 0, tail
 
@@ -306,8 +319,17 @@ def register_migrate_command(dev_group: click.Group) -> None:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         click.echo("\nApplying:")
         failed = 0
+        still_runs = False
         for step in steps:
-            ok, detail = _run_step(step, unit_dir=directory, stamp=stamp)
+            if still_runs:
+                # The new unit beside the old service would be two supervisors.
+                ok, detail = False, "not done, because the old unit still runs"
+            else:
+                ok, detail = _run_step(step, unit_dir=directory, stamp=stamp)
+            # `verify` is the last step of each job.
+            still_runs = step.action != "verify" and (
+                still_runs or (step.action == "stop" and not ok)
+            )
             click.echo(f"  {'ok  ' if ok else 'FAIL'} {step.render()}  # {detail}")
             if not ok:
                 failed += 1

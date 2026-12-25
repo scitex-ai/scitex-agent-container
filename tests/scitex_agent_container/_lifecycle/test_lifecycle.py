@@ -181,6 +181,7 @@ class FakeRuntime:
         if self.stop_should_raise is not None:
             raise self.stop_should_raise
         self.stop_calls.append(config)
+        self.running = False
 
     def logs(self, config: AgentConfig, lines: int) -> str:
         return self.logs_text
@@ -538,6 +539,37 @@ def test_agent_start_force_restarts_when_already_running(
     )
     # Assert: force triggered stop AND start on the same runtime instance.
     assert len(runtime.stop_calls) == 1 and len(runtime.start_calls) == 1
+
+
+def test_agent_start_force_launches_nothing_beside_an_agent_that_stays(
+    pg_schema: str, tmp_path: Path, registry: Registry
+) -> None:
+    # Arrange
+    from scitex_agent_container._lifecycle._stop_escalate import StopEscalationError
+
+    class _StayingRuntime(FakeRuntime):
+        def is_running(self, config: AgentConfig) -> bool:
+            return True
+
+    spec = _write_spec(tmp_path)
+    registry.add("alpha", str(spec), "cld-alpha")
+    runtime = _StayingRuntime()
+    # Act
+    try:
+        lc.agent_start(
+            str(spec),
+            registry=registry,
+            runtime_factory=lambda _c: runtime,
+            handover_mod=FakeHandover(),
+            sleep_fn=_no_sleep,
+            force=True,
+            liveness_verifier=lambda _cfg, _rt: True,
+            thread_factory=FakeThread,
+        )
+    except StopEscalationError:
+        pass
+    # Assert
+    assert runtime.start_calls == []
 
 
 # ---------------------------------------------------------------------------

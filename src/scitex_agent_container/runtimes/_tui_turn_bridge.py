@@ -344,6 +344,9 @@ class _TurnBridgeServer(ThreadingHTTPServer):
         self.delivery_lock = threading.Lock()
         self.admission_lock = threading.Lock()
         self.active_delivery: tuple[str, str] | None = None
+        #: Turns the agent took whose result could not be written down yet:
+        #: exchange id -> (opened_at, status). A retry writes it, and types nothing.
+        self.unrecorded: dict[str, tuple[Any, StatusCode]] = {}
 
 
 class _TurnBridgeHandler(BaseHTTPRequestHandler):
@@ -594,6 +597,19 @@ class _TurnBridgeHandler(BaseHTTPRequestHandler):
                 )
                 return
             existing = srv.exchange_read(exchange_id)
+            owed = srv.unrecorded.get(exchange_id)
+            if owed is not None:
+                existing = owed[1].to_dict()
+                try:
+                    srv.exchange_finish(
+                        exchange_id,
+                        agent=srv.agent_name,
+                        opened_at=owed[0],
+                        status=owed[1],
+                    )
+                    del srv.unrecorded[exchange_id]
+                except Exception:  # stx-allow: fallback (reason: the turn stays owed and the next retry writes it)
+                    log.exception("could not conclude turn exchange %s", exchange_id)
             if (
                 isinstance(existing, dict)
                 and existing.get("kind") == "http"
@@ -813,6 +829,8 @@ class _TurnBridgeHandler(BaseHTTPRequestHandler):
                 )
             except Exception:  # stx-allow: fallback (reason: the accepted exchange remains non-final and findable when its completion cannot be written; never forge completion in process memory)
                 log.exception("could not conclude turn exchange %s", exchange_id)
+                if status.code == 200:
+                    srv.unrecorded[exchange_id] = (opened_at, status)
             finally:
                 with srv.admission_lock:
                     if srv.active_delivery == (

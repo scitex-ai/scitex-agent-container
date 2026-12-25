@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from scitex_agent_container.runtimes._pid_record import record_pid
 from scitex_agent_container._lifecycle._runtime_select import _get_runtime
 from scitex_agent_container._lifecycle._stop_escalate import (
     ensure_previous_runtime_down,
@@ -61,7 +62,7 @@ def runtime(tmp_path):
 
 
 def _record_launch(state_dir: Path, pid: int) -> None:
-    (state_dir / APPTAINER_PID_FILE).write_text(str(pid))
+    record_pid(state_dir / APPTAINER_PID_FILE, pid)
 
 
 def _record_exit(state_dir: Path, ts: float) -> None:

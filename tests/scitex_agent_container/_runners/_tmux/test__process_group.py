@@ -9,8 +9,11 @@ from pathlib import Path
 
 from scitex_agent_container._runners._tmux._process_group import (
     ProcessIdentity,
+    _control_group_empty,
     _control_group_members,
+    _identity,
     _is_dedicated_to,
+    _survivors,
     capture_owned_process_group,
     capture_owned_process_tree,
     terminate_owned_process_group,
@@ -268,3 +271,47 @@ def test_a_member_whose_identity_cannot_be_read_makes_the_answer_unknown(
     )
     # Assert
     assert members is None
+
+
+def test_a_cgroup_removed_before_its_kill_counts_as_stopped() -> None:
+    # Arrange: systemd removes the scope between the last look and the kill,
+    # so the real kill finds no cgroup of this name.
+    looks = iter((False, True))
+    # Act
+    stopped = terminate_owned_process_tree(
+        (_PANE,),
+        killpg_fn=lambda _pgid, _sig: None,
+        cgroup_members_fn=lambda _group: (_PANE,),
+        cgroup_empty_fn=lambda _group: next(looks),
+    )
+    # Assert
+    assert stopped is True
+
+
+def test_a_cgroup_removed_while_it_is_read_is_empty(tmp_path: Path) -> None:
+    # Arrange: the file is listed, but cannot be opened any more.
+    scope = tmp_path / "sac-test.scope"
+    scope.mkdir()
+    (scope / "cgroup.procs").symlink_to(tmp_path / "removed")
+    # Act
+    empty = _control_group_empty("/sac-test.scope", cgroup_root=tmp_path)
+    # Assert
+    assert empty is True
+
+
+def test_a_cgroup_that_must_not_be_read_is_not_empty(tmp_path: Path) -> None:
+    # Arrange: a directory in place of the file gives another error.
+    (tmp_path / "sac-test.scope" / "cgroup.procs").mkdir(parents=True)
+    # Act
+    empty = _control_group_empty("/sac-test.scope", cgroup_root=tmp_path)
+    # Assert
+    assert empty is False
+
+
+def test_a_process_that_was_moved_to_another_cgroup_still_runs() -> None:
+    # Arrange
+    listed = replace(_identity(os.getpid()), control_group="/before-the-move")
+    # Act
+    survivors = _survivors((listed,))
+    # Assert
+    assert survivors == (listed,)

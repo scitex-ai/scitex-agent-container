@@ -25,6 +25,7 @@ from ._instances import end_local_instance as _end_local_instance
 from ._instances import resolve_local_stop_instance
 from ._lifecycle_audit import audit as _audit_lifecycle
 from ._runtime_select import _get_runtime
+from ._stop_escalate import raise_if_still_running
 
 logger = slogging.getLogger(__name__)
 
@@ -81,6 +82,7 @@ def agent_stop(
     drain_timeout_s: float = 0.0,
     allow_active_turn_kill: bool | None = None,
     managed_turn_probe: Optional[Callable[[AgentConfig], Any]] = None,
+    replaced_next: bool = False,
 ) -> bool:
     """Stop a running agent by name.
 
@@ -111,6 +113,10 @@ def agent_stop(
         allow_active_turn_kill: Explicit destructive override for the Hermes
             turn guard. ``None`` follows ``force`` for compatibility with
             direct force-stop callers; restart passes ``False`` explicitly.
+        replaced_next: The caller itself makes sure that the process is gone
+            before it starts the next one. Everybody else gets a
+            ``StopEscalationError`` when the agent still runs after the stop,
+            and the agent stays registered.
     """
     registry = registry or Registry()
     _audit_lifecycle(
@@ -153,6 +159,15 @@ def agent_stop(
         except Exception:  # stx-allow: fallback (reason: an absent/unparseable spec leaves no safe runtime target; force may release only the stale registry row)
             if not force:
                 raise validation_error
+            # Nothing can be stopped without a spec, but the name alone tells
+            # whether the agent runs. Then its row is not a stale one.
+            for launch in ("headless", "tui"):
+                named = AgentConfig(
+                    name=name, runtime=launch, config_path=str(entry["config"])
+                )
+                raise_if_still_running(
+                    name, named, (runtime_factory or _get_runtime)(named)
+                )
             registry.remove(name)
             return True
         logger.warning(
@@ -294,6 +309,8 @@ def agent_stop(
             runtime=runtime,
             config=config,
         )
+    elif not (runtime_stop_succeeded or replaced_next):
+        raise_if_still_running(name, config, runtime)
 
     # Post-stop hooks
     # stx-allow: fallback (reason: post-stop hooks are best-effort notification; a failed hook must not prevent registry cleanup)
@@ -619,6 +636,7 @@ def agent_restart(
         # state; it is NOT operator consent to kill an active model turn.
         allow_active_turn_kill=False,
         managed_turn_probe=managed_turn_probe,
+        replaced_next=True,
     )
     # Escalate (SIGKILL) or RAISE — never "proceed to start anyway" into a
     # collision this gate already knows is coming. See ._stop_escalate.
