@@ -205,6 +205,12 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- Stopping a session right after its start no longer fails now and then. The processes of a
+  terminal were listed before tmux had set it up, or its systemd scope was already removed
+  when sac looked whether it was empty. sac now lists them again for up to 2 seconds, and
+  counts a removed scope as empty. It signals only a terminal that leads its own session.
+  A process that tmux moved to another scope no longer counts as ended. When a stop fails,
+  the log names the reason.
 - sac inside a container no longer says that it stopped a headless agent of the host. It
   cannot see the processes of the host, so the agent counts as running there, the stop
   fails, and no second one is started.
