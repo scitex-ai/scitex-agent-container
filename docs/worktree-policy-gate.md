@@ -56,10 +56,13 @@ Ownership is recorded at
 `~/.scitex/agent-container/runtime/<agent>/worktree-owner.json`, including the
 spec, session/resume, and incarnation identity. A subsequent incarnation of
 the same agent reuses the owned worktree, including unfinished changes, and
-refreshes the runtime identity in that record.
+refreshes the runtime identity in that record. In a worktree that `spec.workdir`
+names, the agent may have changed to another topic branch since the last start:
+SAC accepts it and records the new branch. Agent, repository and worktree must
+still match, and protected branches are refused as before.
 
 SAC never copies, deletes, commits, or resets existing work. It refuses a dirty
-authority checkout, an unowned dirty linked worktree, a branch/owner mismatch,
+authority checkout, an unowned dirty linked worktree, a branch/owner mismatch in a worktree SAC chose,
 or a target whose Git identity changed. This makes migration explicit: preserve
 or move existing authority-checkout changes first, then rerun
 `sac agents explain <name>` or `sac agents start <name> --dry-run`. A clean

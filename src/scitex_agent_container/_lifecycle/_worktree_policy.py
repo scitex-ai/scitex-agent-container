@@ -279,7 +279,13 @@ def _assert_owner(config: Any, plan: WorktreePlan, *, allow_missing: bool) -> No
             f"worktree {plan.resolved_workdir} exists without SAC ownership; "
             "refusing to adopt or overwrite it"
         )
-    for key in ("agent", "repo_root", "worktree", "branch"):
+    keys = ["agent", "repo_root", "worktree"]
+    if plan.action != "reuse-explicit":
+        # sac chose this branch itself. In a worktree that the spec names, the
+        # agent may have gone on to its next topic branch since the last start;
+        # the edit check still refuses develop, main and release branches.
+        keys.append("branch")
+    for key in keys:
         if owner.get(key) != expected[key]:
             raise WorktreePolicyError(
                 f"worktree ownership conflict at {plan.owner_file}: "
