@@ -9,6 +9,8 @@ import pytest
 from click.testing import CliRunner
 
 from scitex_agent_container.cli import main
+from scitex_agent_container._activity import Activity, Agent
+from scitex_agent_container.cli_pkg._agents_list_activity import _show_list
 
 from .._helpers.agent_session import MODEL, T0, AgentSessions, answer
 from .._helpers.drawn_sessions import IDLE
@@ -54,6 +56,26 @@ def test_the_page_is_written(run, tmp_path):
     assert (result.exit_code, "<b>example</b>" in file.read_text()) == (0, True)
 
 
+def test_a_page_takes_language_zone_label_and_limit(run, tmp_path):
+    # Arrange
+    file = tmp_path / "agents.html"
+    options = ["--lang", "ja", "--timezone", "Asia/Tokyo", "--idle-after", "999999999"]
+    # Act
+    run("--html", str(file), *options)
+    text = file.read_text(encoding="utf-8")
+    # Assert
+    assert [word for word in ("JST", "終わったところ") if word not in text] == []
+
+
+def test_an_unknown_zone_is_refused(run):
+    # Arrange
+    zone = "Nowhere/Land"
+    # Act
+    result = run("--timezone", zone)
+    # Assert
+    assert result.exit_code == 2
+
+
 def test_a_missing_folder_is_refused_before_the_look(run, tmp_path):
     # Arrange
     file = tmp_path / "missing" / "agents.html"
@@ -70,3 +92,19 @@ def test_without_a_quota_the_table_has_no_column_for_it(run):
     result = run()
     # Assert
     assert [word for word in words if word in result.output] == ["Account"]
+
+
+@pytest.mark.parametrize(
+    ("state", "said"),
+    [
+        ("unknown", "host-a: 1 not readable (a)\n"),
+        ("stopped", "no agent runs\nhost-a: 1 stopped (a)\n"),
+    ],
+)
+def test_nothing_is_said_to_run_only_when_that_is_known(capsys, state, said):
+    # Arrange
+    activity = Activity(T0, [Agent("a", "host-a", state=state)])
+    # Act
+    _show_list(activity, None, 10, {})
+    # Assert
+    assert capsys.readouterr().out == said

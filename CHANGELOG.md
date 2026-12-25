@@ -13,6 +13,11 @@ versioning follows [SemVer](https://semver.org/).
   what is left of the account's quota, last activity, host. `--json`, and `--html FILE`
   for one self-contained page. What cannot be read is shown as `?`. It types nothing and
   changes no agent. See `docs/list-activity.md`.
+- The page of `sac agents list-activity --html` is made for a person with a phone. Each
+  account stands once at the top with what is left; then questions, agents that stand
+  still, and the others by name. Idle for less than `--idle-after` minutes (10) is `just
+  finished`. Stopped and unreadable agents fold into one line per host. New:
+  `--lang ja`, `--timezone`, `--label NAME=TEXT` and `--except-host`.
 - `sac agents check-screens --idle-after MINUTES --idle-message FILE` tells an agent to
   go on that has finished: it stands at its empty prompt, and neither it nor one of its
   subagents wrote anything for so long. Text that somebody typed there is never touched.
