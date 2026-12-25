@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from scitex_agent_container.runtimes._pid_record import record_pid
 from scitex_agent_container.runtimes import _tui_turn_bridge as bridge
 from tests.scitex_agent_container._helpers.explicit_spec import explicitize_yaml
 from tests.scitex_agent_container.runtimes._tui_turn_bridge_helpers import (
@@ -292,7 +293,7 @@ def test_stop_turn_bridge_sigterms_recorded_pid(isolated_home: Path) -> None:
     )
     pid_path = bridge._pid_path(config)
     pid_path.parent.mkdir(parents=True, exist_ok=True)
-    pid_path.write_text(str(proc.pid), encoding="utf-8")
+    record_pid(pid_path, proc.pid)
     # Act
     stopped = bridge.stop_turn_bridge(config)
     # Assert
@@ -319,7 +320,7 @@ def test_start_turn_bridge_kills_preexisting_bridge_before_spawn(
     prior = subprocess.Popen(["sleep", "30"])
     pid_path = bridge._pid_path(config)
     pid_path.parent.mkdir(parents=True, exist_ok=True)
-    pid_path.write_text(str(prior.pid), encoding="utf-8")
+    record_pid(pid_path, prior.pid)
     # Act — start must SIGTERM the prior bridge before spawning the new one.
     bridge.start_turn_bridge(
         config,

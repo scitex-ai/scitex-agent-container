@@ -214,6 +214,35 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- Stopping a session right after its start no longer fails now and then. The processes of a
+  terminal were listed before tmux had set it up, or its systemd scope was already removed
+  when sac looked whether it was empty. sac now lists them again for up to 2 seconds, and
+  counts a removed scope as empty. It signals only a terminal that leads its own session.
+  A process that tmux moved to another scope no longer counts as ended. When a stop fails,
+  the log names the reason.
+- sac inside a container no longer says that it stopped a headless agent of the host. It
+  cannot see the processes of the host, so the agent counts as running there, the stop
+  fails, and no second one is started.
+- A move to another host (`sac agents relocate`) that ended after the handover can be
+  finished: run the same command again. It refused forever before, and also blocked a move
+  to any other host.
+- A message is typed into an agent's terminal once, also when it has to be tried again. If
+  the Enter key was lost, the next try only presses Enter. If the agent took the message
+  but the database was away, the next try writes the result and types nothing.
+- `sac dev migrate-job-names --yes` no longer installs the renamed unit when the old one could
+  not be stopped. A failed stop counts as harmless only when systemd says that the unit
+  does not run; otherwise the job stays as it was and the command fails.
+- `sac agents stop` says that an agent stopped only when it no longer runs. If its process
+  outlives the stop, the command fails, and the agent stays in the registry, so `start`
+  does not begin a second one. `--force` with an unreadable spec and `agents delete` check
+  the same.
+- A forced start (`sac agents start NAME --force`, also used when an agent restarts itself)
+  never runs a second container beside the first. A headless agent that ignored the stop
+  kept running, and both used the same conversation. Now the start waits, then ends the
+  old process, and starts nothing if that fails.
+- A pid file counts only for the process it was written for. After a reboot the number can
+  belong to another program: a headless agent then looked alive and did not start, and
+  stopping an agent, its turn bridge or its A2A server could end that other program.
 - The check whether an agent runs on another host, and the start there, refuse a host whose
   SSH key is not in `known_hosts`. For a host outside the table of peers, or when that table
   could not be read, any key was accepted. An unreadable table is now named in the log.

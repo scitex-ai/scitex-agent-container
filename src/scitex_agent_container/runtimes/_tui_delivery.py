@@ -39,8 +39,26 @@ import scitex_logging as slogging
 
 from . import _pane_acceptance
 from ._tui_compose import verify_submit_by_advancement
+from ._tui_queue import input_box
 
 logger = slogging.getLogger(__name__)
+
+#: Session -> the turn whose Enter was lost, and what the input box showed then.
+#: Claude Code shows a long text only in part, or as "[Pasted text #1]". Text in the
+#: box that is not remembered here can be a suggestion of Claude Code itself.
+_UNSENT: dict[str, tuple[str, str]] = {}
+
+
+def _already_typed(name: str, text: str, pane: str) -> bool:
+    """True if the input box still holds this turn from an earlier attempt."""
+    box = input_box(pane)
+    return bool(box) and _UNSENT.get(name) == (text, box)
+
+
+def _is_ours(text: str, box: str) -> bool:
+    """True if the input box shows this turn, or a part of it, or its placeholder."""
+    seen, sent = "".join(box.split()), "".join(text.split())
+    return bool(seen) and ("[Pasted text" in box or seen in sent or sent in seen)
 
 
 def send_turn_to_pane(
@@ -95,6 +113,8 @@ def send_turn_to_pane(
     if wait_ready and ensure_ready is not None:
         ensure_ready()
 
+    typed = False
+    before = ""
     if require_accepting:
         # Read the pane AFTER any drain: a modal on screen would otherwise be
         # read as "not accepting" for the wrong reason.
@@ -106,13 +126,16 @@ def send_turn_to_pane(
                 _pane_acceptance.refusal_reason(content),
             )
             return False
+        typed = _already_typed(name, text, content)
+        before = input_box(content) or ""
 
     # Paste and submit are deliberately separate.  A live Codex incident on
     # 2026-09-17 proved that tmux can accept both writes while the TUI drops
     # Enter: the CI notification remained visibly parked in the composer, but
     # the bridge returned success and Cards durably ACKed it.  The same false
     # success also blocks later CCT turns behind the parked text.
-    mux.send_text_literal(name, text)
+    if not typed:
+        mux.send_text_literal(name, text)
     submitted = verify_submit_by_advancement(
         name,
         capture_fn=mux.capture_content,
@@ -126,7 +149,13 @@ def send_turn_to_pane(
         proof_stable_s=submission_proof_stable_s,
         require_submission_proof=True,
     )
+    _UNSENT.pop(name, None)
     if not submitted:
+        # A retry then only presses Enter instead of typing the turn again.
+        # What stood there before the typing, e.g. a suggestion, is not the turn.
+        box = input_box(mux.capture_content(name)) or ""
+        if typed or box != before and _is_ours(text, box):
+            _UNSENT[name] = (text, box)
         logger.error(
             "send_turn FAILED for %s: payload stayed pasted-but-unsent; "
             "upstream must retain and retry this message",

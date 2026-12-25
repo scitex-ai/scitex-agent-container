@@ -24,6 +24,8 @@ from click.testing import CliRunner
 
 import scitex_agent_container._lifecycle.lifecycle as lifecycle_mod
 import scitex_agent_container.cli_pkg.lifecycle._delete as delete_mod
+from scitex_agent_container._lifecycle._stop_escalate import StopEscalationError
+from scitex_agent_container._lifecycle._stop_outcome import StopVerificationError
 from scitex_agent_container.cli_pkg.lifecycle._delete import delete
 from tests.scitex_agent_container._helpers.explicit_spec import explicitize_yaml
 
@@ -360,6 +362,37 @@ def test_rmtree_failure_emits_warn_marker_in_output(tmp_path):
 
 def _boom_stop(_yaml, _force):
     raise RuntimeError("stop failed")
+
+
+def _spec_after_a_delete_whose_stop_raises(tmp_path: Path, error: Exception) -> bool:
+    _seed_agent(tmp_path, "alpha")
+
+    def _raise(yaml, force):
+        raise error
+
+    with _swap_registry(_FakeRegistry(exists=True)), _swap_agent_stop(_raise):
+        CliRunner().invoke(delete, ["alpha", "--yes"])
+    return (
+        tmp_path / ".scitex" / "agent-container" / "agents" / "alpha" / "spec.yaml"
+    ).exists()
+
+
+def test_an_agent_that_still_runs_keeps_its_spec(tmp_path):
+    # Arrange
+    error = StopEscalationError("still running", name="alpha")
+    # Act
+    kept = _spec_after_a_delete_whose_stop_raises(tmp_path, error)
+    # Assert
+    assert kept
+
+
+def test_an_agent_whose_end_is_not_proven_keeps_its_spec(tmp_path):
+    # Arrange
+    error = StopVerificationError("not proven absent", exchange_id="x")
+    # Act
+    kept = _spec_after_a_delete_whose_stop_raises(tmp_path, error)
+    # Assert
+    assert kept
 
 
 def test_stop_failure_does_not_break_delete_exit_code(tmp_path):
