@@ -28,7 +28,8 @@ import scitex_logging as slogging
 from .._ratelimit._tell import run_alarm
 from ..runtimes._pane_acceptance import is_busy
 from ..runtimes.prompts import respond_modal
-from ._idle import Idle
+from ._idle import Idle, IdleRound
+from ._japanese import in_japanese
 from ._life import IDLE_SUFFIX, Life, Signs
 from ._memory import Record, load, memory_path, only_one, save
 from ._quota import Login, Quota, login_of_session, started_by_sac
@@ -296,6 +297,7 @@ def check_screens(
     login: Login = Login(),
     apply: bool = False,
     alarm_command: str = "",
+    alarm_language: str = "en",
     silent_after: float | None = None,
     life: Life | None = None,
     left_out: Sequence[str] = (),
@@ -312,7 +314,8 @@ def check_screens(
     ``login`` is that of the sessions which sac does not run. After
     ``silent_after`` minutes without a trace in ``life`` a session is named too;
     not those in ``left_out`` and those that end in ``-plain``. ``idle`` tells agents
-    that finished to go on, see :mod:`._idle`.
+    that finished to go on, see :mod:`._idle`. The alarm is English, or Japanese with
+    ``alarm_language="ja"``.
 
     Without ``apply`` nothing is pressed, sent or written down, and no account is
     asked for its quota. Raises
@@ -340,6 +343,8 @@ def check_screens(
             if apply:
                 save(memory, look.records, _last_run(look.now, 2, error=str(exc)))
             raise
+        if alarm_language == "ja":
+            told.outcome.alarm = [in_japanese(line) for line in told.outcome.alarm]
         if apply:
             told.tell(look, memory, alarm_command)
         return told.outcome
@@ -432,7 +437,7 @@ def _worth_keeping(look: _Look) -> dict[str, Record]:
     return {
         name: record
         for name, record in look.records.items()
-        if record.kind or record.open or record.note or fresh(record)
+        if record.kind or record.open or record.note or record.nudges or fresh(record)
     }
 
 
@@ -454,13 +459,15 @@ def _look_at_all(
         look.look_again(pressed)
 
     findings = _Findings(outcome)
+    seen = [s for s in outcome.sessions if not s.unreadable]
+    tell = idle and IdleRound(idle, [(s.pane, look.records[s.name]) for s in seen])
     for session in outcome.sessions:
         if session.unreadable:
             continue
         record = look.records[session.name]
-        if idle and not (session.question or session.works or session.pressed):
-            told = idle.go_on(
-                look.screens, session.name, session.pid, record, look.now, look.apply
+        if tell and not (session.question or session.works or session.pressed):
+            told = tell.go_on(
+                look.screens, session.name, session.pane, record, look.now, look.apply
             )
             session.details += [told] if told else []
         kind = session.question.kind if session.question else ""

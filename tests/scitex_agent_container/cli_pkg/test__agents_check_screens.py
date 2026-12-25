@@ -43,6 +43,18 @@ def test_json_names_the_question(drawn):
     }
 
 
+def test_the_alarm_in_japanese(drawn):
+    # Arrange
+    drawn.add("cc-a", PERMISSION)
+    args = ["cc-*", "--socket", drawn.socket, "--json", "--alarm-language", "ja"]
+    # Act
+    result = run(*args)
+    # Assert
+    assert json.loads(result.stdout)["alarm"] == [
+        "cc-a: 許可を求めて止まっています。許可はしていません (0分)"
+    ]
+
+
 def test_a_failing_alarm_command_is_exit_status_one(drawn):
     # Arrange
     drawn.add("cc-a", PERMISSION)
@@ -91,6 +103,8 @@ def test_a_pattern_without_a_session_is_said(drawn):
         ["x", "--report-age-file", "/tmp/{name}.md"],
         ["x", "--report-age-file", "/tmp/status.md", "--silent-after", "90"],
         ["x", "--idle-after", "10"],
+        ["x", "--idle-rest", "10"],
+        ["x", "--alarm-language", "de"],
         ["x", "--idle-after", "10", "--idle-message", "/dev/null/none"],
     ],
 )

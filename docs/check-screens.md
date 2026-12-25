@@ -34,6 +34,8 @@ sac agents check-screens 'work-*' helper --account my-account \
 - The alarm command gets plain text on standard input, one line per session. A session
   is named at most once an hour, and once more when it is over. If the command fails,
   the exit status is 1 and the next run sends the alarm again.
+- `--alarm-language ja` writes the lines of the alarm in Japanese. Everything else that
+  the command prints stays English.
 - What was seen is kept in `check-screens.json`, see below. A damaged file means a new
   start.
 
@@ -61,10 +63,19 @@ an agent that has stood at its empty prompt for ten minutes, and sends it. The t
 only from the transcript, with those of its subagents. A status file does not count: a
 timer may renew it while the agent does nothing.
 
-- No key is sent while a question is open, while text that somebody typed stands in the
-  input box, while somebody scrolls there, or when the transcript is unknown.
-- When the agent is idle again after three messages, each less than an hour after the
-  last, the alarm says so: it needs new work, not another message.
+- Nothing is typed while a question is open, while text that somebody typed stands in the
+  input box, while somebody scrolls there, when the transcript is unknown, or when Claude
+  Code is not the program in front of the terminal (stopped with Ctrl-Z, or ended).
+- Enter is pressed only while the box holds the message and nothing else. If somebody
+  types there or scrolls in that moment, the message may stay in the box, unsent. The
+  alarm says that it was not taken.
+- When the agent is idle again after three messages, the alarm says so once: it needs new
+  work, not another message. Only messages that Claude Code took are counted.
+- After that alarm the agent gets no message until it, or one of its subagents, has worked
+  for 5 minutes in one go, or until 360 minutes have passed (`--idle-rest MINUTES`). A
+  short answer to the message, or a timer that wakes the agent for a moment, is no work.
+  Then it may get three messages again.
+- Two sessions that show the same pane count as one agent.
 - `--except NAME` and names that end in `-plain` are left out.
 - An agent that a timer wakes every few minutes only to look at its mail does not count
   as idle.

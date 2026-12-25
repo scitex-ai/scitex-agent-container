@@ -38,9 +38,11 @@ class Record:
     #: Something sac did there and has not told yet.
     note: str = ""
     note_told_at: float = 0.0
-    #: When it was last told to go on, and how often in a row.
+    #: When it was last told to go on, and how often since it last worked.
     nudged_at: float = 0.0
     nudges: int = 0
+    #: When sac stopped telling it, because it needs new work.
+    gave_up_at: float = 0.0
 
 
 def memory_path(socket_name: str | None = None) -> Path:
@@ -52,8 +54,8 @@ def memory_path(socket_name: str | None = None) -> Path:
 
 def _record(raw: dict) -> Record:
     default = asdict(Record())
-    if set(raw) - set(default):
-        raise ValueError("unknown field")
+    # Another version of sac may keep more about a session in the same file.
+    raw = {key: value for key, value in raw.items() if key in default}
     for key, value in raw.items():
         wanted = (int, float) if isinstance(default[key], float) else type(default[key])
         if not isinstance(value, wanted) or value != value:

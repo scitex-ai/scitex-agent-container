@@ -35,6 +35,13 @@ from ._helpers import _json_flag
     "Needs --apply.",
 )
 @click.option(
+    "--alarm-language",
+    type=click.Choice(["en", "ja"]),
+    default="en",
+    show_default=True,
+    help="Language of the lines of the alarm.",
+)
+@click.option(
     "--silent-after",
     "--report-age-max",
     "silent_after",
@@ -68,6 +75,14 @@ from ._helpers import _json_flag
     help="Text file with the words for --idle-after.",
 )
 @click.option(
+    "--idle-rest",
+    type=click.FloatRange(min=1),
+    default=None,
+    metavar="MINUTES",
+    help="After the alarm that an agent needs new work, tell it nothing for so long, "
+    "unless it works before. Default: 360. Needs --idle-after.",
+)
+@click.option(
     "--except",
     "left_out",
     multiple=True,
@@ -89,10 +104,12 @@ def check_screens_cmd(
     apply: bool,
     account: str,
     alarm_command: str,
+    alarm_language: str,
     silent_after: float | None,
     status_files: tuple[str, ...],
     idle_after: float | None,
     idle_message: Path | None,
+    idle_rest: float | None,
     left_out: tuple[str, ...],
     socket_name: str | None,
     as_json: bool,
@@ -112,7 +129,9 @@ def check_screens_cmd(
       resume question       the full session is chosen
       any other question    reported after 10 minutes
       finished, no work     with --idle-after: gets the text of --idle-message;
-                            reported when it is idle again after three of them
+                            when it is idle again after three of them, it is
+                            reported and gets no more until it has worked for
+                            5 minutes in one go or --idle-rest has passed
 
     The alarm names a session at most once an hour, and once when it is over.
 
@@ -125,17 +144,28 @@ def check_screens_cmd(
     Exit status: 0 looked at everything, 1 the alarm command failed, 2 tmux or
     a session could not be read.
     """
-    from .._screens import Idle, Life, Login, Screens, ScreenUnreadable, check_screens
+    from .._screens import (
+        REST_MIN,
+        Idle,
+        Life,
+        Login,
+        Screens,
+        ScreenUnreadable,
+        check_screens,
+    )
 
     if status_files and silent_after is None:
         raise click.UsageError("--report-age-file needs --silent-after")
     if (idle_after is None) != (idle_message is None):
         raise click.UsageError("--idle-after and --idle-message need each other")
+    if idle_rest is not None and idle_after is None:
+        raise click.UsageError("--idle-rest needs --idle-after")
     words = idle_message.read_text(encoding="utf-8").strip() if idle_message else ""
     if idle_message and not words:
         raise click.UsageError("the file of --idle-message is empty")
     life = Life(status_files)
-    idle = Idle(idle_after, words, life, left_out) if idle_after else None
+    rest = REST_MIN if idle_rest is None else idle_rest
+    idle = Idle(idle_after, words, life, left_out, rest) if idle_after else None
     if any("{name}" not in pattern for pattern in status_files):
         raise click.UsageError("--report-age-file needs {name} in its path")
     try:
@@ -145,6 +175,7 @@ def check_screens_cmd(
             login=Login.named(account),
             apply=apply,
             alarm_command=alarm_command,
+            alarm_language=alarm_language,
             silent_after=silent_after,
             life=life,
             left_out=left_out,

@@ -33,7 +33,6 @@ def test_a_record_comes_back_as_it_was(tmp_path):
         b'{"sessions": {"alpha": 5}}',
         b'{"sessions": {"alpha": {"since": "yesterday"}}}',
         b'{"sessions": {"alpha": {"since": NaN}}}',
-        b'{"sessions": {"alpha": {"unknown": 1}}}',
     ],
 )
 def test_a_damaged_file_means_a_new_start(tmp_path, damaged):
@@ -44,6 +43,17 @@ def test_a_damaged_file_means_a_new_start(tmp_path, damaged):
     records = load(path)
     # Assert
     assert records == {}
+
+
+def test_a_field_of_another_version_does_not_cost_the_memory(tmp_path):
+    # Arrange
+    path = tmp_path / "memory.json"
+    alpha = '{"told_at": 5.0, "from_the_future": [1]}'
+    path.write_text(f'{{"sessions": {{"alpha": {alpha}, "beta": {{"nudges": 2}}}}}}')
+    # Act
+    records = load(path)
+    # Assert
+    assert records == {"alpha": Record(told_at=5.0), "beta": Record(nudges=2)}
 
 
 def test_a_second_run_at_the_same_time_is_told_so(tmp_path):
