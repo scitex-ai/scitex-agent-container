@@ -10,6 +10,7 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable, Mapping
 
 import scitex_logging as slogging
@@ -21,7 +22,7 @@ logger = slogging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Running:
-    """``token_file`` is set for a Claude account from a token file only."""
+    """``token_file`` is set for a Claude account with a one-year token only."""
 
     harness: str
     engine: str
@@ -36,6 +37,7 @@ class Running:
 
 def running_from_birth(snapshot: Mapping[str, Any] | None) -> Running | None:
     """Read a birth record; ``None`` when there is none."""
+    from .._account.claude_tokens import login_token_file
     from .._lifecycle._runtime_identity import _is_claude_harness
     from ..config._harness_lookup import canonical_harness
 
@@ -44,14 +46,16 @@ def running_from_birth(snapshot: Mapping[str, Any] | None) -> Running | None:
     claude = snapshot.get("claude") or {}
     own_login = _is_claude_harness(snapshot) and not claude.get("provider")
     harness = canonical_harness(str(snapshot.get("harness") or "")) or ""
-    token_file = str(claude.get("token_file") or "") if own_login else ""
+    login = login_token_file(SimpleNamespace(**claude)) if own_login else None
+    token_file = str(login or "")
     account = Path(token_file).parent.name if token_file else ""
     if harness == "codex":
         account = str(snapshot.get("subscription_account") or "")
     return Running(harness, str(snapshot.get("engine_key") or ""), token_file, account)
 
 
-def _read(config: Any) -> Running | None:
+def read_running(config: Any) -> Running | None:
+    """The running process of the agent ``config.name``; raises when unreadable."""
     from .._lifecycle._runtime_identity import (
         _birth_snapshot,
         resolve_bound_birth_records,
@@ -68,7 +72,7 @@ def _read(config: Any) -> Running | None:
 
 
 def real_running(
-    config: Any, *, read: Callable[[Any], Running | None] = _read
+    config: Any, *, read: Callable[[Any], Running | None] = read_running
 ) -> Running | None:
     """The running process of ``config``; ``None`` when it is not known."""
     # stx-allow: fallback (reason: without the record the pass judges the spec, as it always did. The warning goes to this module's logger on stderr, the systemd journal for a timer run.)
@@ -121,4 +125,11 @@ def own_limit(
     )
 
 
-__all__ = ["Running", "as_running", "own_limit", "real_running", "running_from_birth"]
+__all__ = [
+    "Running",
+    "as_running",
+    "own_limit",
+    "read_running",
+    "real_running",
+    "running_from_birth",
+]

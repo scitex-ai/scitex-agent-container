@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scitex_agent_container._account.claude_tokens import TokenState
+from scitex_agent_container._account.claude_tokens import TokenState, save_token
 from scitex_agent_container._lifecycle._engine_used_up import (
     begin_stay,
     read_stay,
@@ -59,11 +59,11 @@ class Fleet:
         self.busy_at_the_end = False
         self.moves: list[tuple[str, bool]] = []
 
-    def write(self, allowed: str = "gpt") -> None:
+    def write(self, allowed: str = "gpt", login: dict | None = None) -> None:
         path = write_spec(self.root / "agents", "alpha")
         document = yaml.safe_load(path.read_text())
         spec = document["spec"]
-        spec["claude"]["token_file"] = str(self.root / "logins/*/token")
+        spec["claude"] |= login or {"token_file": str(self.root / "logins/*/token")}
         spec["engines"] = {
             "opus": {"harness": "anthropic", "model": "opus"},
             "gpt": {
@@ -169,6 +169,62 @@ def test_an_agent_goes_on_with_codex_when_no_claude_account_can_run(fleet):
         [("gpt", True)],
         "gpt",
     )
+
+
+@pytest.fixture
+def home(tmp_path):
+    """A home with a stored login of the account ``work``."""
+    saved = os.environ.get("HOME")
+    os.environ["HOME"] = str(tmp_path)
+    yield save_token("work", "sk-ant-oat-invented").parent.parent
+    if saved is None:
+        del os.environ["HOME"]
+    else:
+        os.environ["HOME"] = saved
+
+
+ONE_FILE = {"token_file": "~/.scitex/agent-container/claude-login/work/token"}
+
+
+@pytest.mark.parametrize("login", [ONE_FILE, {"account": "work"}])
+def test_an_agent_with_one_login_goes_on_with_codex_too(fleet, home, login):
+    # Arrange
+    fleet.write(login=login)
+    # Act
+    verdict = fleet.run(several_accounts_only=True).verdict
+    # Assert
+    assert (verdict, fleet.moves, fleet.stay) == (
+        Verdict.RESUMED,
+        [("gpt", True)],
+        "gpt",
+    )
+
+
+@pytest.mark.parametrize(
+    ("login", "options"),
+    [
+        pytest.param(ONE_FILE, {"engine_when_used_up": False}, id="no flag"),
+        pytest.param({"account": "other"}, {}, id="login that cannot be asked"),
+    ],
+)
+def test_otherwise_an_agent_with_one_login_is_only_reported(
+    fleet, home, login, options
+):
+    # Arrange
+    fleet.write(login=login)
+    # Act
+    verdict = fleet.run(several_accounts_only=True, **options).verdict
+    # Assert
+    assert (verdict, fleet.moves) == (Verdict.ONE_ACCOUNT, [])
+
+
+def test_an_agent_with_a_named_account_comes_back(away, home):
+    # Arrange
+    away.write(login={"account": "work"})
+    # Act
+    verdict = away.run(pane=IDLE).verdict
+    # Assert
+    assert (verdict, away.stay) == (Verdict.MOVED_EARLY, None)
 
 
 def test_a_free_claude_account_comes_first(fleet):

@@ -5,10 +5,12 @@ from __future__ import annotations
 import os
 from dataclasses import replace
 from datetime import datetime, timezone
+from functools import partial
 
 import pytest
 import yaml
 
+from scitex_agent_container._account.claude_tokens import TokenState, save_token
 from scitex_agent_container._lifecycle._birth_certificate import compiled_spec_snapshot
 from scitex_agent_container._ratelimit._account_move import (
     decide_move,
@@ -207,6 +209,83 @@ def test_the_birth_record_names_harness_engine_and_account(changes, expected):
     running = running_from_birth(snapshot)
     # Assert
     assert running == expected
+
+
+@pytest.fixture
+def stored_login(tmp_path):
+    """The one-year login of the account ``work``, in a home of its own."""
+    saved = os.environ.get("HOME")
+    os.environ["HOME"] = str(tmp_path)
+    yield save_token("work", "sk-ant-oat-invented")
+    if saved is None:
+        del os.environ["HOME"]
+    else:
+        os.environ["HOME"] = saved
+
+
+@pytest.mark.parametrize(
+    ("claude", "account"),
+    [
+        pytest.param(ClaudeSpec(account="work"), "work", id="named account"),
+        pytest.param(
+            ClaudeSpec(account="work", credentials_file="/x.json"), "", id="a file"
+        ),
+    ],
+)
+def test_a_named_account_with_a_stored_login_is_known(stored_login, claude, account):
+    # Arrange
+    snapshot = compiled_spec_snapshot(replace(CLAUDE_AGENT, claude=claude))
+    # Act
+    running = running_from_birth(snapshot)
+    # Assert
+    assert running.account == account
+
+
+HAS_QUOTA = TokenState(True, used_7d=0.1)
+USED_UP = TokenState(False, used_7d=1.0, detail="HTTP 429")
+NO_ANSWER = TokenState(None, detail="no answer")
+
+
+def fixed_login(how: str, token_file, allowed: str = "gpt") -> AgentConfig:
+    named = {
+        "file": ClaudeSpec(token_file=str(token_file)),
+        "account": ClaudeSpec(account="work"),
+        "browser": ClaudeSpec(account="other"),
+    }[how]
+    return replace(CLAUDE_AGENT, claude=named, engine_when_used_up=allowed)
+
+
+@pytest.mark.parametrize("how", ["file", "account"])
+@pytest.mark.parametrize("state", [USED_UP, NO_ANSWER])
+def test_a_used_up_only_login_is_no_free_account(stored_login, how, state):
+    # Arrange
+    config = fixed_login(how, stored_login)
+    held = Decision(Verdict.RESET_UNKNOWN, "no-reset", "no reset time")
+    find = partial(find_free_account, ask=lambda token: state)
+    # Act
+    move = decide_move(config, held, find, age=lambda config: LimitAge.CURRENT)
+    # Assert
+    assert move.verdict is Verdict.NO_FREE_ACCOUNT
+
+
+@pytest.mark.parametrize(
+    ("how", "allowed", "expected"),
+    [
+        pytest.param("file", "gpt", "work", id="file"),
+        pytest.param("account", "gpt", "work", id="account"),
+        pytest.param("browser", "gpt", None, id="login that cannot be asked"),
+        pytest.param("file", "", None, id="no other engine allowed"),
+    ],
+)
+def test_an_only_login_is_asked_when_another_engine_is_allowed(
+    stored_login, how, allowed, expected
+):
+    # Arrange
+    config = fixed_login(how, stored_login, allowed)
+    # Act
+    account = find_free_account(config, ask=lambda token: HAS_QUOTA)
+    # Assert
+    assert account == expected
 
 
 def test_an_unreadable_birth_record_is_not_known():

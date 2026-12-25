@@ -26,6 +26,11 @@ class Screen:
     #: The process that tmux started in this pane.
     pid: int | None = None
 
+    @property
+    def place(self) -> str:
+        """This pane with this process; tmux counts its panes anew after a restart."""
+        return f"{self.pane} {self.pid}"
+
 
 @dataclass(frozen=True)
 class Screens:
@@ -59,7 +64,13 @@ class Screens:
     def read(self, session: str) -> Screen:
         at = ["-t", exact_target(session)]
         head, _, text = self._tmux(
-            *["display-message", "-p", *at, "#{pane_id} #{pane_pid} #{pane_in_mode}", ";"],
+            *[
+                "display-message",
+                "-p",
+                *at,
+                "#{pane_id} #{pane_pid} #{pane_in_mode}",
+                ";",
+            ],
             *["capture-pane", "-p", "-J", *at],
         ).partition("\n")
         pane, pid, mode = [*head.split(" "), "", ""][:3]

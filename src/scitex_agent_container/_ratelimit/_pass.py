@@ -211,6 +211,7 @@ def resume_pass(
         decide_move,
         find_free_account,
         names_several_accounts,
+        only_login,
         real_move,
         report_one_account,
     )
@@ -355,7 +356,8 @@ def resume_pass(
             second=observe_pane(pane2, now=moment, default_tz=default_tz),
             now=moment,
         )
-        if several_accounts_only and not names_several_accounts(config):
+        choice = names_several_accounts(config) or (other and only_login(config))
+        if several_accounts_only and not choice:
             stuck = report_one_account(config, decision)
             if stuck is not None:
                 reports.append(

@@ -23,7 +23,7 @@ from ._helpers import _json_flag
     "--account",
     default="",
     metavar="NAME",
-    help="The account of the sessions that sac did not start, as in "
+    help="The account of the sessions that sac does not run, as in "
     "`sac accounts check-tokens`.",
 )
 @click.option(
@@ -83,11 +83,12 @@ def check_screens_cmd(
 
     Looks at every session whose name matches a NAME_PATTERN (* and ? work),
     also at those that sac did not start. Without --apply it only looks: no
-    key, no alarm, nothing written down.
+    key, no alarm, nothing written down, no account asked for its quota.
 
     \b
     With --apply:
-      usage-limit menu      closed with Esc once the account has quota again
+      usage-limit menu      closed with Esc once the account has quota again;
+                            asking that is one tiny request to a model
       permission question   reported at once; answered No after 10 minutes,
                             never Yes
       resume question       the full session is chosen
@@ -104,7 +105,7 @@ def check_screens_cmd(
     Exit status: 0 looked at everything, 1 the alarm command failed, 2 tmux or
     a session could not be read.
     """
-    from .._screens import Life, Screens, ScreenUnreadable, check_screens
+    from .._screens import Life, Login, Screens, ScreenUnreadable, check_screens
 
     if status_files and silent_after is None:
         raise click.UsageError("--report-age-file needs --silent-after")
@@ -114,7 +115,7 @@ def check_screens_cmd(
         outcome = check_screens(
             patterns,
             screens=Screens(socket_name),
-            account=account,
+            login=Login.named(account),
             apply=apply,
             alarm_command=alarm_command,
             silent_after=silent_after,

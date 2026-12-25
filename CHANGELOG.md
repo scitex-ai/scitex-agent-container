@@ -9,7 +9,8 @@ versioning follows [SemVer](https://semver.org/).
 ### Added
 - `sac agents resume-rate-limited --switch-account --engine-when-used-up` lets an agent go
   on with Codex, with its conversation, when no Claude account can run. Only agents whose
-  spec names `engine_when_used_up` change. The agent comes back while it is idle, after
+  spec names `engine_when_used_up` change, also those with one single login, if it is a
+  one-year token. The agent comes back while it is idle, after
   at least 5 hours, when a Claude account has 30% or more left, or at once when all GPT
   accounts are used up and a Claude account can run. Off by default.
 - `spec.engine_when_used_up: KEY` names the Codex engine an agent may go on with when no
@@ -24,7 +25,9 @@ versioning follows [SemVer](https://semver.org/).
   `--alarm-command` gets one text for all sessions, each named at most once an hour and
   once when it works again. `--silent-after MINUTES` also names sessions without a
   sign of life in their own transcript or status files. Each run is noted under
-  `last_run` in `check-screens.json`. No AI model is needed.
+  `last_run` in `check-screens.json`. It reads the screens without an AI model. Only
+  with `--apply`, and only while a session stands at its limit, it asks the account of
+  that session for its quota: one tiny request to a model.
 - `sac agents resume-rate-limited --switch-account --move-before-limit` moves an idle
   Claude Code agent to another account before its own is used up: when less than 10%
   of its quota is left and the account a start would take has at least 20 percentage

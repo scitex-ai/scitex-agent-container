@@ -25,6 +25,8 @@ class Record:
 
     kind: str = ""
     mark: str = ""
+    #: Where the question stands: tmux pane and the process in it.
+    pane: str = ""
     since: float = 0.0
     #: It stood still until ``over_at``, at a question of the kind ``was``.
     was: str = ""
@@ -63,7 +65,14 @@ def load(path: Path) -> dict[str, Record]:
         return {str(name): _record(entry) for name, entry in raw["sessions"].items()}
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        RecursionError,
+    ) as exc:
         logger.warning("%s is old or damaged, starting again without it: %r", path, exc)
         return {}
 

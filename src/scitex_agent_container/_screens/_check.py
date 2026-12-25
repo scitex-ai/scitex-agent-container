@@ -30,7 +30,7 @@ from ..runtimes._pane_acceptance import is_busy
 from ..runtimes.prompts import respond_modal
 from ._life import IDLE_SUFFIX, Life, Signs
 from ._memory import Record, load, memory_path, only_one, save
-from ._quota import Quota, account_of_agent, started_by_sac
+from ._quota import Login, Quota, login_of_session, started_by_sac
 from ._read import LIMIT, OTHER, PERMISSION, RESUME, STOPPED, Question, read_screen
 from ._tmux import Screens, ScreenUnreadable
 
@@ -69,6 +69,8 @@ class Session:
     details: list[str] = field(default_factory=list)
     pressed: bool = False
     pid: int | None = None
+    #: The pane that was read, see :attr:`._tmux.Screen.place`.
+    pane: str = ""
     #: Minutes since each trace of life; ``None`` when not known or not asked.
     signs: dict[str, int | None] | None = None
 
@@ -106,9 +108,10 @@ class Outcome:
 class _Look:
     screens: Screens
     quota: Quota
-    account: str
+    #: Of the sessions that sac does not run.
+    login: Login
     is_agent: Callable[[str], bool]
-    agent_account: Callable[[str], str]
+    login_of: Callable[[str], Login | None]
     apply: bool
     now: float
     sleep: Callable[[float], None]
@@ -123,10 +126,11 @@ class _Look:
             return
         session.question = read_screen(screen.text)
         session.scrolled, session.pid = screen.scrolled, screen.pid
+        session.pane = screen.place
         session.works = session.question is None and is_busy(screen.text)
 
     def remember(self, session: Session) -> None:
-        """Since when the session stands at this question."""
+        """Since when the active pane of the session stands at this question."""
         record = self.records.setdefault(session.name, Record())
         question = session.question
         if question is None:
@@ -135,24 +139,21 @@ class _Look:
             record.kind = record.mark = ""
             session.minutes = 0
             return
-        if (record.kind, record.mark) != (question.kind, question.mark):
+        stands = (question.kind, question.mark, session.pane)
+        if (record.kind, record.mark, record.pane) != stands:
             back_again = (
                 not record.kind
+                and record.pane == session.pane
                 and record.was == question.kind == LIMIT
                 and self.now - record.over_at < _BACK_AGAIN_S
             )
             if not back_again:
                 record.since = self.now
-            record.kind, record.mark = question.kind, question.mark
+            record.kind, record.mark, record.pane = stands
         session.minutes = int(self.age(record) // 60)
 
     def age(self, record: Record) -> float:
         return max(0.0, self.now - record.since)
-
-    def account_of(self, session: Session) -> str:
-        # A plain session may have the name of an agent that is only defined.
-        known = self.is_agent(session.name) and self.agent_account(session.name)
-        return known or self.account
 
     def act(self, session: Session) -> None:
         """Do what may be done about the question, or say what would be done."""
@@ -160,11 +161,18 @@ class _Look:
         if question is None:
             return
         if question.kind in (LIMIT, STOPPED):
-            account = self.account_of(session)
-            session.details.append(self.quota.describe(account))
-            if question.kind == STOPPED or not self.quota.left(account):
+            login = self.login_of(session.name) or self.login
+            if not self.apply:
+                # Asking costs a little of the quota, so a mere look does not.
+                account = (
+                    f"account {login.account}" if login.account else "account not known"
+                )
+                session.details.append(f"{account}: quota not asked")
+            else:
+                session.details.append(self.quota.describe(login))
+            if question.kind == STOPPED or (self.apply and not self.quota.left(login)):
                 return
-            would = "close the menu with Esc"
+            would = "close the menu with Esc if it has quota"
         elif question.kind == PERMISSION and self.age(record) >= STAND_S:
             would = "answer No"
         elif question.kind == RESUME:
@@ -199,9 +207,11 @@ class _Look:
             respond_modal("resume-session", press)
 
     def _press(self, session: Session, question: Question, key: str) -> None:
-        """Press ``key`` only if exactly this question is still open."""
+        """Press ``key`` only if exactly this question is still open in this pane."""
         screen = self.screens.read(session.name)
-        if screen.scrolled or read_screen(screen.text) != question:
+        if screen.scrolled or screen.place != session.pane:
+            return
+        if read_screen(screen.text) != question:
             return
         self.screens.press(screen, key)
         session.pressed = True
@@ -213,11 +223,12 @@ class _Look:
         self.sleep(_BETWEEN_LOOKS_S)
         for session in pressed:
             asked, minutes = session.question, session.minutes
+            pane = session.pane
             assert asked is not None
             self.see(session)
             if session.unreadable:
                 continue
-            if session.question == asked:
+            if (session.question, session.pane) == (asked, pane):
                 session.details.append("the key that sac sent did not help")
                 continue
             if session.question is None and not session.works:
@@ -281,7 +292,7 @@ def check_screens(
     patterns: Sequence[str],
     *,
     screens: Screens | None = None,
-    account: str = "",
+    login: Login = Login(),
     apply: bool = False,
     alarm_command: str = "",
     silent_after: float | None = None,
@@ -289,17 +300,19 @@ def check_screens(
     left_out: Sequence[str] = (),
     quota: Quota | None = None,
     is_agent: Callable[[str], bool] = started_by_sac,
-    agent_account: Callable[[str], str] = account_of_agent,
+    login_of: Callable[[str], Login | None] = login_of_session,
     memory: Path | None = None,
     now: float | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Outcome:
     """Look at every session whose name matches one of ``patterns``.
 
+    ``login`` is that of the sessions which sac does not run. After
     ``silent_after`` minutes without a trace in ``life`` a session is named too;
     not those in ``left_out`` and those that end in ``-plain``.
 
-    Without ``apply`` nothing is pressed, sent or written down. Raises
+    Without ``apply`` nothing is pressed, sent or written down, and no account is
+    asked for its quota. Raises
     :class:`ScreenUnreadable` when tmux does not even list its sessions.
     """
     screens = screens or Screens()
@@ -309,9 +322,9 @@ def check_screens(
         look = _Look(
             screens=screens,
             quota=quota or Quota(),
-            account=account,
+            login=login,
             is_agent=is_agent,
-            agent_account=agent_account,
+            login_of=login_of,
             apply=apply,
             now=time.time() if now is None else now,
             sleep=sleep,
@@ -418,9 +431,7 @@ def _worth_keeping(look: _Look) -> dict[str, Record]:
     }
 
 
-def _look_at_all(
-    look: _Look, patterns: Sequence[str], silence: _Silence
-) -> _Findings:
+def _look_at_all(look: _Look, patterns: Sequence[str], silence: _Silence) -> _Findings:
     def watched(name: str) -> bool:
         return any(fnmatchcase(name, pattern) for pattern in patterns)
 
@@ -441,11 +452,7 @@ def _look_at_all(
             continue
         record = look.records[session.name]
         kind = session.question.kind if session.question else ""
-        urgent = kind == PERMISSION or (
-            kind in (LIMIT, STOPPED)
-            and look.quota.nothing_left(look.account_of(session))
-        )
-        urgent = silence.judge(session, record, look.now) or urgent
+        urgent = silence.judge(session, record, look.now) or kind == PERMISSION
         line = _line(session, record, urgent, look.now)
         if line:
             outcome.alarm.append(line[0])

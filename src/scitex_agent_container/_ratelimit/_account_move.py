@@ -8,6 +8,7 @@ the move is a restart that continues the same conversation, then a message.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Callable
 
 import scitex_logging as slogging
@@ -43,21 +44,48 @@ def names_several_accounts(config: Any) -> bool:
     return getattr(config, "subscription_account", "") == ANY_ACCOUNT
 
 
-def find_free_account(config: Any, spent: str = "") -> str | None:
+def only_login(config: Any) -> Path | None:
+    """The one Claude login of an agent that may go on with another engine.
+
+    ``None`` for a login without a one-year token: nobody can ask it for its
+    quota, so sac would never know when to bring the agent back.
+    """
+    from .._account.claude_tokens import login_token_file
+    from .._lifecycle._runtime_identity import _is_claude_harness
+    from .._state._claude_token_file import is_pattern
+
+    claude = getattr(config, "claude", None)
+    if not getattr(config, "engine_when_used_up", ""):
+        return None
+    if getattr(claude, "provider", None) or not _is_claude_harness(
+        {"harness": getattr(config, "harness", "")}
+    ):
+        return None
+    path = login_token_file(claude)
+    return None if path is None or is_pattern(path) else path
+
+
+def find_free_account(
+    config: Any, spent: str = "", *, ask: Callable[[str], Any] | None = None
+) -> str | None:
     """The account a restart would take now; ``None`` when there is no choice.
 
     ``spent`` is the account the agent is on. It counts only when the provider
-    says that it has quota again.
+    says that it has quota again. So does the only login of an agent that may go
+    on with another engine: when that login is used up, this raises, as it does
+    when all of several are.
     """
+    from .._account.claude_tokens import ask_state, pick_token_file
     from .._account.codex_pick import ANY_ACCOUNT, pick_codex_account
     from .._state._claude_token_file import declared_token_file, is_pattern
 
     path = declared_token_file(getattr(config, "claude", None))
     on_codex = getattr(config, "harness", "") == "codex"
-    if path is not None and is_pattern(path) and not on_codex:
-        from .._account.claude_tokens import pick_token_file
-
-        return pick_token_file(path, spent=spent)[0].parent.name
+    if path is None or not is_pattern(path):
+        path = only_login(config)
+        spent = path.parent.name if path is not None else spent
+    if path is not None and not on_codex:
+        return pick_token_file(path, ask=ask or ask_state, spent=spent)[0].parent.name
     if getattr(config, "subscription_account", "") == ANY_ACCOUNT:
         return pick_codex_account(spent=spent)[0]
     return None
@@ -209,6 +237,7 @@ __all__ = [
     "decide_move",
     "find_free_account",
     "names_several_accounts",
+    "only_login",
     "real_move",
     "report_one_account",
 ]

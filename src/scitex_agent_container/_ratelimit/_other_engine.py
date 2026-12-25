@@ -277,12 +277,11 @@ class OtherEngine:
 
     def _own_account(self, config: Any) -> tuple[Path | None, str]:
         """The Claude account a start takes, when it has enough left."""
-        from .._account.claude_tokens import best_first
-        from .._state._claude_token_file import declared_token_file
+        from .._account.claude_tokens import best_first, login_token_file
 
-        pattern = declared_token_file(config.claude)
+        pattern = login_token_file(config.claude)
         if pattern is None:
-            return None, "its spec names no claude.token_file, so sac cannot ask"
+            return None, "its login has no one-year token, so sac cannot ask"
         if pattern not in self._asked:
             self._asked[pattern] = self._ask(pattern)
         states = self._asked[pattern]

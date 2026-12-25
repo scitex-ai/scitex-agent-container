@@ -12,7 +12,7 @@ sac agents check-screens 'work-*' helper --account my-account \
 
 | On the screen | With `--apply` | Alarm |
 |---|---|---|
-| Usage-limit menu | Esc, once the account has quota again. Never another key: one choice costs money | after 10 minutes; at once when every account is used up |
+| Usage-limit menu | Esc, once the account has quota again. Never another key: one choice costs money | after 10 minutes |
 | "Do you want to proceed?" | "No" after 10 minutes with the same question. Never "Yes" | at once, and again when "No" was sent |
 | "Resume from summary" | the full session | after 10 minutes |
 | Any other question | nothing | after 10 minutes |
@@ -21,9 +21,16 @@ sac agents check-screens 'work-*' helper --account my-account \
 - A menu counts only at the end of the screen. The same words in a conversation do not.
 - Directly before each key the screen is read again. No key is sent when the question
   has changed or somebody scrolls in the session.
-- `--account` names the account of the sessions that sac did not start, as listed by
-  `sac accounts check-tokens`. For its own agents sac knows it. Reading the quota sends
-  one minimal request per stored account, only while a session stands at its limit.
+- The ten minutes belong to the pane. The same question in another pane of the session
+  starts its own ten minutes.
+- The screens are read without an AI model. Only the quota costs something: with
+  `--apply`, while a session stands at its limit, each run sends one tiny request to a
+  model with the account of that session, and with no other. Without `--apply` nothing
+  is asked; the output says "quota not asked".
+- `--account` names the account of the sessions that sac does not run, as listed by
+  `sac accounts check-tokens`. An agent of sac is judged only by the account it was
+  started with. If that has no stored one-year login, its quota is not known and its menu
+  stays open.
 - The alarm command gets plain text on standard input, one line per session. A session
   is named at most once an hour, and once more when it is over. If the command fails,
   the exit status is 1 and the next run sends the alarm again.
