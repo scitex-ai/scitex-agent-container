@@ -32,6 +32,7 @@ from typing import Any, Iterator
 import pytest
 
 from scitex_agent_container._lifecycle import lifecycle as lc
+from scitex_agent_container._runners._codex_saved_thread import thread_to_resume
 from scitex_agent_container._state.registry import Registry
 from scitex_agent_container.config import AgentConfig
 from tests.scitex_agent_container._helpers.spec_authority import (
@@ -193,7 +194,9 @@ def _no_sleep(_seconds: float) -> None:
     return None
 
 
-def _write_spec(workdir_root: Path, *, name: str = "alpha") -> Path:
+def _write_spec(
+    workdir_root: Path, *, name: str = "alpha", session: str = ""
+) -> Path:
     """Write a minimal valid v3 YAML at ``<workdir_root>/<name>/spec.yaml``."""
     agent_dir = workdir_root / name
     agent_dir.mkdir(parents=True, exist_ok=True)
@@ -209,6 +212,8 @@ def _write_spec(workdir_root: Path, *, name: str = "alpha") -> Path:
         "  restart:\n    policy: on-failure\n    max_retries: 3\n"
         "  claude:\n"
         "    model: sonnet\n"
+        + (f"    session: {session}\n" if session else "")
+        +
         "  hooks:\n"
         "    pre_start: []\n"
         "    post_start: []\n"
@@ -265,6 +270,41 @@ def test_force_fresh_removes_persisted_session_id_file(
     )
     # Assert
     assert not sid_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("in_spec", "on_command_line"), [("", "fresh"), ("fresh", None)]
+)
+def test_a_plain_fresh_start_leaves_nothing_to_resume(
+    pg_schema: str,
+    tmp_path: Path,
+    runtime_root: Path,
+    isolated_home: Path,
+    registry: Registry,
+    env_save_restore,
+    in_spec: str,
+    on_command_line: str | None,
+) -> None:
+    # Arrange -- a stopped agent, and Codex still has the conversation.
+    thread_id = "17f7cf41-94f5-41d1-a20d-535a22b254a1"
+    spec = _write_spec(tmp_path, name="alpha", session=in_spec)
+    _seed_session_id(runtime_root, "alpha", thread_id)
+    env_save_restore.set("CODEX_HOME", str(tmp_path / "codex"))
+    saved = tmp_path / f"codex/sessions/2026/rollout-2026-{thread_id}.jsonl"
+    saved.parent.mkdir(parents=True)
+    saved.write_text("{}\n", encoding="utf-8")
+    # Act
+    lc.agent_start(
+        str(spec),
+        thread_factory=FakeThread,
+        registry=registry,
+        runtime_factory=lambda _c: FakeRuntime(),
+        handover_mod=FakeHandover(),
+        sleep_fn=_no_sleep,
+        session_override=on_command_line,
+    )
+    # Assert
+    assert thread_to_resume(runtime_root / "alpha") is None
 
 
 def test_force_fresh_leaves_other_runtime_state_alone(

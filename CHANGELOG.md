@@ -149,6 +149,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac agents start NAME --fresh`, and `session: fresh` in the definition, begin a new
+  conversation for a headless agent too. Before, a stopped agent went on with its
+  saved conversation. The old conversation stays on disk.
 - An agent whose spec names its worktree starts again after it changed to another topic
   branch there. The start was refused with "worktree ownership conflict". Another agent's
   worktree and protected branches are refused as before.
