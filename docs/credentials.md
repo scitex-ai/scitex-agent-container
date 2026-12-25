@@ -143,6 +143,21 @@ spec:
   A running agent keeps its account until its next restart.
   `sac agents resume-rate-limited --apply --switch-account` restarts agents that
   are at their limit on an account with quota left. They keep their conversation.
+- Add `--move-before-limit` to that command to move a Claude Code agent shortly
+  before its limit, so that the limit does not stop it in the middle of a turn:
+
+  ```bash
+  # changes no agent; says for each one why it would or would not move
+  sac agents resume-rate-limited --switch-account --move-before-limit
+  sac agents resume-rate-limited --apply --switch-account --move-before-limit
+  ```
+
+  An agent moves when its account has less than 10% left and the account that a
+  start would take has at least 20 percentage points more. It must be idle: no
+  turn, no unsent text, no background shell or subagent. It moves early at most
+  once in three hours, and one pass sends at most one agent to the same account.
+  An agent that is never idle in this sense moves at its limit, as before. Codex
+  agents also move only at their limit.
 - After an account change the agent continues its conversation, also with browser
   logins: Claude Code then asks whether to copy the session to the new account,
   and sac answers yes. The new account can read the whole history, so name only

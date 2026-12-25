@@ -33,7 +33,9 @@ the allowlist does not cancel a restart already underway.
 `move-limited-agents` restarts an agent that is at its usage limit on another
 account. It touches only agents whose spec names several accounts, so it may
 stay enabled while the three general recovery jobs are paused. Leave it out as
-well during a package or spec window, because it restarts agents.
+well during a package or spec window, because it restarts agents. The job acts at
+the limit only; to move idle agents before it, run its command with
+`--move-before-limit` added (see [credentials](credentials.md)).
 
 The five-minute fleet reconciler handles agents with `restart.policy` set to
 `always` or `on-failure` whose local session is gone. It respects deliberate

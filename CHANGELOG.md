@@ -7,6 +7,14 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `sac agents resume-rate-limited --switch-account --move-before-limit` moves an idle
+  Claude Code agent to another account before its own is used up: when less than 10%
+  of its quota is left and the account a start would take has at least 20 percentage
+  points more. It moves only while no turn, no unsent text and no background work is on
+  the screen, looks once more directly before the stop, moves an agent early at most
+  once in three hours, and sends at most one agent per pass to the same account. Off by
+  default. Without `--apply` it changes no agent and names for each one why it would or
+  would not move.
 - The agent image has `zstd` and `unar`. `unar` opens ZIP files with Japanese file names
   written on Windows, which `unzip` turns into unreadable names.
 - `sac image build workspace` builds `scitex-workspace`, the image that customers of

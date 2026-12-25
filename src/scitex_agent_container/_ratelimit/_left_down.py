@@ -51,13 +51,18 @@ class LeftDown:
             f"a move to another account stopped {name} and did not start it again",
         )
 
-    def noting(self, move: Callable[[str], bool]) -> Callable[[str], bool]:
-        """``move`` that writes the name down first and strikes it out when done."""
+    def noting(
+        self, move: Callable[[str], bool | None]
+    ) -> Callable[[str], bool | None]:
+        """``move`` that writes the name down first and strikes it out when done.
 
-        def noted(name: str) -> bool:
+        ``None`` from ``move`` means that it did not touch the agent.
+        """
+
+        def noted(name: str) -> bool | None:
             self._write([*{*self.names(), name}])
             moved = move(name)
-            if moved:
+            if moved is not False:
                 self._write([n for n in self.names() if n != name])
             return moved
 

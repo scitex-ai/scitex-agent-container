@@ -116,7 +116,7 @@ _DEGRADED = (
     Verdict.SWITCH_FAILED,
     Verdict.SWITCH_UNVERIFIED,
 )
-_HEALTHY = (Verdict.RESUMED, Verdict.SWITCHED)
+_HEALTHY = (Verdict.RESUMED, Verdict.SWITCHED, Verdict.MOVED_EARLY)
 
 
 def _verdict_for(report: Any) -> SubjectVerdict | None:

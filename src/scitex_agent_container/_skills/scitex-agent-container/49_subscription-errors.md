@@ -170,4 +170,8 @@ semantics; the host checkout alone does not establish what an existing SIF runs.
 health or reset eligibility. Default/`--check` observes and can record pass
 state. `--yes`/`-y` aliases existing `--apply`; approval conflicts with check or
 preview and never bypasses auth report-only admission or rate-limit guards.
+With `--switch-account` the pass restarts an agent at its limit on another account
+that its spec names. `--move-before-limit` does so before the limit, for idle Claude
+Code agents only; without `--apply` it names for every agent why it would or would
+not move.
 See [recovery modes](../../../../docs/systemic-recovery.md#recovery-command-modes).
