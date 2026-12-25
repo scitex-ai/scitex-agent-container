@@ -100,6 +100,19 @@ def test_files_that_usually_hold_secrets_are_found_by_name(path, content, rules)
         ('export API_KEY="abc"', ["secret in the environment"]),
         ('export API_KEY=""', []),
         ("export PATH=/usr/bin", []),
+        # What apptainer writes for a variable of a Docker image.
+        ('export API_KEY="${API_KEY:-"abc"}"', ["secret in the environment"]),
+        ('export API_KEY="${API_KEY:-abc}"', ["secret in the environment"]),
+        ('export API_KEY="${API_KEY:-""}"', []),
+        ('export API_KEY="${API_KEY:-}"', []),
+        ('export API_KEY="$OTHER"', []),
+        ('export API_KEY="${API_KEY:-"$OTHER"}"', []),
+        # The Python images name the public key of a release by its fingerprint.
+        ('export GPG_KEY="${GPG_KEY:-"' + "0A" * 20 + '"}"', []),
+        ("export GPG_KEY=" + "0A" * 20, []),
+        ('export GPG_KEY="${GPG_KEY:-"abc"}"', ["secret in the environment"]),
+        ("export GPG_KEY=" + "0A" * 21, ["secret in the environment"]),
+        ("export API_KEY=" + "0A" * 20, ["secret in the environment"]),
     ],
 )
 def test_secrets_in_the_environment_are_found(line, rules):
