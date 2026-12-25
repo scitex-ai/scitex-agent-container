@@ -159,8 +159,8 @@ in-process callers.
 
 | v2 (removed) | v3 replacement |
 |---|---|
-| `spec.remote.host: mba` | `spec.host: mba` |
-| `spec.remote.host: [mba, laptop]` | `spec.host: [mba, laptop]` (singleton fallback) |
+| `spec.remote.host: laptop-a` | `spec.host: laptop-a` |
+| `spec.remote.host: [laptop-a, laptop-b]` | `spec.host: [laptop-a, laptop-b]` (singleton fallback) |
 | `spec.remote.host: [a, b]` + start-all | `spec.hosts: [a, b]` (one per peer) |
 | `spec.remote.user`, `spec.remote.timeout`, `spec.remote.login_shell` | declared in `config.yaml::peers.<peer>` (not per-agent) |
 | `spec.venv` (remote-only path) | `spec.apptainer.image` + in-container venv at `/opt/venv-agent` |
