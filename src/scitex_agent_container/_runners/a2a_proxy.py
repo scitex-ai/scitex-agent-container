@@ -10,6 +10,8 @@ Routes:
                           Reject (400) on redact-token hit; surface
                           upstream timeouts as 504, upstream 5xx as
                           502. Refuse cross-host redirects.
+* ``GET  /v1/exchanges/<id>``  Forward too: the reply of a turn that was
+                          answered with a receipt (202).
 * ``GET  /health``        Liveness — ``{status, upstream, trust}``.
 * ``GET  /.well-known/agent-card.json``  Spliced AgentCard — upstream
                           skills/capabilities/provider preserved; our
@@ -163,6 +165,7 @@ def build_app(
     client — cheap enough for the MVP, no connection pooling tuning yet.
     """
     import httpx
+    from scitex_dev.status import is_exchange_id
     from starlette.applications import Starlette
     from starlette.requests import Request
     from starlette.responses import JSONResponse
@@ -171,12 +174,12 @@ def build_app(
     base = _upstream_base(upstream)
     upstream_netloc = _upstream_host(upstream)
 
-    async def _forward(body: dict) -> Any:
+    async def _request(method: str, path: str, body: Any) -> Any:
         client = httpx_client or httpx.AsyncClient(
             timeout=timeout_s, follow_redirects=False
         )
         try:
-            resp = await client.post(f"{base}/v1/turn", json=body)
+            resp = await client.request(method, f"{base}{path}", json=body)
         finally:
             if httpx_client is None:
                 await client.aclose()
@@ -202,8 +205,19 @@ def build_app(
                         status_code=400,
                     )
 
+        return await _forward("POST", "/v1/turn", body)
+
+    async def get_exchange(request: Request) -> JSONResponse:
+        exchange_id = request.path_params["exchange_id"]
+        if not is_exchange_id(exchange_id):
+            return JSONResponse(
+                {"error": f"unknown exchange {exchange_id!r}"}, status_code=404
+            )
+        return await _forward("GET", f"/v1/exchanges/{exchange_id}")
+
+    async def _forward(method: str, path: str, body: Any = None) -> JSONResponse:
         try:
-            resp = await _forward(body)
+            resp = await _request(method, path, body)
         except httpx.TimeoutException:  # stx-allow: fallback (reason: surface upstream timeout as 504 instead of crashing)
             return JSONResponse(
                 {"error": f"upstream timeout after {timeout_s:.0f}s"},
@@ -262,6 +276,7 @@ def build_app(
 
     routes = [
         Route("/v1/turn", post_turn, methods=["POST"]),
+        Route("/v1/exchanges/{exchange_id}", get_exchange, methods=["GET"]),
         Route("/health", get_health, methods=["GET"]),
         Route("/.well-known/agent-card.json", get_agent_card, methods=["GET"]),
         Route("/.well-known/agent.json", get_agent_card, methods=["GET"]),

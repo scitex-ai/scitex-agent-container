@@ -156,6 +156,9 @@ versioning follows [SemVer](https://semver.org/).
   cannot be made. Before, only the text of the Japanese one decided.
 - `sac agents send --queue` works with headless agents. They refused the message with
   "invalid turn request"; it now waits behind the current turn like every other one.
+- The reply of a headless agent behind an `AgentProxy` can be collected: the proxy
+  forwards `GET /v1/exchanges/<id>` too. It passed on the receipt of a turn, but the
+  address in it did not exist there, so a sender that waits got an error.
 - An agent whose spec names its worktree starts again after it changed to another topic
   branch there. The start was refused with "worktree ownership conflict". Another agent's
   worktree and protected branches are refused as before.
