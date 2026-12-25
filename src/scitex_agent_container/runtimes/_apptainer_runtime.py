@@ -70,7 +70,7 @@ from ._apptainer_build_argv import (  # noqa: F401
 from ._apptainer_build_argv import (
     build_run_argv as _build_run_argv_impl,
 )
-from ._pid_record import is_recorded_process, record_pid
+from ._pid_record import is_out_of_sight, is_recorded_process, record_pid
 from ._process_exit import exited_within
 from ._shutting_down import TEARDOWN_WAIT_S, wait_for_teardown
 from .base import RuntimeBase
@@ -359,7 +359,17 @@ class ApptainerContainerRuntime(RuntimeBase):
         record_pid(state_dir / APPTAINER_PID_FILE, proc.pid)
         return True
 
+    def _is_out_of_sight(self, config: AgentConfig) -> bool:
+        return is_out_of_sight(self._state_dir(config) / APPTAINER_PID_FILE)
+
     def stop(self, config: AgentConfig) -> bool:
+        if self._is_out_of_sight(config):
+            logger.error(
+                "%s: this container cannot see the processes of the host, so "
+                "nothing was stopped. Run the command on the host.",
+                config.name,
+            )
+            return False
         pid = self._read_pid(config)
         if pid is None:
             return True
@@ -393,6 +403,8 @@ class ApptainerContainerRuntime(RuntimeBase):
             )
 
     def is_running(self, config: AgentConfig) -> bool:
+        if self._is_out_of_sight(config):
+            return True  # unknown; "no" would start a second one
         pid = self._read_pid(config)
         if pid is None:
             return False
@@ -440,7 +452,7 @@ class ApptainerContainerRuntime(RuntimeBase):
 
     def _read_pid(self, config: AgentConfig) -> int | None:
         path = self._state_dir(config) / APPTAINER_PID_FILE
-        if not path.is_file():
+        if not path.is_file() or is_out_of_sight(path):
             return None
         try:
             pid = int(path.read_text(encoding="utf-8").strip())

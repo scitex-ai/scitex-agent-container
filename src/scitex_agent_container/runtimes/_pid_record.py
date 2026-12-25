@@ -12,7 +12,7 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 
-__all__ = ["is_recorded_process", "proc_argv", "record_pid"]
+__all__ = ["is_out_of_sight", "is_recorded_process", "proc_argv", "record_pid"]
 
 # A process is started just before its pid file is written. The rest is room
 # for a clock that was set in between.
@@ -40,8 +40,16 @@ def _started_at(ticks: int) -> float:
 
 
 def _identity(pid: int, ticks: int) -> str:
-    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
-    return f"{pid} {ticks} {boot}"
+    return f"{pid} {ticks} {_boot_id()}"
+
+
+def _boot_id() -> str:
+    return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+
+
+def _pid_namespace() -> str:
+    """Names the set of processes that this one can see."""
+    return os.readlink("/proc/self/ns/pid")
 
 
 def proc_argv(pid: int) -> list[str]:
@@ -59,8 +67,25 @@ def record_pid(pid_file: Path, pid: int) -> None:
     if ticks is None:
         _note(pid_file).unlink(missing_ok=True)
     else:
-        _note(pid_file).write_text(_identity(pid, ticks), encoding="utf-8")
+        note = f"{_identity(pid, ticks)} {_pid_namespace()}"
+        _note(pid_file).write_text(note, encoding="utf-8")
     pid_file.write_text(str(pid), encoding="utf-8")
+
+
+def is_out_of_sight(pid_file: Path) -> bool:
+    """True if a container cannot tell whether the recorded process runs.
+
+    Its number was given by the host in this boot, and only the host sees it.
+    """
+    from .._lifecycle._in_sif_broker import is_in_sif
+
+    if not is_in_sif():
+        return False
+    try:
+        _pid, _ticks, boot, namespace = _note(pid_file).read_text("utf-8").split()
+        return boot == _boot_id() and namespace != _pid_namespace()
+    except (OSError, ValueError):
+        return False
 
 
 def is_recorded_process(
@@ -82,7 +107,7 @@ def is_recorded_process(
     except OSError:
         noted = ""
     if noted.split(" ")[0] == str(pid):
-        return noted == _identity(pid, ticks)
+        return noted.split()[:3] == _identity(pid, ticks).split()
     if not is_our_command(proc_argv(pid)):
         return False
     try:

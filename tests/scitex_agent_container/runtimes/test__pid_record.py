@@ -211,3 +211,59 @@ def test_a_bridge_that_the_pid_file_no_longer_names_is_stopped(spawn, state_root
     holder.stdout.close()
     # Assert
     assert ended
+
+
+@pytest.fixture
+def seen_from_a_container(spawn, tmp_path, env_save_restore):
+    """An agent that the host started, looked at by sac inside a container."""
+    env_save_restore.set("APPTAINER_CONTAINER", "/images/sac.sif")
+    record_pid(tmp_path / APPTAINER_PID_FILE, spawn().pid)
+    note = tmp_path / f"{APPTAINER_PID_FILE}.start"
+    boot = note.read_text().split()[2]
+    note.write_text(f"999999999 1 {boot} pid:[1]")
+    (tmp_path / APPTAINER_PID_FILE).write_text("999999999")
+
+
+def test_a_container_does_not_say_that_it_stopped_an_agent_of_the_host(
+    seen_from_a_container, runtime
+):
+    # Arrange
+    # (the fixture)
+    # Act
+    stopped = runtime.stop(CONFIG)
+    # Assert
+    assert stopped is False
+
+
+def test_a_container_keeps_the_pid_file_of_an_agent_of_the_host(
+    seen_from_a_container, runtime, tmp_path
+):
+    # Arrange
+    pid_file = tmp_path / APPTAINER_PID_FILE
+    # Act
+    runtime.stop(CONFIG)
+    # Assert
+    assert pid_file.exists()
+
+
+def test_an_agent_of_the_host_counts_as_running_in_a_container(
+    seen_from_a_container, runtime
+):
+    # Arrange
+    # (the fixture)
+    # Act
+    running = runtime.is_running(CONFIG)
+    # Assert
+    assert running is True
+
+
+def test_a_note_of_an_earlier_boot_is_stale_in_a_container_too(
+    seen_from_a_container, runtime, tmp_path
+):
+    # Arrange
+    note = tmp_path / f"{APPTAINER_PID_FILE}.start"
+    note.write_text("999999999 1 another-boot pid:[1]")
+    # Act
+    running = runtime.is_running(CONFIG)
+    # Assert
+    assert running is False

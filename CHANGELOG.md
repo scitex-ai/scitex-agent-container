@@ -191,6 +191,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- sac inside a container no longer says that it stopped a headless agent of the host. It
+  cannot see the processes of the host, so the agent counts as running there, the stop
+  fails, and no second one is started.
 - A move to another host (`sac agents relocate`) that ended after the handover can be
   finished: run the same command again. It refused forever before, and also blocked a move
   to any other host.
