@@ -157,6 +157,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- An agent whose spec names its worktree starts again after it changed to another topic
+  branch there. The start was refused with "worktree ownership conflict". Another agent's
+  worktree and protected branches are refused as before.
 - A start task that fails no longer leaves Python's message "Future exception was never
   retrieved" behind. It came at some later moment, once in the middle of JSON output.
 - The dialogs of Claude Code are recognised whatever their capitals. Newer versions write
