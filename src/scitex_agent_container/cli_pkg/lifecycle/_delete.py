@@ -158,6 +158,7 @@ def _delete_one(name: str, *, keep_runtime: bool = False) -> dict:
     # stx-allow: fallback (stop-on-delete is best-effort; a missing
     # config or already-stopped agent must not block the delete)
     from ..._lifecycle._stop_escalate import StopEscalationError
+    from ..._lifecycle._stop_outcome import StopVerificationError
 
     try:
         from ..._lifecycle.lifecycle import agent_stop
@@ -165,8 +166,8 @@ def _delete_one(name: str, *, keep_runtime: bool = False) -> dict:
         cfg_yaml = spec_dir / "spec.yaml"
         if cfg_yaml.is_file():
             agent_stop(str(cfg_yaml), force=True)
-    except StopEscalationError:
-        raise  # it still runs: keep its spec and its state
+    except (StopEscalationError, StopVerificationError):
+        raise  # it may still run: keep its spec and its state
     except Exception:
         pass
 
