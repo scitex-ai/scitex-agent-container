@@ -181,6 +181,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A message is typed into an agent's terminal once, also when it has to be tried again. If
+  the Enter key was lost, the next try only presses Enter. If the agent took the message
+  but the database was away, the next try writes the result and types nothing.
 - `sac dev migrate-job-names --yes` no longer installs the renamed unit when the old one could
   not be stopped. A failed stop counts as harmless only when systemd says that the unit
   does not run; otherwise the job stays as it was and the command fails.
