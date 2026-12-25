@@ -38,6 +38,9 @@ class Record:
     #: Something sac did there and has not told yet.
     note: str = ""
     note_told_at: float = 0.0
+    #: When it was last told to go on, and how often in a row.
+    nudged_at: float = 0.0
+    nudges: int = 0
 
 
 def memory_path(socket_name: str | None = None) -> Path:

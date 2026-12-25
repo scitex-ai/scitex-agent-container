@@ -7,6 +7,11 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `sac agents check-screens --idle-after MINUTES --idle-message FILE` tells an agent to
+  go on that has finished: it stands at its empty prompt, and neither it nor one of its
+  subagents wrote anything for so long. Text that somebody typed there is never touched.
+  An agent that is idle again after three such messages within an hour each is reported:
+  it needs new work. Sessions that end in `-plain` and those of `--except` are left out.
 - The Workspace image has a life cycle. `sac image build workspace` looks for secrets and
   own names itself, needs the list of own names, and publishes nothing when a check
   fails. A new version is `built`; `sac image set-verdict VERSION --passed` makes it
