@@ -184,7 +184,9 @@ versioning follows [SemVer](https://semver.org/).
   folder without write permission now refuses while the agent still runs.
 - `sac agents start NAME --fresh`, and `session: fresh` in the definition, begin a new
   conversation for a headless agent too. Before, a stopped agent went on with its
-  saved conversation. The old conversation stays on disk.
+  saved conversation. The old conversation stays on disk. For an agent whose definition
+  lies in a project, the start forgets the session noted in that project, not that of an
+  agent of the same name in the home folder.
 - `sac image verify-no-secrets` reports a password in the environment script of a sandbox
   folder. It read the folder `.singularity.d` under a wrong name and said "nothing found".
   Image files (`.sif`) were read correctly.
