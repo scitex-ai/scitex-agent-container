@@ -8,6 +8,7 @@ import pytest
 from scitex_agent_container.config._types import AgentConfig
 from scitex_agent_container.runtimes._prompt_projection_integrity import (
     PromptProjectionDriftError,
+    _walk_prompt_files,
     capture_prompt_sources,
     resolve_hermes_instruction_projection,
     verify_prompt_projection_manifest,
@@ -239,9 +240,6 @@ def test_materializer_publishes_exact_hermes_projection(tmp_path, env_save_resto
 def test_walk_never_escapes_root_through_symlink(tmp_path):
     """A symlink pointing outside the tree must not be descended into."""
     # Arrange
-    from scitex_agent_container.runtimes._prompt_projection_integrity import (
-        _walk_prompt_files,
-    )
 
     outside = tmp_path / "outside"
     (outside / "skills").mkdir(parents=True)
@@ -254,3 +252,30 @@ def test_walk_never_escapes_root_through_symlink(tmp_path):
     found = [rel.as_posix() for rel, _ in _walk_prompt_files(root)]
     # Assert
     assert found == ["AGENTS.md"]
+
+
+@pytest.mark.parametrize(
+    ("link", "target", "expected"),
+    [
+        # a link to a folder inside the tree is followed under the link's name
+        (".claude/skills", "store", [".claude/skills/a/SKILL.md"]),
+        # the same folder under two names counts once, under the first name
+        ("z/skills", "skills", ["skills/a/SKILL.md"]),
+        # a link that leads nowhere is no file
+        ("skills/gone.md", "missing.md", ["skills/a/SKILL.md"]),
+        # a link back to the top does not run in circles
+        ("skills/loop", ".", ["skills/a/SKILL.md"]),
+    ],
+)
+def test_walk_follows_links_inside_the_tree_once(tmp_path, link, target, expected):
+    # Arrange
+    folder = tmp_path / ("store" if target == "store" else "skills") / "a"
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text("skill")
+    (folder / "notes.txt").write_text("no prompt")
+    (tmp_path / link).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / link).symlink_to(tmp_path / target)
+    # Act
+    found = [relative.as_posix() for relative, _ in _walk_prompt_files(tmp_path)]
+    # Assert
+    assert found == expected

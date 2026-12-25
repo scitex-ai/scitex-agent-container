@@ -47,38 +47,35 @@ def _walk_prompt_files(root: Path) -> Iterable[tuple[Path, Path]]:
     """
     if not root.is_dir():
         return
-    try:
-        root_resolved = root.resolve()
-    except OSError:
-        return
-    seen: set[Path] = set()
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=True):
-        current = Path(dirpath)
-        try:
-            resolved = current.resolve()
-        except OSError:
-            dirnames[:] = []
-            continue
-        try:
-            inside = resolved == root_resolved or resolved.is_relative_to(root_resolved)
-        except (OSError, ValueError):
-            inside = False
-        if not inside:
-            # Outside the tree (escaped via symlink/bind) — do not descend.
-            dirnames[:] = []
-            continue
-        if resolved in seen:
+    top = os.fspath(root)
+    real_top = os.path.realpath(top)
+    inside = real_top.rstrip(os.sep) + os.sep
+    # An agent home can hold 100,000 files (package caches). So a folder that is
+    # no link takes its real path from its parent, and only names ending in .md
+    # are looked at on the disk.
+    real = {top: real_top}
+    seen: set[str] = set()
+    for dirpath, dirnames, filenames in os.walk(top, followlinks=True):
+        resolved = real.pop(dirpath)
+        outside = resolved != real_top and not resolved.startswith(inside)
+        if outside or resolved in seen:
             dirnames[:] = []
             continue
         seen.add(resolved)
-        dirnames[:] = sorted(dirnames)
+        dirnames.sort()
+        for name in dirnames:
+            child = os.path.join(dirpath, name)
+            real[child] = (
+                os.path.realpath(child)
+                if os.path.islink(child)
+                else os.path.join(resolved, name)
+            )
         for filename in sorted(filenames):
-            path = current / filename
-            try:
-                relative = path.relative_to(root)
-            except ValueError:
+            if not filename.endswith(".md"):
                 continue
-            if path.is_file() and _is_prompt_path(relative):
+            path = Path(dirpath, filename)
+            relative = path.relative_to(root)
+            if _is_prompt_path(relative) and path.is_file():
                 yield relative, path
 
 
