@@ -54,7 +54,13 @@ def _keep_existing_login(own: Path, stored: Path) -> None:
 
 
 def _link(link: Path, target: Path) -> None:
-    """Point ``link`` at ``target`` in one step, replacing what is there."""
+    """Point ``link`` at ``target`` in one step, replacing what is there.
+
+    Nothing to do where both are the same place, because ``CODEX_HOME`` names
+    the account's own folder: a link to itself would destroy the login.
+    """
+    if link.parent.resolve() / link.name == target:
+        return
     if link.is_symlink() and os.readlink(link) == str(target):
         return
     temporary = link.with_name(f".{link.name}-{os.getpid()}")

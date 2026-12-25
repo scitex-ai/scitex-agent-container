@@ -149,6 +149,8 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A Codex agent started with `CODEX_HOME` set to the folder of a stored account no longer
+  destroys that login. sac had replaced the file by a link to itself.
 - An agent whose spec names its worktree starts again after it changed to another topic
   branch there. The start was refused with "worktree ownership conflict". Another agent's
   worktree and protected branches are refused as before.
