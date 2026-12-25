@@ -196,6 +196,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- The check whether an agent runs on another host, and the start there, refuse a host whose
+  SSH key is not in `known_hosts`. For a host outside the table of peers, or when that table
+  could not be read, any key was accepted. An unreadable table is now named in the log.
 - `AgentConfig(...)`, `ClaudeSpec(...)` and `ApptainerSpec(...)` with values by position
   give the same result as in 0.47.2. The new fields had shifted the ones after them.
 - `sac agents relocate` refuses before it stops the agent when the agent's worktree on
