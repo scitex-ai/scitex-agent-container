@@ -22,6 +22,7 @@ from scitex_agent_container.runtimes._pid_record import (
     is_recorded_process,
     record_pid,
 )
+from scitex_agent_container.runtimes._process_exit import exited_within
 
 # Read while the real folders are set, not inside a test: it keeps what it sees first.
 importlib.import_module("scitex_agent_container._runners._session_state")
@@ -185,3 +186,28 @@ def test_stopping_the_sidecar_leaves_another_process_alone(spawn, state_root):
     stopped = a2a_sidecar.stop_sidecar(config)
     # Assert
     assert (stopped, other.poll()) == (False, None)
+
+
+_LISTEN = """
+import socket, time
+s = socket.create_server(("127.0.0.1", 0))
+print(s.getsockname()[1], flush=True)
+time.sleep(60)
+"""
+
+
+def test_a_bridge_that_the_pid_file_no_longer_names_is_stopped(spawn, state_root):
+    # Arrange -- the file names another process; the old bridge holds the port.
+    holder = subprocess.Popen([sys.executable, "-c", _LISTEN], stdout=subprocess.PIPE)
+    port = int(holder.stdout.readline())
+    a2a = SimpleNamespace(host="127.0.0.1", port=port)
+    config = SimpleNamespace(name="ag", config_path="/x/spec.yaml", a2a=a2a)
+    _write_old_file(bridge._pid_path(config), spawn().pid)
+    # Act
+    bridge.stop_turn_bridge(config)
+    ended = holder.poll() is not None or exited_within(holder.pid, 2)
+    holder.kill()
+    holder.wait()
+    holder.stdout.close()
+    # Assert
+    assert ended

@@ -309,8 +309,7 @@ def stop_turn_bridge(
             pid,
             pid_path,
         )
-        pid_path.unlink(missing_ok=True)
-        return False
+        pid = -1  # the bridge itself may still hold the port: go on to the sweep
     if pid > 0:
         try:
             os.kill(pid, signal.SIGTERM)
