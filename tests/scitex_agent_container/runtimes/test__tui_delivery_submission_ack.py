@@ -8,6 +8,8 @@ tests use Codex-shaped pane frames and the real submission verifier.
 
 from __future__ import annotations
 
+import pytest
+
 from scitex_agent_container.runtimes._tui_delivery import send_turn_to_pane
 
 _PAYLOAD = "CI feedback [channel-submit:7f6c2d]: tests failed"
@@ -163,3 +165,18 @@ def test_a_long_turn_shown_as_a_placeholder_is_sent_once_by_the_retry() -> None:
     _deliver_to(pane, "a\nb\nc\nd", "long-turn")
     # Assert
     assert pane.sent == ["a\nb\nc\nd"]
+
+
+@pytest.mark.parametrize("suggestion", ["commit this", "the file"])
+def test_a_suggestion_in_the_box_is_not_taken_for_the_turn(suggestion) -> None:
+    # Arrange -- the text of the first attempt is lost; the box shows a suggestion.
+    pane = _ClaudePane(shown=lambda box: box or suggestion)
+    type_text = pane.send_text_literal
+    pane.send_text_literal = lambda _name, _text: None
+    _deliver_to(pane, "move the file", f"suggestion-{suggestion}")
+    pane.send_text_literal = type_text
+    pane.drop_enter = False
+    # Act
+    _deliver_to(pane, "move the file", f"suggestion-{suggestion}")
+    # Assert
+    assert pane.sent == ["move the file"]

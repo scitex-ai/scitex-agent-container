@@ -55,6 +55,12 @@ def _already_typed(name: str, text: str, pane: str) -> bool:
     return bool(box) and _UNSENT.get(name) == (text, box)
 
 
+def _is_ours(text: str, box: str) -> bool:
+    """True if the input box shows this turn, or a part of it, or its placeholder."""
+    seen, sent = "".join(box.split()), "".join(text.split())
+    return bool(seen) and ("[Pasted text" in box or seen in sent or sent in seen)
+
+
 def send_turn_to_pane(
     mux: Any,
     name: str,
@@ -108,6 +114,7 @@ def send_turn_to_pane(
         ensure_ready()
 
     typed = False
+    before = ""
     if require_accepting:
         # Read the pane AFTER any drain: a modal on screen would otherwise be
         # read as "not accepting" for the wrong reason.
@@ -120,6 +127,7 @@ def send_turn_to_pane(
             )
             return False
         typed = _already_typed(name, text, content)
+        before = input_box(content) or ""
 
     # Paste and submit are deliberately separate.  A live Codex incident on
     # 2026-09-17 proved that tmux can accept both writes while the TUI drops
@@ -144,7 +152,10 @@ def send_turn_to_pane(
     _UNSENT.pop(name, None)
     if not submitted:
         # A retry then only presses Enter instead of typing the turn again.
-        _UNSENT[name] = (text, input_box(mux.capture_content(name)) or "")
+        # What stood there before the typing, e.g. a suggestion, is not the turn.
+        box = input_box(mux.capture_content(name)) or ""
+        if typed or box != before and _is_ours(text, box):
+            _UNSENT[name] = (text, box)
         logger.error(
             "send_turn FAILED for %s: payload stayed pasted-but-unsent; "
             "upstream must retain and retry this message",
