@@ -39,6 +39,13 @@ RESUME = """\
    3. Don't ask me again
  Enter to confirm · Esc to cancel
 """
+#: sac answers it never; it is told after ten minutes.
+OTHER_QUESTION = """\
+ Which colour do you want?
+ ❯ 1. Red
+   2. Blue
+ Enter to select · Esc to cancel
+"""
 INPUT_BOX = """\
 ────────────────────────────────────────
 ❯\u00a0
@@ -55,9 +62,10 @@ while :; do
     now=$(cat screen; echo .)
     [ "$now" = "$shown" ] || { shown=$now; printf '\033[H\033[2J\033[3J%s' "${now%.}"; }
     [ -f asked ] && mv asked answered
-    IFS= read -rsn1 -t 0.05 key; rc=$?
-    [ $rc -gt 128 ] && continue
-    [ $rc -ne 0 ] && exit
+    # A key that comes as the time runs out is in $key although rc says timeout.
+    IFS= read -rsN1 -t 0.05 key; rc=$?
+    [ -z "$key" ] && { [ $rc -gt 128 ] && continue; exit; }
+    [ "$key" = $'\n' ] && key=
     printf '%q\n' "$key" >> keys
     [ -f after ] && mv after screen
 done

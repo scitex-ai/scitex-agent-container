@@ -10,7 +10,7 @@ import fcntl
 import json
 import os
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Iterator
 
@@ -31,6 +31,11 @@ class Record:
     #: It stood still until ``over_at``, at a question of the kind ``was``.
     was: str = ""
     over_at: float = 0.0
+    #: When sac answered No to a permission question, or tried to, and has not seen
+    #: the session without such a question since.
+    no_at: float = 0.0
+    #: When it asked for a permission, in the last hour.
+    asked_at: list[float] = field(default_factory=list)
     #: The last alarm that it stands still. ``open`` is the kind that was told,
     #: until its end is told too.
     told_at: float = 0.0
@@ -38,9 +43,11 @@ class Record:
     #: Something sac did there and has not told yet.
     note: str = ""
     note_told_at: float = 0.0
-    #: When it was last told to go on, and how often in a row.
+    #: When it was last told to go on, and how often since it last worked.
     nudged_at: float = 0.0
     nudges: int = 0
+    #: When sac stopped telling it, because it needs new work.
+    gave_up_at: float = 0.0
 
 
 def memory_path(socket_name: str | None = None) -> Path:
@@ -52,12 +59,14 @@ def memory_path(socket_name: str | None = None) -> Path:
 
 def _record(raw: dict) -> Record:
     default = asdict(Record())
-    if set(raw) - set(default):
-        raise ValueError("unknown field")
+    # Another version of sac may keep more about a session in the same file.
+    raw = {key: value for key, value in raw.items() if key in default}
     for key, value in raw.items():
         wanted = (int, float) if isinstance(default[key], float) else type(default[key])
         if not isinstance(value, wanted) or value != value:
             raise ValueError(f"{key} is a {type(value).__name__}")
+    if not all(isinstance(at, (int, float)) for at in raw.get("asked_at", ())):
+        raise ValueError("asked_at holds something else than times")
     return Record(**raw)
 
 
