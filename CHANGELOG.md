@@ -7,6 +7,16 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The Workspace image has a life cycle. `sac image build workspace` looks for secrets and
+  own names itself, needs the list of own names, and publishes nothing when a check
+  fails. A new version is `built`; `sac image set-verdict VERSION --passed` makes it
+  current, `--failed REASON` does not. For the current version `--failed REASON`
+  brings the last good one back. `sac image list-versions [--json]` prints
+  `versions.json`, which SciTeX Hub reads (form in `docs/images.md`).
+  `sac image remove-ended-versions --in-use-command CMD [--apply]` removes versions that
+  are past their last day and that no project uses. The weekly job
+  `workspace-image-build` (Sunday 22:00 Asia/Tokyo) is off until a host names it;
+  `--alarm` sends one message when a build fails.
 - `sac agents resume-rate-limited --switch-account --engine-when-used-up` lets an agent go
   on with Codex, with its conversation, when no Claude account can run. Only agents whose
   spec names `engine_when_used_up` change, also those with one single login, if it is a

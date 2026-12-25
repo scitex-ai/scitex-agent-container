@@ -95,6 +95,94 @@ packages before system provisioning. The compatible umbrella cohort must be
 published before this layer can build; publishing the SAC CLI or building
 `:base` does not imply that `:scitex` is available or qualified.
 
+## Versions of the Workspace image
+
+```bash
+sac image build workspace --yes                        # -> built
+sac image list-versions [--json]
+sac image set-verdict 2026-1227-223015 --passed     # -> current
+sac image set-verdict 2026-1227-223015 --failed "no PDF of a paper"
+sac image remove-ended-versions --in-use-command CMD [--apply]
+```
+
+A new image is built in `scitex-workspace/new/`. It moves to the other images only
+when the checks of the recipe and `verify-no-secrets` pass. The list of own names is
+required (`--own-list`, or the usual place). Otherwise the command ends with status 1
+and one line, and the refused file stays in `new/` until the next build. A new version
+is `built`: the links `scitex-workspace.sif` move only when a trial has passed.
+
+| `state` | Meaning |
+|---------|---------|
+| `built` | Passed all checks of the build, waits for the verdict of a trial |
+| `current` | The one new projects get; at most one |
+| `kept` | Was current; may be used up to and including `ends_on` |
+| `failed` | Did not pass its trial, or turned out to be bad later, see `reason` |
+| `ended` | The image is removed; the entry and the package list stay |
+
+`--passed` makes the version `current`; the one before becomes `kept` and `last_good`,
+with `ends_on` 30 days later. `--failed` for a `built` version changes only that version.
+
+`--failed` for the `current` version is the way back: the `last_good` one becomes
+`current` again (`ends_on` null), and until the next `--passed` no version is
+`last_good`. Without a last good version, or when its image is missing, this is refused.
+
+The same verdict again changes nothing (status 0). For a version that passed and was
+replaced since, `--passed` says so and does not make it current. Any other verdict is
+refused (status 1).
+
+The list is `~/.scitex/agent-container/containers/scitex-workspace/versions.json`. Only
+these commands write it, each time as a whole. Newest first:
+
+```json
+{
+  "schema": 1,
+  "image": "scitex-workspace",
+  "versions": [
+    {
+      "version": "2026-1227-223015",
+      "built_at": "2026-12-27T13:58:40+00:00",
+      "sha256": "9f2c...",
+      "size_bytes": 3912445952,
+      "state": "current",
+      "reason": null,
+      "ends_on": null,
+      "last_good": false,
+      "packages_file": "scitex-workspace-2026-1227-223015.packages.json"
+    }
+  ]
+}
+```
+
+Every field is always there. `built_at` is UTC, `ends_on` a date (UTC) or null, `reason`
+a text or null, `packages_file` a file in the same folder. The image is
+`<image>-<version>.sif`. `version` is the start of the build in the time of the host.
+Fields may be added; `schema` grows when a reader would have to change.
+
+`remove-ended-versions` may remove a `kept` version after `ends_on`, a `failed` one, and
+a `built` one. The current one, `last_good` and the newest of the `built` and `failed`
+ones always stay. `CMD` gets the version as its last argument and prints one JSON object,
+`{"count": N}`, the number of projects that use it. A version with a count above 0
+stays. When one answer is missing (status not 0, more than 60 seconds, another form),
+nothing at all is removed and the status is 1. Without `--apply` it only says what it
+would do. `sac image prune` leaves this image alone.
+
+### Every week
+
+The job `workspace-image-build` runs the build on Sunday at 22:00 `Asia/Tokyo`. It is off
+on every host. To turn it on, add its name to `~/.scitex/agent-container/jobs-enabled.txt`
+(`*` is not enough; without that file all other jobs are on, so a new file needs `*` as
+well), then:
+
+```bash
+sac dev timer install workspace-image-build --yes
+```
+
+The time is a calendar time, so systemd runs it, not the supervisor of scitex-dev. A
+failure (`--alarm`), also running out of time after 4 hours, is written to the event log
+of sac and told once: to the command in `SAC_IMAGE_ALARM_COMMAND` (or `--alarm-command`)
+on its standard input, or else to the `lead` of `config.yaml`. For the job, set the
+variable with `systemctl --user edit scitex-agent-container-workspace-image-build`.
+
 ## Sandbox / freeze workflow
 
 Sandbox once, refresh when you want, freeze when stable:

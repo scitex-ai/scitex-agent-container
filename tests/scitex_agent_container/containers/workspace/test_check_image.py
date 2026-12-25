@@ -42,8 +42,8 @@ def test_comments_are_not_entries():
 @pytest.mark.parametrize(
     ("version", "problems"),
     [
-        ("1.4.2", []),
-        ("1.3.0", ["scitex-stats>=1.4.2: installed is 1.3.0"]),
+        ("1.5.0", []),
+        ("1.4.2", ["scitex-stats>=1.5.0: installed is 1.4.2"]),
     ],
 )
 def test_statistics_with_wrong_numbers_are_refused(version, problems):

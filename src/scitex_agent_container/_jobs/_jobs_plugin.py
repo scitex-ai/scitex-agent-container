@@ -173,6 +173,10 @@ def provide_jobs(
       well-defined here: it sweeps the local git repos declared as agents'
       ``spec.workdir``, so the command is correct as written.
 
+    * ``workspace-image-build`` (``kind="timer"``) — the weekly build of the
+      image for customers of SciTeX Hub. Returned only where the selection has
+      its name (``_migrate._selection.ONLY_BY_NAME``).
+
     ``sac listen`` is DELIBERATELY NOT declared here, and adding it back
     would take the fleet's control plane down: scitex-dev derives the unit
     filename from the job name VERBATIM, so a ``sac.listen`` JobSpec

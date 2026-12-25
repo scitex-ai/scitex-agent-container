@@ -60,6 +60,12 @@ SELECTION_FILE = ".scitex/agent-container/jobs-enabled.txt"
 SELECT_ALL = "*"
 
 
+#: Jobs that run only where the selection has their own name; neither an
+#: unstated selection nor ``*`` turns them on. The build of the Workspace
+#: image takes hours and belongs on one host.
+ONLY_BY_NAME = frozenset({"scitex-agent-container-workspace-image-build"})
+
+
 def parse_selection(text: str) -> frozenset[str]:
     """Parse a selection body into local job names.
 
@@ -122,14 +128,16 @@ def selection(
 def is_selected(name: str, chosen: frozenset[str] | None) -> bool:
     """True when ``name`` is selected to run here.
 
-    An UNSTATED selection answers True for every job: arriving machinery
+    An UNSTATED selection answers True for every job except those in
+    :data:`ONLY_BY_NAME`: arriving machinery
     must not disarm a host that never opted into it. Both the local and
     the canonical spelling match, so a name copied out of ``--json`` or
     off a unit filename works as typed.
     """
-    if chosen is None or SELECT_ALL in chosen:
-        return True
-    return name in chosen or _names.local(name) in chosen
+    named = chosen is not None and (name in chosen or _names.local(name) in chosen)
+    if named or name in ONLY_BY_NAME:
+        return named
+    return chosen is None or SELECT_ALL in chosen
 
 
 def explain(chosen: frozenset[str] | None) -> str:
@@ -158,6 +166,7 @@ def explain(chosen: frozenset[str] | None) -> str:
 
 
 __all__ = [
+    "ONLY_BY_NAME",
     "SELECTION_ENV",
     "SELECTION_FILE",
     "SELECT_ALL",

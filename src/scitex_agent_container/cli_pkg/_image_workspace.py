@@ -8,17 +8,32 @@ beside it, for whoever hands the image out::
     scitex-workspace-<version>.sif
     scitex-workspace-<version>.packages.json   what is in it, with versions
     scitex-workspace-<version>.sif.sha256      for sha256sum --check
+
+The build happens in a folder of its own, ``scitex-workspace/new``. Only an
+image without secrets and own names leaves it. It is ``built`` in the list of
+versions and becomes the current one when a trial says that it works (``sac
+image set-verdict``). A refused one stays in ``new``, to be looked at,
+until the next build.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .._drift import versions as _versions
-from . import _image_source_build
+from . import (
+    _image_activation,
+    _image_files,
+    _image_secrets,
+    _image_source_build,
+    _image_verify_secrets_cmd,
+    _image_versions,
+)
 from ._image_build_lock import image_build_lock
 
 LAYER = "workspace"
@@ -28,6 +43,12 @@ TRIAL_IMAGE_NAME = "scitex-workspace-trial"
 #: Folders the recipe copies in, relative to it.
 _SHARED = ("parts", "workspace")
 _TRIAL_SOURCES = "trial-sources.txt"
+#: Where a new image waits until it is checked, relative to the images.
+_NEW = "new"
+
+#: Module-level so that tests can give an answer without a real image, like
+#: ``_image_source_build._container_build``.
+_look_for_secrets = _image_verify_secrets_cmd.inspect
 
 # Runs in the image. Isolated (-I), so nothing from outside is listed.
 _LIST_CONTENTS = """
@@ -51,6 +72,10 @@ print(json.dumps({
 
 class ImageContentsUnreadable(RuntimeError):
     """The new image did not say which packages it has."""
+
+
+class ImageRefused(RuntimeError):
+    """The new image may not be given to customers."""
 
 
 def image_name(trial_sources: tuple[str, ...]) -> str:
@@ -100,32 +125,74 @@ def write_release_files(sif: Path) -> tuple[Path, Path]:
     return packages, checksum
 
 
+def _refuse_secrets(sif: Path, own: _image_secrets.OwnNames) -> None:
+    try:
+        found = _look_for_secrets(sif, own).findings
+    except _image_files.ImageUnreadable as exc:
+        raise ImageRefused(f"{sif} not published, could not check it: {exc}") from exc
+    if found:
+        raise ImageRefused(
+            f"{sif} not published, secrets or own names found: {len(found)}, "
+            f"first {found[0].rule}: {found[0].path} "
+            "(`sac image verify-no-secrets` lists all)"
+        )
+
+
+def _publish(sif: Path, output_dir: Path, name: str) -> Path:
+    """Move the checked image to the others."""
+    folder = output_dir / name
+    version = sif.stem.removeprefix(f"{name}-")
+    # The image last: whoever sees it finds its package list and checksum.
+    for path in sorted(sif.parent.iterdir(), key=lambda path: path == sif):
+        if version in path.name and path.is_file() and not path.is_symlink():
+            os.replace(path, folder / path.name)
+    published = folder / sif.name
+    if name == IMAGE_NAME:
+        today = datetime.now(UTC).date()
+        _image_versions.add_built(folder, name, version, today)
+    else:
+        _image_activation.activate_unlocked(output_dir, name, published)
+    return published
+
+
 def build(
     *,
     recipes_dir: Path,
     output_dir: Path,
     trial_sources: tuple[str, ...] = (),
     sandbox: bool = False,
+    own_list: Path | None = None,
 ) -> Path:
-    """Build the image; return the new file (not the link that names the newest)."""
+    """Build the image; return the new file.
+
+    An image that fails a check raises. The current one stays as it is. A
+    sandbox is for trying things: it is not checked.
+    """
     name = image_name(trial_sources)
     folder = output_dir / name
     with image_build_lock(folder, layer=name):
+        if not sandbox:  # what would stop the build at its end stops it now
+            own = _image_verify_secrets_cmd.own_names(own_list, skip=False)
+            _image_versions.load(folder, name)
+            _image_activation.live_target(output_dir, name)
+            shutil.rmtree(folder / _NEW / name, ignore_errors=True)
         context = folder / "build-context"
         recipe = stage(recipes_dir, context, trial_sources)
         built = Path(
             _image_source_build._container_build(
                 def_path=recipe,
-                output_dir=output_dir,
+                output_dir=output_dir if sandbox else folder / _NEW,
                 cwd=context,
                 image_name=name,
                 sandbox=sandbox,
                 force=True,
             )
         )
-        if not sandbox:
-            write_release_files(built)
-        return built
+        if sandbox:
+            return built
+        write_release_files(built)
+        _refuse_secrets(built, own)
+        return _publish(built, output_dir, name)
 
 
 __all__ = [
@@ -134,6 +201,7 @@ __all__ = [
     "RECIPE",
     "TRIAL_IMAGE_NAME",
     "ImageContentsUnreadable",
+    "ImageRefused",
     "build",
     "image_name",
     "stage",

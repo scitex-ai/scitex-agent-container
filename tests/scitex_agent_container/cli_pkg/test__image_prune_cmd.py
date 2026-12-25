@@ -173,3 +173,15 @@ def test_prune_yes_deletes_candidates_sidecars_and_keeps_rest(
             "sac-base-2026-1001-000001.sif.build.log",
         ]
     )
+
+
+def test_the_versions_of_the_workspace_image_are_left_alone(home_tmp: Path) -> None:
+    # Arrange: customers use them; another command removes them.
+    folder = Path(ig._CONTAINERS_DIR) / "scitex-workspace"
+    folder.mkdir(parents=True)
+    for day in range(1, 6):
+        (folder / f"scitex-workspace-2026-100{day}-000001.sif").write_bytes(b"sif")
+    # Act
+    CliRunner().invoke(image_group, ["prune", "--keep", "1", "--yes"])
+    # Assert
+    assert len(list(folder.glob("*.sif"))) == 5
