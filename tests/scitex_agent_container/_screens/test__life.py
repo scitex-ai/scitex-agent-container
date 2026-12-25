@@ -14,6 +14,7 @@ import pytest
 from scitex_agent_container._screens._life import (
     Life,
     agent_homes,
+    entries_from_end,
     last_entry,
     longest_stretch,
 )
@@ -243,3 +244,13 @@ def test_an_unknown_agent_has_no_home():
     homes = agent_homes(name)
     # Assert
     assert homes == []
+
+
+def test_a_long_transcript_is_read_backwards_without_a_gap(tmp_path):
+    # Arrange
+    rows = [json.dumps({"n": n, "text": "x" * 1000}) for n in range(600)]
+    file = write(tmp_path / "long.jsonl", *rows)
+    # Act
+    seen = [entry["n"] for entry in entries_from_end(file, b'"n"')]
+    # Assert
+    assert seen == list(range(599, -1, -1))

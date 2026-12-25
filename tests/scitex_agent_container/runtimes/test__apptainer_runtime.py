@@ -29,6 +29,7 @@ from pathlib import Path
 
 import pytest
 
+from scitex_agent_container.runtimes._pid_record import record_pid
 from scitex_agent_container._state.host_scratch import (
     resolve_scratch_root,
     scratch_agent_dir,
@@ -1917,7 +1918,7 @@ def test_start_skips_when_already_running(
     cfg = _config(tmp_path / "wd", image=str(sif))
     sd = rt._state_dir(cfg)
     sd.mkdir(parents=True, exist_ok=True)
-    (sd / APPTAINER_PID_FILE).write_text(str(os.getpid()))
+    record_pid(sd / APPTAINER_PID_FILE, os.getpid())
     # Act
     ok = rt.start(cfg)
     # Assert
@@ -1937,7 +1938,7 @@ def test_start_force_overrides_stale_pid_and_starts(
     sd.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(["sleep", "60"])
     try:
-        (sd / APPTAINER_PID_FILE).write_text(str(proc.pid))
+        record_pid(sd / APPTAINER_PID_FILE, proc.pid)
         # Act
         ok = rt.start(cfg, force=True)
     finally:
@@ -1968,7 +1969,7 @@ def test_is_running_true_for_live_pid(state_root: Path, tmp_path: Path) -> None:
     sd.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(["sleep", "60"])
     try:
-        (sd / APPTAINER_PID_FILE).write_text(str(proc.pid))
+        record_pid(sd / APPTAINER_PID_FILE, proc.pid)
         # Act
         running = rt.is_running(cfg)
     finally:
@@ -1990,7 +1991,7 @@ def test_is_running_false_for_dead_pid(state_root: Path, tmp_path: Path) -> None
     sd.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(["true"])
     proc.wait(timeout=5)
-    (sd / APPTAINER_PID_FILE).write_text(str(proc.pid))
+    record_pid(sd / APPTAINER_PID_FILE, proc.pid)
     # Act
     running = rt.is_running(cfg)
     # Assert
@@ -2031,7 +2032,7 @@ def test_stop_returns_true_after_killing_live_pid(
     sd = rt._state_dir(cfg)
     sd.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(["sleep", "60"])
-    (sd / APPTAINER_PID_FILE).write_text(str(proc.pid))
+    record_pid(sd / APPTAINER_PID_FILE, proc.pid)
     try:
         # Act
         ok = rt.stop(cfg)
@@ -2054,7 +2055,7 @@ def test_stop_removes_pid_file_after_killing_live_pid(
     sd = rt._state_dir(cfg)
     sd.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(["sleep", "60"])
-    (sd / APPTAINER_PID_FILE).write_text(str(proc.pid))
+    record_pid(sd / APPTAINER_PID_FILE, proc.pid)
     try:
         # Act
         rt.stop(cfg)
@@ -2079,7 +2080,7 @@ def test_stop_returns_true_for_already_dead_pid(
     sd.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(["true"])
     proc.wait(timeout=5)
-    (sd / APPTAINER_PID_FILE).write_text(str(proc.pid))
+    record_pid(sd / APPTAINER_PID_FILE, proc.pid)
     # Act
     ok = rt.stop(cfg)
     # Assert
@@ -2096,7 +2097,7 @@ def test_stop_removes_pid_file_for_already_dead_pid(
     sd.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(["true"])
     proc.wait(timeout=5)
-    (sd / APPTAINER_PID_FILE).write_text(str(proc.pid))
+    record_pid(sd / APPTAINER_PID_FILE, proc.pid)
     # Act
     rt.stop(cfg)
     # Assert

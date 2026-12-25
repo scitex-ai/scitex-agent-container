@@ -15,6 +15,17 @@ versioning follows [SemVer](https://semver.org/).
   says at its start which rule holds. The operator token is a file that `sac listen`
   writes and the `sac` command on the host reads; see `docs/spec-reference.md` for this
   and for what is not covered.
+- `sac agents list-activity` lists every agent and what it does now, also the Claude Code
+  and Codex sessions in tmux that sac did not start, on this host and its peers: state
+  (question, idle for how many minutes, unknown, working, stopped), model and effort,
+  what is left of the account's quota, last activity, host. `--json`, and `--html FILE`
+  for one self-contained page. What cannot be read is shown as `?`. It types nothing and
+  changes no agent. See `docs/list-activity.md`.
+- The page of `sac agents list-activity --html` is made for a person with a phone. Each
+  account stands once at the top with what is left; then questions, agents that stand
+  still, and the others by name. Idle for less than `--idle-after` minutes (10) is `just
+  finished`. Stopped and unreadable agents fold into one line per host. New:
+  `--lang ja`, `--timezone`, `--label NAME=TEXT` and `--except-host`.
 - `sac agents check-screens --idle-after MINUTES --idle-message FILE` tells an agent to
   go on that has finished: it stands at its empty prompt, and neither it nor one of its
   subagents wrote anything for so long. Text that somebody typed there is never touched.
@@ -236,6 +247,38 @@ versioning follows [SemVer](https://semver.org/).
   agents go by the rights of that agent. A `caller` field that names another agent, or a
   token that is not recognised, is refused with a message. A request with the host-wide
   key alone works as before.
+- Stopping a session right after its start no longer fails now and then. The processes of a
+  terminal were listed before tmux had set it up, or its systemd scope was already removed
+  when sac looked whether it was empty. sac now lists them again for up to 2 seconds, and
+  counts a removed scope as empty. It signals only a terminal that leads its own session.
+  A process that tmux moved to another scope no longer counts as ended. When a stop fails,
+  the log names the reason.
+- sac inside a container no longer says that it stopped a headless agent of the host. It
+  cannot see the processes of the host, so the agent counts as running there, the stop
+  fails, and no second one is started.
+- A move to another host (`sac agents relocate`) that ended after the handover can be
+  finished: run the same command again. It refused forever before, and also blocked a move
+  to any other host.
+- A message is typed into an agent's terminal once, also when it has to be tried again. If
+  the Enter key was lost, the next try only presses Enter. If the agent took the message
+  but the database was away, the next try writes the result and types nothing.
+- `sac dev migrate-job-names --yes` no longer installs the renamed unit when the old one could
+  not be stopped. A failed stop counts as harmless only when systemd says that the unit
+  does not run; otherwise the job stays as it was and the command fails.
+- `sac agents stop` says that an agent stopped only when it no longer runs. If its process
+  outlives the stop, the command fails, and the agent stays in the registry, so `start`
+  does not begin a second one. `--force` with an unreadable spec and `agents delete` check
+  the same.
+- A forced start (`sac agents start NAME --force`, also used when an agent restarts itself)
+  never runs a second container beside the first. A headless agent that ignored the stop
+  kept running, and both used the same conversation. Now the start waits, then ends the
+  old process, and starts nothing if that fails.
+- A pid file counts only for the process it was written for. After a reboot the number can
+  belong to another program: a headless agent then looked alive and did not start, and
+  stopping an agent, its turn bridge or its A2A server could end that other program.
+- The check whether an agent runs on another host, and the start there, refuse a host whose
+  SSH key is not in `known_hosts`. For a host outside the table of peers, or when that table
+  could not be read, any key was accepted. An unreadable table is now named in the log.
 - A message queued for a working agent (`sac agents send --queue`) is sent only while the
   input box holds that message and nothing else. Before, Enter could also send a line that
   a person had begun there. Nothing is typed while somebody scrolls in the pane: Enter

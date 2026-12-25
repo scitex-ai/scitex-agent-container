@@ -70,6 +70,7 @@ from ._apptainer_build_argv import (  # noqa: F401
 from ._apptainer_build_argv import (
     build_run_argv as _build_run_argv_impl,
 )
+from ._pid_record import is_out_of_sight, is_recorded_process, record_pid
 from ._process_exit import exited_within
 from ._shutting_down import TEARDOWN_WAIT_S, wait_for_teardown
 from .base import RuntimeBase
@@ -98,6 +99,7 @@ class ApptainerContainerRuntime(RuntimeBase):
     """
 
     engine = "apptainer"
+    stop_grace_s = _STOP_GRACE_S
 
     # ------------------------------------------------------------------
     # argv construction
@@ -219,10 +221,16 @@ class ApptainerContainerRuntime(RuntimeBase):
         if sif_path is None:
             return False
 
-        if force and self.is_running(config):
-            self.stop(config)
-        elif self.is_running(config):
-            return False
+        if self.is_running(config):
+            if not force:
+                return False
+            if not self.stop(config):
+                logger.error(
+                    "%s: nothing was started, because the previous container is "
+                    "still running and a second one would use the same conversation",
+                    config.name,
+                )
+                return False
 
         argv = self.build_run_argv(config, state_dir=state_dir, sif_path=sif_path)
         if dry_run:
@@ -348,10 +356,20 @@ class ApptainerContainerRuntime(RuntimeBase):
                 start_new_session=True,
                 env=launch_env,
             )
-        (state_dir / APPTAINER_PID_FILE).write_text(str(proc.pid))
+        record_pid(state_dir / APPTAINER_PID_FILE, proc.pid)
         return True
 
+    def _is_out_of_sight(self, config: AgentConfig) -> bool:
+        return is_out_of_sight(self._state_dir(config) / APPTAINER_PID_FILE)
+
     def stop(self, config: AgentConfig) -> bool:
+        if self._is_out_of_sight(config):
+            logger.error(
+                "%s: this container cannot see the processes of the host, so "
+                "nothing was stopped. Run the command on the host.",
+                config.name,
+            )
+            return False
         pid = self._read_pid(config)
         if pid is None:
             return True
@@ -362,16 +380,16 @@ class ApptainerContainerRuntime(RuntimeBase):
         # The pid file goes only once the process has gone: is_running() reads
         # it, and a restart that finds it missing starts a second container on
         # the overlay the first one still has mounted.
-        if exited_within(pid, _STOP_GRACE_S):
+        if exited_within(pid, self.stop_grace_s):
             (self._state_dir(config) / APPTAINER_PID_FILE).unlink(missing_ok=True)
-        else:
-            logger.warning(
-                "%s: pid %s is still running %.0f s after SIGTERM",
-                config.name,
-                pid,
-                _STOP_GRACE_S,
-            )
-        return True
+            return True
+        logger.warning(
+            "%s: pid %s is still running %.0f s after SIGTERM",
+            config.name,
+            pid,
+            self.stop_grace_s,
+        )
+        return False
 
     def wait_for_teardown(
         self, config: AgentConfig, timeout_s: float = TEARDOWN_WAIT_S
@@ -385,6 +403,8 @@ class ApptainerContainerRuntime(RuntimeBase):
             )
 
     def is_running(self, config: AgentConfig) -> bool:
+        if self._is_out_of_sight(config):
+            return True  # unknown; "no" would start a second one
         pid = self._read_pid(config)
         if pid is None:
             return False
@@ -432,12 +452,24 @@ class ApptainerContainerRuntime(RuntimeBase):
 
     def _read_pid(self, config: AgentConfig) -> int | None:
         path = self._state_dir(config) / APPTAINER_PID_FILE
-        if not path.is_file():
+        if not path.is_file() or is_out_of_sight(path):
             return None
         try:
-            return int(path.read_text(encoding="utf-8").strip())
+            pid = int(path.read_text(encoding="utf-8").strip())
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return pid
         except (ValueError, OSError):
             return None
+        # The number is in use, but after a reboot by some other process.
+        # Apptainer renames itself "Apptainer runtime parent".
+        ours = is_recorded_process(
+            path,
+            pid,
+            lambda argv: "apptainer" in " ".join(argv).lower(),
+            log=path.with_name(APPTAINER_LOG_FILE),
+        )
+        return pid if ours else None
 
     def _image_cache_dir(self, config: AgentConfig) -> Path:
         """Per-host SIF cache. Lives under the per-agent state dir so

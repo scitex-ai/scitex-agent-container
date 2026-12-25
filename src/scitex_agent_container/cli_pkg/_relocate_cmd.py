@@ -355,6 +355,27 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
     # claim the operator never made.
     spec = yaml.safe_load(spec_path.read_text()) or {}
 
+    from ._relocate_run import exit_code_for, handed_over, run_relocation
+
+    begun = handed_over(name, to_host)
+    if begun is not None:
+        render_rich(
+            f"{name} was already handed over to {to_host}; only the end of the move "
+            f"from {begun.from_host} is missing.",
+            __name__,
+        )
+        if dry_run:
+            render_rich("--no-dry-run finishes it.", __name__)
+            return
+        outcome = run_relocation(
+            name=name,
+            spec=spec,
+            spec_path=str(spec_path),
+            from_host=begun.from_host,
+            to_host=to_host,
+        )
+        raise SystemExit(exit_code_for(outcome))
+
     declared = declared_from_spec(spec)
 
     # WHERE IT RUNS NOW comes from the STATE DB, never from the spec. The spec's
@@ -444,8 +465,6 @@ def relocate(name: str, to_host: str, dry_run: bool) -> None:
         render_rich(line, __name__)
     if dry_run:
         return
-
-    from ._relocate_run import exit_code_for, run_relocation
 
     if not where.host:
         render_rich(

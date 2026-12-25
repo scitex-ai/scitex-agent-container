@@ -270,6 +270,7 @@ def execute(
     *,
     effects: PhaseEffects,
     now: Callable[[], float],
+    save: Callable[[Relocation], object] = lambda _relocation: None,
 ) -> ExecuteOutcome:
     """Drive ``relocation`` forward from wherever its journal says it is.
 
@@ -278,6 +279,10 @@ def execute(
     a single timestamp captured up front would make a twenty-minute sequence
     look instantaneous, and the journal's whole purpose is telling a later
     reader when things happened.
+
+    ``save`` gets the journal at once when the lease has moved. A coordinator
+    that ends before that starts again from the beginning; after it, the next
+    run has to go on from here.
 
     Returns rather than raises for every expected outcome, including refusals:
     the caller needs the journal back in order to resume, and an exception
@@ -383,6 +388,8 @@ def execute(
                 ),
                 log=tuple(log),
             )
+        if is_past_no_return(current):
+            save(current)
 
     return ExecuteOutcome(
         completed=True,
