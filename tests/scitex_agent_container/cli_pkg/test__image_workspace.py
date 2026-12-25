@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -10,6 +11,11 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
+from scitex_agent_container.cli_pkg import (
+    _image_files,
+    _image_secrets,
+    _image_versions,
+)
 from scitex_agent_container.cli_pkg import _image_source_build as source_build
 from scitex_agent_container.cli_pkg import _image_workspace as workspace
 from scitex_agent_container.cli_pkg import image_group as ig
@@ -35,28 +41,57 @@ def apptainer_that_lists(tmp_path, env_save_restore):
 
 @pytest.fixture
 def recorded_build():
-    """Replace the apptainer build by one that writes a small file."""
+    """Replace the apptainer build by one that writes a small file.
+
+    The look for secrets needs a real image; here it finds none.
+    """
     calls = []
 
     def build(**arguments):
         calls.append(arguments)
         folder = arguments["output_dir"] / arguments["image_name"]
-        sif = folder / f"{arguments['image_name']}-2026-1225-040000.sif"
+        folder.mkdir(parents=True, exist_ok=True)
+        version = f"2026-1225-04000{len(calls) - 1}"
+        sif = folder / f"{arguments['image_name']}-{version}.sif"
         sif.write_bytes(b"image")
         return sif
 
-    saved = source_build._container_build
+    saved = source_build._container_build, workspace._look_for_secrets
     source_build._container_build = build
+    workspace._look_for_secrets = lambda sif, own: _image_secrets.Report(files=1)
     try:
         yield calls
     finally:
-        source_build._container_build = saved
+        source_build._container_build, workspace._look_for_secrets = saved
+
+
+def _own_list(output: Path) -> Path:
+    path = output.parent / "own.yaml"
+    path.write_text("private_packages: [ours]\n")
+    return path
 
 
 def _build(output: Path, *sources: str) -> Path:
     return workspace.build(
-        recipes_dir=ig._RECIPES_DIR, output_dir=output, trial_sources=sources
+        recipes_dir=ig._RECIPES_DIR,
+        output_dir=output,
+        trial_sources=sources,
+        own_list=_own_list(output),
     )
+
+
+def _states(output: Path) -> list[str]:
+    listed = _image_versions.load(output / workspace.IMAGE_NAME, workspace.IMAGE_NAME)
+    return [entry["state"] for entry in listed["versions"]]
+
+
+def _finds_a_key(sif, own):
+    finding = _image_secrets.Finding("private key", "/etc/key")
+    return _image_secrets.Report(files=1, findings=[finding])
+
+
+def _cannot_read(sif, own):
+    raise _image_files.ImageUnreadable("the image ends inside /etc/key")
 
 
 @pytest.mark.parametrize(
@@ -167,6 +202,7 @@ def test_an_image_that_does_not_answer_is_an_error(tmp_path, apptainer_that_list
     [
         (["base", "--trial-source", SOURCE], "only for workspace"),
         (["workspace", "--reproducible"], "not available for workspace"),
+        (["base", "--alarm"], "only for workspace"),
     ],
 )
 def test_options_that_do_not_fit_are_refused(arguments, message):
@@ -178,16 +214,118 @@ def test_options_that_do_not_fit_are_refused(arguments, message):
     assert (result.exit_code, message in result.output) == (2, True)
 
 
+def test_a_new_version_waits_for_its_verdict(
+    tmp_path, recorded_build, apptainer_that_lists
+):
+    # Arrange
+    output = tmp_path / "out"
+    # Act
+    _build(output)
+    # Assert
+    assert (_states(output), (output / "scitex-workspace.sif").exists()) == (
+        ["built"],
+        False,
+    )
+
+
+def test_a_trial_is_not_in_the_list(tmp_path, recorded_build, apptainer_that_lists):
+    # Arrange
+    output = tmp_path / "out"
+    # Act
+    _build(output, SOURCE)
+    # Assert
+    assert (_states(output), (output / "scitex-workspace-trial.sif").exists()) == (
+        [],
+        True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "why"),
+    [(_finds_a_key, "private key: /etc/key"), (_cannot_read, "ends inside /etc/key")],
+)
+def test_an_image_that_fails_the_check_is_refused(
+    tmp_path, recorded_build, apptainer_that_lists, answer, why
+):
+    # Arrange
+    workspace._look_for_secrets = answer
+    # Act
+    refusal = pytest.raises(workspace.ImageRefused, match=why)
+    # Assert
+    with refusal:
+        _build(tmp_path / "out")
+
+
+def test_a_refused_image_is_not_among_the_others(
+    tmp_path, recorded_build, apptainer_that_lists
+):
+    # Arrange
+    output = tmp_path / "out"
+    _build(output)
+    workspace._look_for_secrets = _finds_a_key
+    # Act
+    with contextlib.suppress(workspace.ImageRefused):
+        _build(output)
+    # Assert
+    assert (_states(output), len(list(output.glob("scitex-workspace/*.sif")))) == (
+        ["built"],
+        1,
+    )
+
+
+def test_without_a_list_of_own_names_nothing_is_built(
+    tmp_path, recorded_build, env_save_restore
+):
+    # Arrange
+    env_save_restore.set("HOME", str(tmp_path))
+    # Act
+    with contextlib.suppress(_image_secrets.OwnListInvalid):
+        workspace.build(recipes_dir=ig._RECIPES_DIR, output_dir=tmp_path / "out")
+    # Assert
+    assert recorded_build == []
+
+
+def _run_build(tmp_path, *arguments):
+    saved = ig._CONTAINERS_DIR
+    ig._CONTAINERS_DIR = tmp_path / "containers"
+    own = str(_own_list(ig._CONTAINERS_DIR))
+    command = ["build", "workspace", "--yes", "--no-nice", "--own-list", own]
+    try:
+        return CliRunner().invoke(ig.image_group, [*command, *arguments])
+    finally:
+        ig._CONTAINERS_DIR = saved
+
+
 def test_the_command_builds_the_workspace(
     tmp_path, recorded_build, apptainer_that_lists
 ):
     # Arrange
-    saved = ig._CONTAINERS_DIR
-    ig._CONTAINERS_DIR = tmp_path / "containers"
+    expected = [("scitex-workspace", tmp_path / "containers/scitex-workspace/new")]
     # Act
-    try:
-        CliRunner().invoke(ig.image_group, ["build", "workspace", "--yes", "--no-nice"])
-    finally:
-        ig._CONTAINERS_DIR = saved
+    _run_build(tmp_path)
     # Assert
-    assert [call["image_name"] for call in recorded_build] == ["scitex-workspace"]
+    assert [(c["image_name"], c["output_dir"]) for c in recorded_build] == expected
+
+
+def test_a_refused_image_gives_status_1_and_one_line(
+    tmp_path, recorded_build, apptainer_that_lists
+):
+    # Arrange
+    workspace._look_for_secrets = _finds_a_key
+    # Act
+    result = _run_build(tmp_path)
+    # Assert
+    assert (result.exit_code, result.stderr.count("not published")) == (1, 1)
+
+
+def test_the_alarm_command_gets_the_reason(
+    tmp_path, recorded_build, apptainer_that_lists, env_save_restore
+):
+    # Arrange
+    env_save_restore.set("SAC_EVENT_LOG", str(tmp_path / "events.jsonl"))
+    workspace._look_for_secrets = _finds_a_key
+    told = tmp_path / "told"
+    # Act
+    _run_build(tmp_path, "--alarm", "--alarm-command", f"tee {told}")
+    # Assert
+    assert "private key: /etc/key" in told.read_text()

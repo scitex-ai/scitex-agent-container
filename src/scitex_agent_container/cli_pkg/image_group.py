@@ -11,6 +11,9 @@ Verbs:
   freeze       Bake a sandbox back to an immutable SIF
   list         List installed SIF versions
   list-outdated  List images with old packages and the agents that use them
+  list-versions  List the versions of the Workspace image
+  record-verdict  Say whether a new version of it passed its trial
+  remove-ended-versions  Remove old versions of it that no project uses
   switch       Atomically switch to a different version
   rollback     Restore the previous version
   status       Unified container dashboard
@@ -21,6 +24,7 @@ Verbs:
 from __future__ import annotations
 
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 
 import click
@@ -29,6 +33,7 @@ from .. import _build_priority
 from .._logging import render_rich
 from . import (
     _image_activation_cmds,
+    _image_build_alarm,
     _image_disk_cmd,
     _image_distribute_cmd,
     _image_inventory_cmds,
@@ -40,6 +45,7 @@ from . import (
     _image_source_build,
     _image_update_cmd,
     _image_verify_secrets_cmd,
+    _image_versions_cmds,
     _image_workspace,
 )
 from ._helpers import HelpRecursiveGroup
@@ -184,6 +190,7 @@ image_group.add_command(_image_disk_cmd._legacy_disk)
 image_group.add_command(_image_activation_cmds.image_switch)
 image_group.add_command(_image_activation_cmds.image_rollback)
 image_group.add_command(_image_verify_secrets_cmd.image_verify_no_secrets)
+_image_versions_cmds.register(image_group)
 
 # Periodic remote bake (Spartan lease) + pull/verify/atomic-swap —
 # extracted to _image_remote_bake / _remote_bake_core (512-line budget).
@@ -243,6 +250,20 @@ image_group.add_command(_image_distribute_cmd.image_distribute)
     "PyPI yet, e.g. 'scitex-stats @ git+https://...@v1.4.2'. The result is "
     "named scitex-workspace-trial and is not for customers.",
 )
+@click.option(
+    "--own-list",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Only for workspace: the list of own names that must not be in the "
+    "image, as for verify-no-secrets.",
+)
+@click.option("--alarm", is_flag=True, help="Tell a person when the build fails.")
+@click.option(
+    "--alarm-command",
+    metavar="COMMAND",
+    envvar="SAC_IMAGE_ALARM_COMMAND",
+    help="With --alarm: run COMMAND with the message on its standard input. "
+    "Without it the message goes to the lead of the fleet.",
+)
 def image_build(
     layer: str,
     sandbox: bool,
@@ -252,6 +273,9 @@ def image_build(
     reproducible: bool,
     skip_verify: bool,
     trial_sources: tuple[str, ...],
+    own_list: Path | None,
+    alarm: bool,
+    alarm_command: str | None,
 ) -> None:
     """Build the :LAYER Apptainer SIF (default: base).
 
@@ -286,6 +310,8 @@ def image_build(
         raise click.UsageError("--reproducible is not available for workspace.")
     if trial_sources and not workspace:
         raise click.UsageError("--trial-source is only for workspace.")
+    if (own_list or alarm) and not workspace:
+        raise click.UsageError("--own-list and --alarm are only for workspace.")
 
     def_path = _RECIPES_DIR / _RECIPES[layer]
     if not def_path.is_file():
@@ -315,7 +341,7 @@ def image_build(
         _image_workspace.image_name(trial_sources) if workspace else f"sac-{layer}"
     )
     existing = out_dir / image_name / f"{image_name}.{'sandbox' if sandbox else 'sif'}"
-    if existing.exists():
+    if existing.exists() and (sandbox or image_name != _image_workspace.IMAGE_NAME):
         import datetime as _dt
 
         size_mb = existing.stat().st_size / (1024 * 1024) if existing.is_file() else 0
@@ -399,12 +425,19 @@ def image_build(
 
     try:
         if workspace:
-            output = _image_workspace.build(
-                recipes_dir=_RECIPES_DIR,
-                output_dir=out_dir,
-                trial_sources=trial_sources,
-                sandbox=sandbox,
+            watch = (
+                _image_build_alarm.tell_failure(image_name, alarm_command)
+                if alarm
+                else nullcontext()
             )
+            with watch:
+                output = _image_workspace.build(
+                    recipes_dir=_RECIPES_DIR,
+                    output_dir=out_dir,
+                    trial_sources=trial_sources,
+                    sandbox=sandbox,
+                    own_list=own_list,
+                )
         else:
             output = _build_layer_from_source(
                 layer=layer,
@@ -415,8 +448,9 @@ def image_build(
                 force=True,  # -y already gated above
                 bootstrap_sif=bootstrap_sif,
             )
-    except (FileNotFoundError, RuntimeError) as exc:
-        click.echo(f"error: apptainer build failed: {exc}", err=True)
+    except (OSError, RuntimeError, ValueError) as exc:
+        what = "workspace" if workspace else "apptainer"
+        click.echo(f"error: {what} build failed: {exc}", err=True)
         sys.exit(1)
     render_rich(f"[green]built[/green] {output}", __name__)
 
