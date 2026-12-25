@@ -65,7 +65,8 @@ from typing import Any
 
 import scitex_logging as slogging
 
-from .._state._claude_token_file import declared_token_file, read_token_file
+from .._account.claude_tokens import login_token_file
+from .._state._claude_token_file import read_token_file
 from ..config import AgentConfig
 
 logger = slogging.getLogger(__name__)
@@ -167,7 +168,7 @@ def resolve_successor_credential(config: AgentConfig) -> tuple[Path | None, str]
         return None, ""
 
     claude_spec = getattr(config, "claude", None)
-    token_file = declared_token_file(claude_spec)
+    token_file = login_token_file(claude_spec)
     if token_file is not None:
         # Nothing to renew or probe; an unusable file must stop us here,
         # while the running agent is still up.

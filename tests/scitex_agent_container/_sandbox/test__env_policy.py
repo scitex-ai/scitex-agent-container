@@ -131,3 +131,12 @@ def test_profile_env_refuses_another_engine_key():
     # Assert
     with pytest.raises(ValueError, match="model_key"):
         seal_profile_env(cfg, {"K2": "v"}, auth_env="K2")
+
+
+def test_a_sealed_codex_agent_keeps_the_folder_with_its_login():
+    # Arrange
+    cfg = _cfg()
+    # Act
+    names = allowed_env_names(cfg)
+    # Assert
+    assert "CODEX_HOME" in names

@@ -181,6 +181,22 @@ versioning follows [SemVer](https://semver.org/).
 - The reply of a headless agent behind an `AgentProxy` can be collected: the proxy
   forwards `GET /v1/exchanges/<id>` too. It passed on the receipt of a turn, but the
   address in it did not exist there, so a sender that waits got an error.
+- `sac agents relocate` accepts an agent with `account: NAME` when the target has the
+  renewable browser login of that account but no one-year token, as a start does. Only
+  the login of that account counts, not `~/.claude` of the target.
+- A sealed Codex agent finds its login whatever `env.model_key` names. The seal had
+  dropped `CODEX_HOME`, so Codex looked in an empty folder unless the spec allowed that
+  name itself.
+- A Claude agent with `account: NAME` starts and restarts when that account has only the
+  one-year token of `sac accounts add-token`. The start looked for a browser login, so it
+  was refused, or moved the agent to another account. Such an agent now stays on the
+  account it names, as with `token_file`. A paused account is still not used.
+- `sac agents start --dry-run`, `sac agents explain` and a restart that is refused no
+  longer change the login of a Codex agent that is running. When the spec had come to
+  name another account, they had pointed the running agent to it, where its container
+  could not read it. The login now changes only when the agent really starts.
+- A Codex agent started with `CODEX_HOME` set to the folder of a stored account no longer
+  destroys that login. sac had replaced the file by a link to itself.
 - An agent whose spec names its worktree starts again after it changed to another topic
   branch there. The start was refused with "worktree ownership conflict". Another agent's
   worktree and protected branches are refused as before.

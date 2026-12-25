@@ -40,6 +40,10 @@ work through the model's own host: web search, image generation, apps, plugins,
 remote browsing and cloud sessions (`_sandbox/_tools.py`). Checked with Codex
 0.159.2 and 0.179.0; check again after a Codex update.
 
+A Codex agent on a subscription needs no key: its login is in the folder that
+`CODEX_HOME` names, which sac always passes on. `env.model_key` must still be there;
+write `CODEX_API_KEY`, which stays unset.
+
 **Hermes and OpenCode** have not been examined for such tools. Switch them off in
 the harness's own configuration.
 

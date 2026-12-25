@@ -321,8 +321,11 @@ class ApptainerContainerRuntime(RuntimeBase):
         # only STAGED a token; activate it here, on the real start only — past
         # the dry-run return, the already-running guard and every refusal
         # above — so `explain` / `--dry-run` never rotate a live agent's token.
+        # The Codex login of the agent's home changes here for the same reason.
         from .._listen.agent_tokens import commit_agent_token
+        from ._apptainer_codex_env import prepare_codex_home
 
+        prepare_codex_home(config, state_dir)
         commit_agent_token(config.name, state_dir=state_dir)
 
         if foreground:
