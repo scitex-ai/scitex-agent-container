@@ -1,0 +1,415 @@
+"""One look at every session: close, answer or report what makes it stand still.
+
+What sac does by itself is small on purpose:
+
+* The usage-limit menu is closed with Esc, which chooses nothing, and only when
+  the account has quota again. No other key is ever sent to it: one of its
+  choices costs money.
+* A permission is never granted. A question that stands unchanged for
+  :data:`STAND_S` gets the answer "No", so that the agent can look for another way.
+* The question how to resume gets "Resume full session as-is", with the keys of
+  :mod:`..runtimes.prompts`.
+
+Directly before every key the screen is read again.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import time
+from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
+from pathlib import Path
+from typing import Any, Callable, Sequence
+
+import scitex_logging as slogging
+
+from .._ratelimit._tell import run_alarm
+from ..runtimes._pane_acceptance import is_busy
+from ..runtimes.prompts import respond_modal
+from ._memory import Record, load, memory_path, only_one, save
+from ._quota import Quota, account_of_agent, started_by_sac
+from ._read import LIMIT, OTHER, PERMISSION, RESUME, STOPPED, Question, read_screen
+from ._tmux import Screens, ScreenUnreadable
+
+logger = slogging.getLogger(__name__)
+
+STAND_S = 600.0
+REPEAT_S = 3600.0
+SETTLE_S = 12.0
+_BETWEEN_LOOKS_S = 3.0
+#: A limit menu that is back this soon is the same standstill, not a new one.
+_BACK_AGAIN_S = 1800.0
+_FORGET_S = 7 * 86400.0
+SILENT = "silent"
+
+_STANDS = {
+    LIMIT: "stands at the usage-limit menu",
+    PERMISSION: "asks for a permission, nothing was granted",
+    RESUME: "stands at the question how to resume its conversation",
+    OTHER: "stands at a question that sac does not answer",
+    STOPPED: "stopped at its usage limit, no menu is open",
+    SILENT: "is silent",
+}
+
+
+@dataclass
+class Session:
+    """One session in this look."""
+
+    name: str
+    question: Question | None = None
+    unreadable: str = ""
+    scrolled: bool = False
+    works: bool = False
+    minutes: int = 0
+    #: Why it stands, and what was or would be done.
+    details: list[str] = field(default_factory=list)
+    pressed: bool = False
+
+    @property
+    def detail(self) -> str:
+        return "; ".join(self.details)
+
+    def to_dict(self) -> dict[str, object]:
+        state = self.question.kind if self.question else "no-question"
+        return {
+            "session": self.name,
+            "state": "unreadable" if self.unreadable else state,
+            "minutes": self.minutes,
+            "detail": self.unreadable or self.detail,
+        }
+
+
+@dataclass
+class Outcome:
+    sessions: list[Session] = field(default_factory=list)
+    #: The lines of the alarm, sent or not.
+    alarm: list[str] = field(default_factory=list)
+    alarm_failed: bool = False
+    #: Another run was busy with the same server, so this one did nothing.
+    skipped: bool = False
+
+    def exit_code(self) -> int:
+        if self.alarm_failed:
+            return 1
+        return 2 if any(s.unreadable for s in self.sessions) else 0
+
+
+@dataclass
+class _Look:
+    screens: Screens
+    quota: Quota
+    account: str
+    is_agent: Callable[[str], bool]
+    agent_account: Callable[[str], str]
+    apply: bool
+    now: float
+    sleep: Callable[[float], None]
+    records: dict[str, Record]
+
+    def see(self, session: Session) -> None:
+        try:
+            screen = self.screens.read(session.name)
+        except ScreenUnreadable as exc:
+            session.unreadable = str(exc)
+            logger.warning("%s could not be read: %s", session.name, exc)
+            return
+        session.question = read_screen(screen.text)
+        session.scrolled = screen.scrolled
+        session.works = session.question is None and is_busy(screen.text)
+
+    def remember(self, session: Session) -> None:
+        """Since when the session stands at this question."""
+        record = self.records.setdefault(session.name, Record())
+        question = session.question
+        if question is None:
+            if record.kind:
+                record.was, record.over_at = record.kind, self.now
+            record.kind = record.mark = ""
+            session.minutes = 0
+            return
+        if (record.kind, record.mark) != (question.kind, question.mark):
+            back_again = (
+                not record.kind
+                and record.was == question.kind == LIMIT
+                and self.now - record.over_at < _BACK_AGAIN_S
+            )
+            if not back_again:
+                record.since = self.now
+            record.kind, record.mark = question.kind, question.mark
+        session.minutes = int(self.age(record) // 60)
+
+    def age(self, record: Record) -> float:
+        return max(0.0, self.now - record.since)
+
+    def account_of(self, session: Session) -> str:
+        # A plain session may have the name of an agent that is only defined.
+        known = self.is_agent(session.name) and self.agent_account(session.name)
+        return known or self.account
+
+    def act(self, session: Session) -> None:
+        """Do what may be done about the question, or say what would be done."""
+        question, record = session.question, self.records[session.name]
+        if question is None:
+            return
+        if question.kind in (LIMIT, STOPPED):
+            account = self.account_of(session)
+            session.details.append(self.quota.describe(account))
+            if question.kind == STOPPED or not self.quota.left(account):
+                return
+            would = "close the menu with Esc"
+        elif question.kind == PERMISSION and self.age(record) >= STAND_S:
+            would = "answer No"
+        elif question.kind == RESUME:
+            # The start of an agent answers this itself within seconds.
+            if self.is_agent(session.name) and not self.age(record):
+                return
+            would = "choose the full session"
+        else:
+            return
+        if session.scrolled:
+            session.details.append("no key was sent, somebody scrolls there")
+        elif not self.apply:
+            session.details.append(f"would {would}")
+        else:
+            try:
+                self._answer(session, question)
+            except ScreenUnreadable as exc:
+                logger.warning("no key was sent to %s: %s", session.name, exc)
+
+    def _answer(self, session: Session, question: Question) -> None:
+        if question.kind == LIMIT:
+            self._press(session, question, "Escape")
+        elif question.kind == PERMISSION:
+            self._press(session, question, question.no_key)
+        else:
+
+            def press(key: str) -> None:
+                if session.pressed:
+                    self.sleep(0.5)
+                self._press(session, question, key)
+
+            respond_modal("resume-session", press)
+
+    def _press(self, session: Session, question: Question, key: str) -> None:
+        """Press ``key`` only if exactly this question is still open."""
+        screen = self.screens.read(session.name)
+        if screen.scrolled or read_screen(screen.text) != question:
+            return
+        self.screens.press(screen, key)
+        session.pressed = True
+
+    def look_again(self, pressed: list[Session]) -> None:
+        """Do the sessions that got a key go on with their work?"""
+        self.sleep(SETTLE_S)
+        before = {session.name: self._text(session) for session in pressed}
+        self.sleep(_BETWEEN_LOOKS_S)
+        for session in pressed:
+            asked, minutes = session.question, session.minutes
+            assert asked is not None
+            self.see(session)
+            if session.unreadable:
+                continue
+            if session.question == asked:
+                session.details.append("the key that sac sent did not help")
+                continue
+            if session.question is None and not session.works:
+                session.works = before[session.name] != self._text(session)
+            self.remember(session)
+            goes_on = "it works" if session.works else "it does not work yet"
+            done = f"sac answered the {asked.kind}, {goes_on}"
+            session.details = [] if session.question else [done]
+            note = ""
+            if asked.kind == PERMISSION:
+                note = f"sac answered No to a permission question after {minutes} min"
+            elif asked.kind == LIMIT and not session.works:
+                note = "sac closed the usage-limit menu, but it does not work yet"
+            record = self.records[session.name]
+            record.note = note or record.note
+
+    def _text(self, session: Session) -> str:
+        try:
+            return self.screens.read(session.name).text
+        except ScreenUnreadable:
+            return ""
+
+
+def _silent_minutes(
+    name: str, pattern: str, max_minutes: float, record: Record, now: float
+) -> int | None:
+    """The age of the status file of a session when it is over the limit."""
+    try:
+        written = Path(pattern.replace("{name}", name)).expanduser().stat().st_mtime
+    except OSError:
+        return None
+    # A session that has just come back from a menu gets time to report.
+    minutes = (now - max(written, record.over_at)) / 60
+    return int(minutes) if minutes > max_minutes else None
+
+
+def _line(
+    session: Session, record: Record, urgent: bool, now: float
+) -> tuple[str, Callable[[], None]] | None:
+    """What a person must hear about this session now, and how to note it down."""
+    parts: list[str] = []
+    done: dict[str, Any] = {}
+    if record.note and now - record.note_told_at >= REPEAT_S:
+        parts.append(record.note)
+        done |= {"note": "", "note_told_at": now}
+    if session.question:
+        kind = session.question.kind
+        long_enough = urgent or now - record.since >= STAND_S
+        if long_enough and now - record.told_at >= REPEAT_S:
+            text = f"{_STANDS[kind]} ({session.minutes} min)"
+            parts.append(f"{text}, {session.detail}" if session.details else text)
+            done |= {"told_at": now, "open": kind}
+    elif record.open:
+        if record.open == SILENT:
+            parts.append("writes its status again")
+        elif session.works:
+            parts.append("works again")
+        else:
+            parts.append("the question is gone, it is not busy now")
+        done["open"] = ""
+    if not parts:
+        return None
+
+    def note_down() -> None:
+        for key, value in done.items():
+            setattr(record, key, value)
+
+    return f"{session.name}: {'; '.join(parts)}", note_down
+
+
+def check_screens(
+    patterns: Sequence[str],
+    *,
+    screens: Screens | None = None,
+    account: str = "",
+    apply: bool = False,
+    alarm_command: str = "",
+    report_age_file: str = "",
+    report_age_max: float = 0.0,
+    quota: Quota | None = None,
+    is_agent: Callable[[str], bool] = started_by_sac,
+    agent_account: Callable[[str], str] = account_of_agent,
+    memory: Path | None = None,
+    now: float | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Outcome:
+    """Look at every session whose name matches one of ``patterns``.
+
+    Without ``apply`` nothing is pressed, sent or written down. Raises
+    :class:`ScreenUnreadable` when tmux does not even list its sessions.
+    """
+    screens = screens or Screens()
+    memory = memory or memory_path(screens.socket_name)
+
+    def run() -> Outcome:
+        look = _Look(
+            screens=screens,
+            quota=quota or Quota(),
+            account=account,
+            is_agent=is_agent,
+            agent_account=agent_account,
+            apply=apply,
+            now=time.time() if now is None else now,
+            sleep=sleep,
+            records=load(memory),
+        )
+        told = _look_at_all(look, patterns, report_age_file, report_age_max)
+        if apply:
+            told.tell(look, memory, alarm_command)
+        return told.outcome
+
+    if not apply:
+        return run()
+    with only_one(memory) as alone:
+        return run() if alone else Outcome(skipped=True)
+
+
+@dataclass
+class _Findings:
+    outcome: Outcome
+    note_down: list[Callable[[], None]] = field(default_factory=list)
+
+    def tell(self, look: _Look, memory: Path, alarm_command: str) -> None:
+        """Keep what was seen, then send the alarm and keep that it was sent."""
+        save(memory, _worth_keeping(look))
+        if not (self.outcome.alarm and alarm_command):
+            return
+        try:
+            run_alarm(alarm_command, "\n".join(self.outcome.alarm) + "\n")
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            # Nothing is noted down, so the next look sends it again.
+            logger.error("the alarm command failed, nobody was told: %s", exc)
+            self.outcome.alarm_failed = True
+            return
+        for note_down in self.note_down:
+            note_down()
+        save(memory, _worth_keeping(look))
+
+
+def _worth_keeping(look: _Look) -> dict[str, Record]:
+    def fresh(record: Record) -> bool:
+        last = max(record.over_at, record.told_at, record.note_told_at)
+        return look.now - last < _FORGET_S
+
+    return {
+        name: record
+        for name, record in look.records.items()
+        if record.kind or record.open or record.note or fresh(record)
+    }
+
+
+def _look_at_all(
+    look: _Look, patterns: Sequence[str], age_file: str, age_max: float
+) -> _Findings:
+    def watched(name: str) -> bool:
+        return any(fnmatchcase(name, pattern) for pattern in patterns)
+
+    names = look.screens.names()
+    outcome = Outcome([Session(name) for name in names if watched(name)])
+    for session in outcome.sessions:
+        look.see(session)
+        if not session.unreadable:
+            look.remember(session)
+            look.act(session)
+    pressed = [session for session in outcome.sessions if session.pressed]
+    if pressed:
+        look.look_again(pressed)
+
+    findings = _Findings(outcome)
+    for session in outcome.sessions:
+        if session.unreadable:
+            continue
+        record = look.records[session.name]
+        kind = session.question.kind if session.question else ""
+        urgent = kind == PERMISSION or (
+            kind in (LIMIT, STOPPED)
+            and look.quota.nothing_left(look.account_of(session))
+        )
+        if not kind and age_file:
+            silent = _silent_minutes(session.name, age_file, age_max, record, look.now)
+            if silent is not None:
+                session.question, session.minutes, urgent = (
+                    Question(SILENT),
+                    silent,
+                    True,
+                )
+                session.details = ["its status file is that old"]
+        line = _line(session, record, urgent, look.now)
+        if line:
+            outcome.alarm.append(line[0])
+            findings.note_down.append(line[1])
+    for name in [n for n in look.records if watched(n) and n not in names]:
+        if look.records[name].open:
+            outcome.alarm.append(f"{name}: its session is gone")
+            findings.note_down.append(lambda name=name: look.records.pop(name))
+        else:
+            del look.records[name]
+    return findings
+
+
+__all__ = ["Outcome", "Session", "check_screens"]

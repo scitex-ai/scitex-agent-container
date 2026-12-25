@@ -1,0 +1,72 @@
+"""Read the sessions of one tmux server and press keys in them."""
+
+from __future__ import annotations
+
+import subprocess
+from dataclasses import dataclass
+
+from .._runners._tmux._target import exact_target
+from .._runners._tmux._tmux_probe import list_sessions_activity
+
+_TIMEOUT_S = 10
+
+
+class ScreenUnreadable(RuntimeError):
+    """tmux did not answer for this session or for the whole server."""
+
+
+@dataclass(frozen=True)
+class Screen:
+    """What the active pane of a session shows."""
+
+    text: str
+    pane: str
+    #: Somebody scrolls there (tmux copy mode): keys would not reach the program.
+    scrolled: bool = False
+
+
+@dataclass(frozen=True)
+class Screens:
+    """The tmux server ``tmux -L socket_name``; the default one without a name."""
+
+    socket_name: str | None = None
+
+    def _tmux(self, *args: str) -> str:
+        # -u: without a UTF-8 locale (a systemd unit) tmux would print "_" for signs.
+        server = ["-u", *(["-L", self.socket_name] if self.socket_name else [])]
+        try:
+            done = subprocess.run(
+                ["tmux", *server, *args],
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=_TIMEOUT_S,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ScreenUnreadable(f"tmux: {type(exc).__name__}") from exc
+        if done.returncode:
+            raise ScreenUnreadable(done.stderr.strip() or f"tmux: {done.returncode}")
+        return done.stdout
+
+    def names(self) -> list[str]:
+        sessions = list_sessions_activity(socket_name=self.socket_name)
+        if sessions is None:
+            raise ScreenUnreadable("tmux did not list its sessions")
+        return sorted(sessions)
+
+    def read(self, session: str) -> Screen:
+        at = ["-t", exact_target(session)]
+        head, _, text = self._tmux(
+            *["display-message", "-p", *at, "#{pane_id} #{pane_in_mode}", ";"],
+            *["capture-pane", "-p", "-J", *at],
+        ).partition("\n")
+        pane, _, mode = head.partition(" ")
+        if not pane.startswith("%"):
+            raise ScreenUnreadable(f"tmux answered {head!r}")
+        return Screen(text, pane, scrolled=mode not in ("", "0"))
+
+    def press(self, screen: Screen, key: str) -> None:
+        self._tmux("send-keys", "-t", screen.pane, key)
+
+
+__all__ = ["Screen", "ScreenUnreadable", "Screens"]
