@@ -362,6 +362,7 @@ def agent_start(
                 allow_active_turn_kill=False,
                 managed_turn_probe=managed_turn_probe,
                 stop_instance_resolver=stop_instance_resolver,
+                replaced_next=True,
             )
             forced_stop = True
             # Small grace period so the previous container is fully torn

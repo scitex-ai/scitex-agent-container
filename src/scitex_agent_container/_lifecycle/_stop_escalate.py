@@ -73,6 +73,7 @@ __all__ = [
     "ensure_previous_runtime_down",
     "escalate_to_sigkill",
     "long_lived_pid",
+    "raise_if_still_running",
 ]
 
 # How long to wait for the runtime to read as stopped AFTER SIGKILL.
@@ -137,6 +138,21 @@ def long_lived_pid(runtime: Any, config: AgentConfig) -> int | None:
         )
         return None
     return pid
+
+
+def raise_if_still_running(name: str, config: AgentConfig, runtime: Any) -> None:
+    """Refuse to report a stop while the runtime still sees its process."""
+    if not runtime.is_running(config):
+        return
+    pid = long_lived_pid(runtime, config)
+    raise StopEscalationError(
+        f"{name!r} is still running after the stop"
+        + (f" (pid {pid})" if pid is not None else "")
+        + ". It stays registered. It may still be shutting down: try again in a "
+        f"minute, or end it with\n  sac agents restart {name} -y",
+        name=name,
+        pid=pid,
+    )
 
 
 def _send_sigkill(pid: int, *, kill_fn: Callable[[int, int], None]) -> bool:

@@ -181,6 +181,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac agents stop` says that an agent stopped only when it no longer runs. If its process
+  outlives the stop, the command fails, and the agent stays in the registry, so `start`
+  does not begin a second one. `--force` with an unreadable spec and `agents delete` check
+  the same.
 - A forced start (`sac agents start NAME --force`, also used when an agent restarts itself)
   never runs a second container beside the first. A headless agent that ignored the stop
   kept running, and both used the same conversation. Now the start waits, then ends the
