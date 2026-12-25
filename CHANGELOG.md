@@ -144,6 +144,16 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A start task that fails no longer leaves Python's message "Future exception was never
+  retrieved" behind. It came at some later moment, once in the middle of JSON output.
+- The dialogs of Claude Code are recognised whatever their capitals. Newer versions write
+  "enter to confirm", so a start with a long conversation waited at "Resume from summary /
+  Resume full session" until somebody answered.
+- `sac agents restart`, and the move to another account at a usage limit, prove the source
+  of the spec before they stop the agent. A refusal used to come after the stop and left
+  the agent down.
+- `sac agents resume-rate-limited --switch-account` starts an agent again that a failed move
+  left down. The next runs used to skip it, because it had no session any more.
 - The agent image needs scitex-stats 1.4.2 or newer: older versions compute wrong
   p-values. It also needs figrecipe 0.57.2, scitex-session 0.9.3, scitex-live-paper
   0.5.72 and scitex-writer 2.60.2. Before, a package index that was some minutes old

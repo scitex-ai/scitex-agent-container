@@ -21,6 +21,7 @@ import asyncio
 import functools
 import json
 import os
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -181,6 +182,34 @@ def test_resident_openai_daemon_records_harness_returned_when_session_refuses(
     rec = read_exit_record(tmp_path / "ag-oa-hr")
     # Assert
     assert rec is not None and rec["reason"] == EXIT_HARNESS_RETURNED
+
+
+_FAILED_START_TASK = """
+import asyncio, gc, pathlib, sys
+from scitex_agent_container._runners import session_daemon
+
+async def driver(name, state_dir, *, inbox, **_):
+    (await inbox.get()).response.set_exception(RuntimeError("no auth"))
+
+asyncio.run(session_daemon.run_session_daemon(
+    "ag-late", turn_driver=driver, residency="resident",
+    state_root=pathlib.Path(sys.argv[1]), tick_seconds=0.01, mission="boot"))
+gc.collect()
+"""
+
+
+def test_a_failed_start_task_leaves_no_late_asyncio_message(tmp_path: Path) -> None:
+    # Arrange: the message came whenever Python cleaned up, once inside the
+    # JSON output of a later command. A process of its own, because pytest
+    # keeps logged errors, and with them the future, until the test is over.
+    command = [sys.executable, "-c", _FAILED_START_TASK, str(tmp_path)]
+    # Act
+    done = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    # Assert
+    assert ("harness-returned" in done.stderr, "never retrieved" in done.stderr) == (
+        True,
+        False,
+    ), done.stderr
 
 
 def test_resident_openai_daemon_records_crashed_when_send_raises(

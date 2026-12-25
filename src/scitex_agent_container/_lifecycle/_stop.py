@@ -581,6 +581,12 @@ def agent_restart(
             session_override=session_override,
         )
 
+    # The start leg proves the spec's source first of all. Prove it now, so that
+    # a refusal leaves the old process running.
+    from ._start_preflight import _check_spec_source_drift_at_launch
+
+    _check_spec_source_drift_at_launch(config_path, name, None)
+
     # The start leg writes this store and refuses when the database lacks a
     # column. Open it now, so that refusal comes while the agent still runs.
     from .._state.state_store_acl_policy_store import open_policy_store

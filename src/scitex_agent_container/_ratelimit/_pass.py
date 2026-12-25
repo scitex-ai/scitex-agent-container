@@ -285,6 +285,7 @@ def resume_pass(
         real_move,
         report_one_account,
     )
+    from ._left_down import LeftDown
     from ._limit_age import real_limit_age
     from ._modelcap import observe_model_cap
     from ._switch import real_switch
@@ -450,7 +451,8 @@ def resume_pass(
         wake = resume_fn
         if switch_account:
             woken = budget.history.get(name, []) if budget is not None else []
-            move = decide_move(
+            left_down = LeftDown(history_file.with_name("account-moves-open.json"))
+            move = left_down.decide(name, decision, session_present) or decide_move(
                 config,
                 decision,
                 find_account or find_free_account,
@@ -460,7 +462,7 @@ def resume_pass(
             if move is not None:
                 decision = move
                 if move.reason == MOVE:
-                    wake = move_fn or real_move
+                    wake = left_down.noting(move_fn or real_move)
 
         if decision.verdict is not Verdict.RESUME:
             reports.append(

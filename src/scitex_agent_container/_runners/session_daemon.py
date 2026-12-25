@@ -263,7 +263,7 @@ async def run_session_daemon(
         ),
     )
 
-    from ._session_inbox import ShutdownEnvelope, TurnEnvelope, make_inbox
+    from ._session_inbox import ShutdownEnvelope, TurnEnvelope, make_inbox, unattended
 
     inbox: asyncio.Queue = make_inbox()
     convo_task: asyncio.Task | None = None
@@ -351,7 +351,7 @@ async def run_session_daemon(
                 response=loop.create_future(),
                 exit_after=print_stream or declared_oneshot,
             )
-            await inbox.put(mission_env)
+            await inbox.put(unattended(mission_env))
         convo_task = asyncio.create_task(
             turn_driver(
                 name,
