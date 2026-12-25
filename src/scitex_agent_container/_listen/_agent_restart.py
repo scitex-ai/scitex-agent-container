@@ -47,6 +47,7 @@ from starlette.responses import JSONResponse
 
 from .._sac_binary import SacBinaryNotFoundError, sac_binary
 from ._acl import check_lineage_acl, deny_response
+from ._agent_name import checks_agent_name
 from ._request_caller import resolve_request_caller
 
 __all__ = ["agent_restart"]
@@ -147,6 +148,7 @@ def _spawn_detached(argv: list[str], *, env: dict[str, str]) -> None:
     )
 
 
+@checks_agent_name
 async def agent_restart(
     request: Request, *, manage_gate=check_lineage_acl
 ) -> JSONResponse:

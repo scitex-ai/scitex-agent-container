@@ -21,10 +21,12 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from .._runners._session_state import state_dir_for
+from ._agent_name import checks_agent_name
 
 __all__ = ["agent_delete"]
 
 
+@checks_agent_name
 async def agent_delete(request: Request) -> JSONResponse:
     """DELETE /agents/<name> — stop the agent.
 

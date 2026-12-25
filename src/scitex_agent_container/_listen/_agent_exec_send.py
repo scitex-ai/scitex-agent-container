@@ -19,6 +19,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from .._runners._session_state import state_dir_for
+from ._agent_name import checks_agent_name
 from ..config import load_config
 from ..config._resolve import resolve_config
 from ._forward import forward_exchange_from_live_runner, forward_to_live_runner
@@ -80,6 +81,7 @@ def _find_claude_binary() -> str:
     return found
 
 
+@checks_agent_name
 async def agent_send(request: Request) -> Response:
     """POST /agents/<name>/send.
 
@@ -220,6 +222,7 @@ async def agent_send(request: Request) -> Response:
     )
 
 
+@checks_agent_name
 async def agent_exchange(request: Request) -> Response:
     """Proxy a canonical exchange lookup for an in-SIF send client."""
     name = request.path_params["name"]

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
+from ._agent_name import checks_agent_name
 
 
 def _sse_frame(event: str | None, data: str) -> bytes:
@@ -111,6 +112,7 @@ async def _stream_tail(
                 raise
 
 
+@checks_agent_name
 async def agent_tail(request: Request) -> Response:
     name = request.path_params["name"]
     # PR-3 — lineage-scoped ACL gate. ``authenticated_node`` was the

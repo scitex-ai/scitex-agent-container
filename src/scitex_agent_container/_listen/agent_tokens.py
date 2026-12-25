@@ -63,7 +63,6 @@ import hashlib
 import hmac
 import json
 import os
-import re
 import secrets
 import time
 from pathlib import Path
@@ -71,6 +70,7 @@ from typing import Any
 
 from .._logging import get_logger
 from .._runtime_paths import runtime_base_dir
+from ._agent_name import is_agent_name
 
 #: Env var that carries the per-agent token into the container. The name is
 #: secret-shaped on purpose (``*_TOKEN``) so the apptainer secret lift moves
@@ -83,9 +83,6 @@ AGENT_TOKEN_HEADER = "X-SAC-Agent-Token"
 _REGISTRY_SUBDIR = ".agent-tokens"
 _PENDING_SUBDIR = "secret-env"
 _PENDING_FILENAME = "agent.token.pending"
-
-# Agent names become file names here; refuse anything that could traverse.
-_SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 logger = get_logger(__name__)
 
@@ -106,7 +103,7 @@ def token_sha256(token: str) -> str:
 
 
 def _record_path(name: str, registry_dir: Path | None) -> Path:
-    if not isinstance(name, str) or not _SAFE_NAME.match(name):
+    if not is_agent_name(name):  # names become file names here
         raise ValueError(f"agent name {name!r} is not usable as a token record name")
     base = registry_dir if registry_dir is not None else default_registry_dir()
     return Path(base) / f"{name}.json"

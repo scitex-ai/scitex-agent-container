@@ -181,6 +181,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac listen` accepts only plain agent names: letters, digits, `.`, `_` and `-`, a letter
+  or digit first, no `..`. Other names get status 400. An agent may replace an existing
+  definition only if it created that agent; the operator on the host may as before.
 - When a request to `sac listen` carries an agent's own token, starting and restarting
   agents go by the rights of that agent. A `caller` field that names another agent, or a
   token that is not recognised, is refused with a message. A request with the host-wide

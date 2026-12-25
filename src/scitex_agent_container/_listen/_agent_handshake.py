@@ -39,6 +39,7 @@ from ._handshake_observation import (
     require_observation_time,
     server_verification_time,
 )
+from ._agent_name import checks_agent_name
 
 
 def _host(request):
@@ -213,6 +214,7 @@ def _final_response(exchange_id, contract, values, *, observed_at):
     return JSONResponse(result)
 
 
+@checks_agent_name
 async def agent_handshake_start(request, *, dependencies=None):
     """POST: request one server-issued challenge; no client-selected identity."""
     name = request.path_params["name"]
@@ -293,6 +295,7 @@ async def agent_handshake_start(request, *, dependencies=None):
         return JSONResponse({"error": str(exc)}, status_code=400)
 
 
+@checks_agent_name
 async def agent_handshake_ack(request, *, dependencies=None):
     """POST: observe model-authored ACK for one already issued server exchange."""
     name = request.path_params["name"]
@@ -360,6 +363,7 @@ async def agent_handshake_ack(request, *, dependencies=None):
         return JSONResponse({"error": "No matching issued handshake."}, status_code=404)
 
 
+@checks_agent_name
 async def agent_handshake_status(request, *, dependencies=None):
     """GET: source-observe proof; acceptance/ACK alone can never finalize 200."""
     name = request.path_params["name"]

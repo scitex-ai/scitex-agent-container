@@ -28,6 +28,7 @@ from ._agent_exec_liveness import (
     post_ack_timeout_from_env,
 )
 from ._agent_exec_send import _find_claude_binary, agent_exchange, agent_send
+from ._agent_name import refuse_agent_name
 from ._inline_spec import materialize_inline_spec
 from ._request_caller import resolve_request_caller
 
@@ -79,6 +80,9 @@ async def agents_start(request: Request, *, spawn_gate=check_spawn) -> JSONRespo
         return JSONResponse(
             {"error": "missing or empty 'name' string"}, status_code=400
         )
+    bad_name = refuse_agent_name(name)
+    if bad_name is not None:
+        return bad_name
 
     # WI-2 spawn-permission gate.
     caller = body.get("caller")

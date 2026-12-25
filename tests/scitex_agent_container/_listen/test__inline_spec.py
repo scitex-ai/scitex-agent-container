@@ -318,3 +318,49 @@ class TestMaterializeStartupCommandsLintWireIn:
         result = materialize_inline_spec("alpha", spec, overwrite=False)
         # Assert
         assert result is None
+
+
+class TestReplacingADefinitionAsksForItsCreator:
+    """``overwrite`` by an agent: only the agent that made ``name`` may do it."""
+
+    @staticmethod
+    def _replace(home_root: Path, *, caller, creator):
+        """Put a definition in place, then try to replace it as ``caller``."""
+        folder = home_root / ".scitex" / "agent-container" / "agents" / "alpha"
+        folder.mkdir(parents=True)
+        (folder / "spec.yaml").write_text("original: true\n", encoding="utf-8")
+        answer = materialize_inline_spec(
+            "alpha",
+            _valid_spec(),
+            overwrite=True,
+            caller=caller,
+            creator_of=lambda name: creator,
+        )
+        kept = "original" in (folder / "spec.yaml").read_text(encoding="utf-8")
+        return answer, kept
+
+    @pytest.mark.parametrize("creator", [None, "boss", "alpha"])
+    def test_another_agent_leaves_it_as_it_was(self, home_root: Path, creator):
+        # Arrange
+        caller = "limited"
+        # Act
+        _, kept = self._replace(home_root, caller=caller, creator=creator)
+        # Assert
+        assert kept is True
+
+    def test_another_agent_gets_an_acl_answer(self, home_root: Path):
+        # Arrange
+        caller = "limited"
+        # Act
+        answer, _ = self._replace(home_root, caller=caller, creator="boss")
+        # Assert
+        assert (answer.status_code, _body(answer)["kind"]) == (403, "acl_deny")
+
+    @pytest.mark.parametrize("caller", ["boss", None])
+    def test_creator_and_operator_replace_it(self, home_root: Path, caller):
+        # Arrange
+        creator = "boss"
+        # Act
+        _, kept = self._replace(home_root, caller=caller, creator=creator)
+        # Assert
+        assert kept is False
