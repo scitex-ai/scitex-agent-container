@@ -170,6 +170,14 @@ versioning follows [SemVer](https://semver.org/).
   saved interactive figures, and today's versions of the other SciTeX packages.
 - When the database lacks a column or table, `sac agents start` says what is missing,
   which command adds it and who may run it, instead of printing a traceback.
+- The database upgrade has a command of its own,
+  `python -m scitex_agent_container._state._store_upgrade`. It ends with status 0 when
+  sac's tables are up to date, also when a store has no tables yet or belongs to a role
+  that this login may not read; it names both. It works for a login that inherits the
+  owner's rights without being allowed to `SET ROLE`, and waits at most 2 seconds for a
+  lock, because everybody who needs the table waits behind it.
+- `sac listen` answers send, spawn and host_exec with status 503 and the reason when the
+  database is older than this sac. It was "500 Internal Server Error" without a word.
 - `sac agents restart` checks the policy table before it stops the agent. Before, an
   agent was stopped and then not started again when a column was missing.
 - A spec that declares `SAC_LISTEN_BEARER` in `spec.env` (any placeholder) starts its agent without the host-wide key of `sac listen`. sac used to overwrite the declared value.

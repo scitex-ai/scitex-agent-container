@@ -129,25 +129,73 @@ boundary is unclear.
 In a managed PostgreSQL (roles `scitex_store_owner` and `scitex_rw`) sac may not
 change tables. 0.48.0 needs the new column `host_programs` in `node_comms_policy`.
 Until it is there, an upgraded host starts and restarts no agent, and its listener
-answers every message with an error.
+answers every message with status 503 and the reason.
 
-Install the new release in an environment of its own and run there, once per
-database, with a login that may act as `scitex_store_owner`:
+So: the database first, then the hosts. Agents keep running meanwhile.
+
+**1. Environment.** Install the new release in an environment of its own; no host uses
+it yet:
 
 ```bash
+D=~/sac-upgrade; mkdir -p $D/src
+git -C ~/proj/scitex-agent-container archive <release tag or commit> | tar -x -C $D/src
+uv venv --python 3.12 $D/venv && uv pip install --python $D/venv/bin/python $D/src
+UPGRADE="$D/venv/bin/python -m scitex_agent_container._state._store_upgrade"
 export SCITEX_AGENT_CONTAINER_OWNER_DSN="postgresql://migration_login@db.example.org/example"
-MIGRATE="python -m scitex_dev store migrate --dsn $SCITEX_AGENT_CONTAINER_OWNER_DSN \
-  --owner-role scitex_store_owner \
-  --schema scitex_agent_container._state._store_not_ready:all_schemas"
-$MIGRATE --dry-run    # shows what is missing, changes nothing
-$MIGRATE              # adds it; a second run changes nothing
 ```
 
-Then upgrade the hosts one by one; 0.47.2 keeps working with the new column. An
-older sac reports `current` here, because it does not know the column. Until all
-hosts are upgraded, do not rename an agent that has `spec.host_programs` with the
-old version: the renamed agent loses the limit until its next start with the new
-one.
+The login needs the rights of the owner of the tables. It is enough that it inherits
+them; a login that may only `SET ROLE` to the owner works too, without an option.
+Keep the password in `~/.pgpass`, not in the address.
+
+**2. Look, change, look again:**
+
+```bash
+$UPGRADE --dry-run    # shows what is missing, changes nothing
+$UPGRADE              # adds it; takes about a second
+$UPGRADE              # a second run changes nothing: "current node_comms_policy"
+```
+
+Expected from the second command, with exit status 0, next to `current` for the others:
+
+```
+migrated node_comms_policy in public: added declared field(s) ['host_programs']
+```
+
+- `absent NAME`: that store has no tables yet. The upgrade creates none, and this is no
+  failure. In a managed database sac cannot create them at first use either; the message
+  at that moment has the command for a login that may `SET ROLE` to the owner.
+- `hidden NAME`: the tables belong to another role and this login has no rights on them.
+  They were not checked. This is no failure of the upgrade, but the store does not work
+  for this login: hand the tables to `scitex_store_owner`.
+- `FAILED`, exit status 1: nothing was changed in that store; the line says why.
+
+**The lock.** The change itself holds an exclusive lock for some milliseconds. But while
+it waits for a transaction that uses the table, everybody else waits behind it. The
+command therefore gives up after 2 seconds (`waited more than 2000 ms`) and changes
+nothing: run it again. `SCITEX_STORE_SCHEMA_LOCK_TIMEOUT_S` sets another limit. Who holds
+the table:
+
+```bash
+psql "$SCITEX_AGENT_CONTAINER_OWNER_DSN" -c "select l.pid, a.usename, l.mode from pg_locks l join pg_stat_activity a using (pid) where l.relation='node_comms_policy_rows'::regclass"
+```
+
+A program that keeps one connection open over the change can log `cached plan must not
+change result type` once per statement. It recovers by itself.
+
+**3. The hosts,** one by one. 0.40.0 and later keep working with the new column. Until
+all hosts are upgraded, do not rename an agent that has `spec.host_programs` with the old
+version: the renamed agent loses the limit until its next start with the new one. An
+older sac cannot run this step: it does not know the column.
+
+**Way back.** Install the old release again and leave the column. To remove it, and only
+when no host runs 0.48.0 any more (the values are lost; each start writes them again):
+
+```bash
+psql "$SCITEX_AGENT_CONTAINER_OWNER_DSN" -v ON_ERROR_STOP=1 -c "begin; set local lock_timeout='2s'; alter table node_comms_policy_rows drop column host_programs; commit"
+```
+
+`set local` matters: behind a connection pooler a plain `set` stays for other clients.
 
 ## Canonical rebuild sequence
 
