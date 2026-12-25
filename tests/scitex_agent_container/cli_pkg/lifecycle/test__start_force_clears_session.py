@@ -194,9 +194,7 @@ def _no_sleep(_seconds: float) -> None:
     return None
 
 
-def _write_spec(
-    workdir_root: Path, *, name: str = "alpha", session: str = ""
-) -> Path:
+def _write_spec(workdir_root: Path, *, name: str = "alpha", session: str = "") -> Path:
     """Write a minimal valid v3 YAML at ``<workdir_root>/<name>/spec.yaml``."""
     agent_dir = workdir_root / name
     agent_dir.mkdir(parents=True, exist_ok=True)
@@ -213,8 +211,7 @@ def _write_spec(
         "  claude:\n"
         "    model: sonnet\n"
         + (f"    session: {session}\n" if session else "")
-        +
-        "  hooks:\n"
+        + "  hooks:\n"
         "    pre_start: []\n"
         "    post_start: []\n"
         "    pre_stop: []\n"
