@@ -88,13 +88,25 @@ def is_out_of_sight(pid_file: Path) -> bool:
         return False
 
 
+def _writes_to(pid: int, log: Path) -> bool:
+    try:
+        return Path(f"/proc/{pid}/fd/1").samefile(log)
+    except OSError:
+        return False
+
+
 def is_recorded_process(
-    pid_file: Path, pid: int, is_our_command: Callable[[list[str]], bool]
+    pid_file: Path,
+    pid: int,
+    is_our_command: Callable[[list[str]], bool],
+    log: Path | None = None,
 ) -> bool:
     """True if ``pid`` is still the process that ``pid_file`` was written for.
 
     A pid file without a note comes from an older sac: then the command line
     must be ours and the process must have started before the file was written.
+    One that writes to ``log`` is ours in any case: the times mislead when the
+    clock was set since.
     Without ``/proc`` (macOS) nothing can be compared and the pid is believed.
     """
     if not Path("/proc/self/stat").exists():
@@ -110,6 +122,8 @@ def is_recorded_process(
         return noted.split()[:3] == _identity(pid, ticks).split()
     if not is_our_command(proc_argv(pid)):
         return False
+    if log is not None and _writes_to(pid, log):
+        return True
     try:
         return _started_at(ticks) <= pid_file.stat().st_mtime + _CLOCK_ROOM_S
     except OSError:

@@ -15,6 +15,7 @@ from scitex_agent_container.config import AgentConfig
 from scitex_agent_container.runtimes import _tui_turn_bridge_lifecycle as bridge
 from scitex_agent_container.runtimes import a2a_sidecar
 from scitex_agent_container.runtimes._apptainer_runtime import (
+    APPTAINER_LOG_FILE,
     APPTAINER_PID_FILE,
     ApptainerContainerRuntime,
 )
@@ -137,6 +138,24 @@ def test_a_headless_agent_started_by_an_older_sac_is_running(
     _write_old_file(tmp_path / APPTAINER_PID_FILE, proc.pid)
     # Act
     running = runtime.is_running(CONFIG)
+    # Assert
+    assert running is True
+
+
+def test_an_older_headless_agent_is_running_also_when_the_clock_was_set(
+    runtime, tmp_path
+):
+    # Arrange -- by the clock of today the process started after its pid file.
+    with open(tmp_path / APPTAINER_LOG_FILE, "w") as log:
+        proc = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(60)", "apptainer"],
+            stdout=log,
+        )
+    _write_old_file(tmp_path / APPTAINER_PID_FILE, proc.pid, age_s=3600)
+    # Act
+    running = runtime.is_running(CONFIG)
+    proc.kill()
+    proc.wait()
     # Assert
     assert running is True
 

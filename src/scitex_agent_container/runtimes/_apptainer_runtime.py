@@ -464,7 +464,10 @@ class ApptainerContainerRuntime(RuntimeBase):
         # The number is in use, but after a reboot by some other process.
         # Apptainer renames itself "Apptainer runtime parent".
         ours = is_recorded_process(
-            path, pid, lambda argv: "apptainer" in " ".join(argv).lower()
+            path,
+            pid,
+            lambda argv: "apptainer" in " ".join(argv).lower(),
+            log=path.with_name(APPTAINER_LOG_FILE),
         )
         return pid if ours else None
 
