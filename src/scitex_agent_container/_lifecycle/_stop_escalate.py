@@ -270,6 +270,8 @@ def ensure_previous_runtime_down(
       1. Poll ``is_running`` for ``timeout_s`` (the SIGTERM grace the
          preceding ``agent_stop`` opened).
       2. Still up → SIGKILL the long-lived pid, poll again for ``settle_s``.
+         Not if the agent has ended and its container only unmounts: that is
+         waited for, or raises ``PreviousContainerShuttingDown``.
       3. STILL up → raise, loudly, with a remedy that works.
 
     ``timeout_s <= 0`` skips the gate entirely (legacy fixed-sleep
@@ -290,13 +292,14 @@ def ensure_previous_runtime_down(
     factory = runtime_factory or _get_runtime
     runtime = factory(config)
 
-    # An agent that has ended needs no SIGKILL, only time to unmount.
+    # An agent that has ended needs no SIGKILL, only time to unmount. It may end
+    # during the grace, so ask before it and again after it.
     wait_for_teardown = getattr(runtime, "wait_for_teardown", None)
-    if wait_for_teardown is not None:
-        wait_for_teardown(config)
-
-    if _poll_until_stopped(runtime, config, sleep_fn=sleep_fn, timeout_s=timeout_s):
-        return
+    for grace_s in (timeout_s, 0.0):
+        if wait_for_teardown is not None:
+            wait_for_teardown(config)
+        if _poll_until_stopped(runtime, config, sleep_fn=sleep_fn, timeout_s=grace_s):
+            return
 
     stopped, pid = escalate_to_sigkill(
         name,

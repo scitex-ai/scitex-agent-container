@@ -149,6 +149,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A restart no longer kills a container that is unmounting when its agent ended only
+  during the 15 seconds the restart waits. It gets the same 3 minutes as an agent
+  that ended earlier.
 - `sac agents restart NAME --engine KEY` converts the conversation on trial before it
   stops the agent. An empty or unreadable conversation, a failing converter or a
   folder without write permission now refuses while the agent still runs.
