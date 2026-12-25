@@ -27,11 +27,42 @@ sac agents check-screens 'work-*' helper --account my-account \
 - The alarm command gets plain text on standard input, one line per session. A session
   is named at most once an hour, and once more when it is over. If the command fails,
   the exit status is 1 and the next run sends the alarm again.
-- `--report-age-file '/home/me/status/{name}.md' --report-age-max 90` also names
-  sessions whose own status file is older than 90 minutes. It never acts on them. A
-  session without such a file is not named.
-- What was seen is kept in `check-screens.json` in the runtime folder of sac. A
-  damaged file means a new start.
+- What was seen is kept in `check-screens.json`, see below. A damaged file means a new
+  start.
+
+## Sessions without a sign of life
+
+`--silent-after 90` also names a session that left no trace for 90 minutes: "no sign of
+life for 95 min". It never presses a key for that. The newest trace counts:
+
+- The last entry of the session in its own Claude Code transcript, or in one of its
+  subagents. The transcript is found through the process below the tmux pane
+  (`~/.claude/sessions/<pid>.json`), for an agent of sac in the home of its container.
+  If that fails, the output says "transcript unknown" and nothing is guessed.
+- Status files that the session writes itself: `--report-age-file
+  '/home/me/status/{name}.md'`. The option may be given several times.
+
+A session may be silent for a good reason: it waits, or it has nothing to do. Leave it out
+with `--except NAME`. Sessions whose name ends in `-plain` are always left out. Menus are
+still reported for both. Without any known trace a session is not named; the output shows
+its state.
+
+## Is the watcher itself alive?
+
+Every run with `--apply` writes its time and result into
+`~/.scitex/agent-container/runtime/check-screens.json` (with `--socket NAME`:
+`check-screens-NAME.json`), under the key `last_run`, also when a session or tmux could not
+be read:
+
+```json
+{"last_run": {"at": 1800000060.0, "time": "2027-01-15T08:01:00+00:00", "exit_code": 0,
+              "sessions": 12, "unreadable": [], "alarm_lines": 0}, "sessions": {}}
+```
+
+`exit_code` is `null` while the alarm is being sent, and `error` says why tmux could not be
+read. If `at` is older than two intervals of the timer, the watcher does not run.
+
+## Limits
 
 Exit status: 0 looked at everything, 1 the alarm command failed, 2 tmux or a session
 could not be read.
@@ -41,7 +72,8 @@ It cannot see:
 - how long a session stood there before the first look;
 - windows and panes of a session that are not the active ones;
 - sessions on other hosts, of other users or on another tmux server (`--socket`);
-- a program that hangs without a question. Only the status file shows that.
+- a program that hangs without a question, unless `--silent-after` is given;
+- what a session does while one command runs for a long time: that looks silent.
 
 ## Every five minutes with systemd
 

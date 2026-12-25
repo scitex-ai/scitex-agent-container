@@ -34,17 +34,29 @@ from ._helpers import _json_flag
     "Needs --apply.",
 )
 @click.option(
-    "--report-age-file",
-    default="",
-    metavar="PATTERN",
-    help="Status file that every session writes itself, with {name} for the session.",
-)
-@click.option(
+    "--silent-after",
     "--report-age-max",
+    "silent_after",
     type=click.FloatRange(min=1),
     default=None,
     metavar="MINUTES",
-    help="Report a session as silent when its status file is older. Never acts on it.",
+    help="Report a session without a sign of life for so long: neither its transcript "
+    "nor a status file was written. Never acts on it.",
+)
+@click.option(
+    "--report-age-file",
+    "status_files",
+    multiple=True,
+    metavar="PATTERN",
+    help="Status file that a session writes itself, with {name} for the session. May "
+    "be given several times. Needs --silent-after.",
+)
+@click.option(
+    "--except",
+    "left_out",
+    multiple=True,
+    metavar="NAME",
+    help="Session that may be silent; so may every session that ends in -plain.",
 )
 @click.option(
     "--socket",
@@ -61,8 +73,9 @@ def check_screens_cmd(
     apply: bool,
     account: str,
     alarm_command: str,
-    report_age_file: str,
-    report_age_max: float | None,
+    silent_after: float | None,
+    status_files: tuple[str, ...],
+    left_out: tuple[str, ...],
     socket_name: str | None,
     as_json: bool,
 ) -> None:
@@ -91,11 +104,11 @@ def check_screens_cmd(
     Exit status: 0 looked at everything, 1 the alarm command failed, 2 tmux or
     a session could not be read.
     """
-    from .._screens import Screens, ScreenUnreadable, check_screens
+    from .._screens import Life, Screens, ScreenUnreadable, check_screens
 
-    if bool(report_age_file) != (report_age_max is not None):
-        raise click.UsageError("--report-age-file and --report-age-max go together")
-    if report_age_file and "{name}" not in report_age_file:
+    if status_files and silent_after is None:
+        raise click.UsageError("--report-age-file needs --silent-after")
+    if any("{name}" not in pattern for pattern in status_files):
         raise click.UsageError("--report-age-file needs {name} in its path")
     try:
         outcome = check_screens(
@@ -104,8 +117,9 @@ def check_screens_cmd(
             account=account,
             apply=apply,
             alarm_command=alarm_command,
-            report_age_file=report_age_file,
-            report_age_max=report_age_max or 0.0,
+            silent_after=silent_after,
+            life=Life(status_files),
+            left_out=left_out,
         )
     except ScreenUnreadable as exc:
         click.echo(f"tmux could not be read: {exc}", err=True)

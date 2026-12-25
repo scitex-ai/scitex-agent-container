@@ -1,4 +1,8 @@
-"""What the last looks saw: a small JSON file in the runtime folder of sac."""
+"""What the last looks saw: a small JSON file in the runtime folder of sac.
+
+``{"last_run": {...}, "sessions": {NAME: Record}}``. ``last_run`` lets another
+watcher see that this one lives.
+"""
 
 from __future__ import annotations
 
@@ -53,21 +57,23 @@ def _record(raw: dict) -> Record:
 
 
 def load(path: Path) -> dict[str, Record]:
-    """The records; a missing or damaged file means a new start."""
+    """The records; a missing, old or damaged file means a new start."""
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-        return {str(name): _record(entry) for name, entry in raw.items()}
+        return {str(name): _record(entry) for name, entry in raw["sessions"].items()}
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError, TypeError, AttributeError, RecursionError) as exc:
-        logger.warning("%s is damaged, starting again without it: %s", path, exc)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
+        logger.warning("%s is old or damaged, starting again without it: %r", path, exc)
         return {}
 
 
-def save(path: Path, records: dict[str, Record]) -> None:
+def save(path: Path, records: dict[str, Record], last_run: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}-{os.getpid()}")
-    text = json.dumps({n: asdict(r) for n, r in records.items()}, ensure_ascii=False)
+    sessions = {name: asdict(record) for name, record in records.items()}
+    content = {"last_run": last_run, "sessions": sessions}
+    text = json.dumps(content, ensure_ascii=False)
     temporary.write_text(text, encoding="utf-8")
     temporary.replace(path)
 

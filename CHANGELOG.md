@@ -13,8 +13,9 @@ versioning follows [SemVer](https://semver.org/).
   has quota again, a permission question is reported at once and answered "No" after 10
   minutes (never "Yes"), and the question after a restart gets the full session.
   `--alarm-command` gets one text for all sessions, each named at most once an hour and
-  once when it works again. `--report-age-file` also names sessions that stopped
-  writing their own status file. No AI model is needed.
+  once when it works again. `--silent-after MINUTES` also names sessions without a
+  sign of life in their own transcript or status files. Each run is noted under
+  `last_run` in `check-screens.json`. No AI model is needed.
 - `sac agents resume-rate-limited --switch-account --move-before-limit` moves an idle
   Claude Code agent to another account before its own is used up: when less than 10%
   of its quota is left and the account a start would take has at least 20 percentage

@@ -18,6 +18,7 @@ from __future__ import annotations
 import subprocess
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -27,6 +28,7 @@ import scitex_logging as slogging
 from .._ratelimit._tell import run_alarm
 from ..runtimes._pane_acceptance import is_busy
 from ..runtimes.prompts import respond_modal
+from ._life import IDLE_SUFFIX, Life, Signs
 from ._memory import Record, load, memory_path, only_one, save
 from ._quota import Quota, account_of_agent, started_by_sac
 from ._read import LIMIT, OTHER, PERMISSION, RESUME, STOPPED, Question, read_screen
@@ -49,7 +51,7 @@ _STANDS = {
     RESUME: "stands at the question how to resume its conversation",
     OTHER: "stands at a question that sac does not answer",
     STOPPED: "stopped at its usage limit, no menu is open",
-    SILENT: "is silent",
+    SILENT: "no sign of life",
 }
 
 
@@ -66,6 +68,9 @@ class Session:
     #: Why it stands, and what was or would be done.
     details: list[str] = field(default_factory=list)
     pressed: bool = False
+    pid: int | None = None
+    #: Minutes since each trace of life; ``None`` when not known or not asked.
+    signs: dict[str, int | None] | None = None
 
     @property
     def detail(self) -> str:
@@ -78,6 +83,7 @@ class Session:
             "state": "unreadable" if self.unreadable else state,
             "minutes": self.minutes,
             "detail": self.unreadable or self.detail,
+            "last_sign_minutes": self.signs,
         }
 
 
@@ -116,7 +122,7 @@ class _Look:
             logger.warning("%s could not be read: %s", session.name, exc)
             return
         session.question = read_screen(screen.text)
-        session.scrolled = screen.scrolled
+        session.scrolled, session.pid = screen.scrolled, screen.pid
         session.works = session.question is None and is_busy(screen.text)
 
     def remember(self, session: Session) -> None:
@@ -235,19 +241,6 @@ class _Look:
             return ""
 
 
-def _silent_minutes(
-    name: str, pattern: str, max_minutes: float, record: Record, now: float
-) -> int | None:
-    """The age of the status file of a session when it is over the limit."""
-    try:
-        written = Path(pattern.replace("{name}", name)).expanduser().stat().st_mtime
-    except OSError:
-        return None
-    # A session that has just come back from a menu gets time to report.
-    minutes = (now - max(written, record.over_at)) / 60
-    return int(minutes) if minutes > max_minutes else None
-
-
 def _line(
     session: Session, record: Record, urgent: bool, now: float
 ) -> tuple[str, Callable[[], None]] | None:
@@ -262,11 +255,13 @@ def _line(
         long_enough = urgent or now - record.since >= STAND_S
         if long_enough and now - record.told_at >= REPEAT_S:
             text = f"{_STANDS[kind]} ({session.minutes} min)"
+            if kind == SILENT:
+                text = f"{_STANDS[kind]} for {session.minutes} min"
             parts.append(f"{text}, {session.detail}" if session.details else text)
             done |= {"told_at": now, "open": kind}
     elif record.open:
         if record.open == SILENT:
-            parts.append("writes its status again")
+            parts.append("shows signs of life again")
         elif session.works:
             parts.append("works again")
         else:
@@ -289,8 +284,9 @@ def check_screens(
     account: str = "",
     apply: bool = False,
     alarm_command: str = "",
-    report_age_file: str = "",
-    report_age_max: float = 0.0,
+    silent_after: float | None = None,
+    life: Life | None = None,
+    left_out: Sequence[str] = (),
     quota: Quota | None = None,
     is_agent: Callable[[str], bool] = started_by_sac,
     agent_account: Callable[[str], str] = account_of_agent,
@@ -299,6 +295,9 @@ def check_screens(
     sleep: Callable[[float], None] = time.sleep,
 ) -> Outcome:
     """Look at every session whose name matches one of ``patterns``.
+
+    ``silent_after`` minutes without a trace in ``life`` a session is named too;
+    not those in ``left_out`` and those that end in ``-plain``.
 
     Without ``apply`` nothing is pressed, sent or written down. Raises
     :class:`ScreenUnreadable` when tmux does not even list its sessions.
@@ -318,7 +317,13 @@ def check_screens(
             sleep=sleep,
             records=load(memory),
         )
-        told = _look_at_all(look, patterns, report_age_file, report_age_max)
+        silence = _Silence(silent_after, life or Life(), left_out)
+        try:
+            told = _look_at_all(look, patterns, silence)
+        except ScreenUnreadable as exc:
+            if apply:
+                save(memory, look.records, _last_run(look.now, 2, error=str(exc)))
+            raise
         if apply:
             told.tell(look, memory, alarm_command)
         return told.outcome
@@ -329,6 +334,47 @@ def check_screens(
         return run() if alone else Outcome(skipped=True)
 
 
+def _last_run(now: float, exit_code: int | None, **more: object) -> dict:
+    """What another watcher reads. ``exit_code`` is None while the run goes on."""
+    time_text = datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds")
+    return {"at": now, "time": time_text, "exit_code": exit_code, **more}
+
+
+@dataclass
+class _Silence:
+    """Which sessions left no trace for too long. Reports only."""
+
+    after: float | None
+    life: Life
+    left_out: Sequence[str]
+
+    def judge(self, session: Session, record: Record, now: float) -> bool:
+        """Note the traces of ``session``; True when it is silent."""
+        if self.after is None:
+            return False
+        signs: Signs = self.life.signs(session.name, session.pid)
+        session.signs = signs.minutes(now)
+        if session.question:
+            return False
+        ages = [
+            f"{name.replace('_', ' ')} {'unknown' if age is None else f'{age} min ago'}"
+            for name, age in session.signs.items()
+            if age is not None or name == "transcript"
+        ]
+        session.details.append(", ".join(ages))
+        if session.name.endswith(IDLE_SUFFIX) or session.name in self.left_out:
+            session.details.append("may be idle")
+            return False
+        if signs.newest is None:
+            return False
+        # A session that has just come back from a menu gets time to go on.
+        minutes = (now - max(signs.newest, record.over_at)) / 60
+        if minutes <= self.after:
+            return False
+        session.question, session.minutes = Question(SILENT), int(minutes)
+        return True
+
+
 @dataclass
 class _Findings:
     outcome: Outcome
@@ -336,9 +382,19 @@ class _Findings:
 
     def tell(self, look: _Look, memory: Path, alarm_command: str) -> None:
         """Keep what was seen, then send the alarm and keep that it was sent."""
-        save(memory, _worth_keeping(look))
-        if not (self.outcome.alarm and alarm_command):
-            return
+        seen = self.outcome.sessions
+        about = {
+            "sessions": len(seen),
+            "unreadable": [s.name for s in seen if s.unreadable],
+            "alarm_lines": len(self.outcome.alarm),
+        }
+        save(memory, _worth_keeping(look), _last_run(look.now, None, **about))
+        if self.outcome.alarm and alarm_command:
+            self._send(alarm_command)
+        last_run = _last_run(look.now, self.outcome.exit_code(), **about)
+        save(memory, _worth_keeping(look), last_run)
+
+    def _send(self, alarm_command: str) -> None:
         try:
             run_alarm(alarm_command, "\n".join(self.outcome.alarm) + "\n")
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -348,7 +404,6 @@ class _Findings:
             return
         for note_down in self.note_down:
             note_down()
-        save(memory, _worth_keeping(look))
 
 
 def _worth_keeping(look: _Look) -> dict[str, Record]:
@@ -364,7 +419,7 @@ def _worth_keeping(look: _Look) -> dict[str, Record]:
 
 
 def _look_at_all(
-    look: _Look, patterns: Sequence[str], age_file: str, age_max: float
+    look: _Look, patterns: Sequence[str], silence: _Silence
 ) -> _Findings:
     def watched(name: str) -> bool:
         return any(fnmatchcase(name, pattern) for pattern in patterns)
@@ -390,15 +445,7 @@ def _look_at_all(
             kind in (LIMIT, STOPPED)
             and look.quota.nothing_left(look.account_of(session))
         )
-        if not kind and age_file:
-            silent = _silent_minutes(session.name, age_file, age_max, record, look.now)
-            if silent is not None:
-                session.question, session.minutes, urgent = (
-                    Question(SILENT),
-                    silent,
-                    True,
-                )
-                session.details = ["its status file is that old"]
+        urgent = silence.judge(session, record, look.now) or urgent
         line = _line(session, record, urgent, look.now)
         if line:
             outcome.alarm.append(line[0])
