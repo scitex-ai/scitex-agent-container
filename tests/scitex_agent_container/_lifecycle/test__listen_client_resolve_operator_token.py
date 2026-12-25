@@ -124,8 +124,8 @@ def test_token_is_not_sent_to_another_host(host) -> None:
 def test_unusable_host_key_is_refused_without_quoting_it(host) -> None:
     # Arrange
     ensure_operator_token()
+    whole_text = "^the host-wide key of sac listen holds no usable value$"
     # Act
-    with pytest.raises(ValueError) as caught:
-        _listen_headers("secret\nmore")
     # Assert
-    assert "secret" not in str(caught.value)
+    with pytest.raises(ValueError, match=whole_text):
+        _listen_headers("secret\nmore")

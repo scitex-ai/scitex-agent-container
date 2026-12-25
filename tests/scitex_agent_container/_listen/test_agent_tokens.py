@@ -187,7 +187,6 @@ def test_link_in_place_of_the_pending_token_is_not_read(tmp_path: Path, linked):
     link.parent.mkdir(parents=True)
     link.symlink_to({"file": elsewhere / pending.name, "folder": elsewhere}[linked])
     # Act
-    with pytest.raises(ValueError) as caught:
-        stage_agent_token(state)
     # Assert
-    assert "of the host user" not in str(caught.value)
+    with pytest.raises(ValueError, match="is a link or lies in one; remove it$"):
+        stage_agent_token(state)

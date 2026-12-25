@@ -780,6 +780,8 @@ What this does not cover:
 
 - An agent whose spec mounts the runtime folder or the whole home folder, or that may
   run host commands, can read the operator token.
+- An agent that starts an agent without a recorded creator is recorded as its creator,
+  and a creator may replace the definition.
 - Messages to an agent's inbox (`message:send`, `/v1/notify`), handshakes, the
   message permissions (`/v1/acl/…`), and the lists, status and exchanges that only
   read: these go by the host-wide key.
