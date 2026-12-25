@@ -7,6 +7,8 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The agent image has `zstd` and `unar`. `unar` opens ZIP files with Japanese file names
+  written on Windows, which `unzip` turns into unreadable names.
 - `sac image build workspace` builds `scitex-workspace`, the image that customers of
   SciTeX Hub get in the Workspace console: JupyterLab, the SciTeX packages, TeX with
   Japanese fonts, and no agent program. The build stops when a package is older than

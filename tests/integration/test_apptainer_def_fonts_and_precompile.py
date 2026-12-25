@@ -26,6 +26,7 @@ def _commands(name: str) -> str:
     [
         ("apptainer-base.def", "fonts-noto-cjk"),
         ("apptainer-base.def", "fc-list :lang=ja"),
+        ("apptainer-base.def", "rsync unzip zstd unar"),
         ("apptainer-scitex.def", "python -m compileall -q -j 0 /opt/venv-sac/lib"),
         ("apptainer-scitex.def", "/opt/python-packages.txt"),
         ("apptainer-scitex.def", '"$PARTS/tex-packages.txt"'),
