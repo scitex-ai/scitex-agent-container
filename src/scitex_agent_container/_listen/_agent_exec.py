@@ -16,11 +16,13 @@ import path keeps working unchanged.
 from __future__ import annotations
 
 import asyncio
+import functools
 import os
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from .._lifecycle._off_loop import run_blocking
 from .._sac_binary import SacBinaryNotFoundError, sac_binary
 from ._acl import check_spawn, deny_response
 from ._agent_exec_liveness import (
@@ -31,6 +33,7 @@ from ._agent_exec_send import _find_claude_binary, agent_exchange, agent_send
 from ._agent_name import refuse_agent_name
 from ._inline_spec import materialize_inline_spec
 from ._request_caller import resolve_request_caller
+from ._spawn_detach import _PROBE_DISPATCH_MARGIN_S, detach_launch
 
 __all__ = [
     "_find_claude_binary",
@@ -40,7 +43,9 @@ __all__ = [
 ]
 
 
-async def agents_start(request: Request, *, spawn_gate=check_spawn) -> JSONResponse:
+async def agents_start(
+    request: Request, *, spawn_gate=check_spawn, liveness_probe=_probe_post_ack_liveness
+) -> JSONResponse:
     """POST /agents — start one or more agents.
 
     Body shapes:
@@ -259,7 +264,6 @@ async def agents_start(request: Request, *, spawn_gate=check_spawn) -> JSONRespo
     # would serialize everything for no safety gain).
     from ._credential_refresh_lock import run_brokered_launch
     from ._handler_deadline import AGENT_START_DEADLINE_S, Deadline, accepted_payload
-    from ._spawn_detach import detach_launch
 
     # DECLARED answer-by budget for the whole handler (see _handler_deadline).
     # Before this, the handler could block for as long as the credential boot
@@ -445,11 +449,16 @@ async def agents_start(request: Request, *, spawn_gate=check_spawn) -> JSONRespo
     if bounded and deadline.remaining() < env_timeout:
         probe_budget = deadline.remaining()
         truncated = True
-    liveness_failure = _probe_post_ack_liveness(
-        runtime_dir,
-        name=name,
-        timeout_s=probe_budget,
+    # Off the event loop: the probe sleeps, and the listener has to go on answering.
+    probe = functools.partial(
+        liveness_probe, runtime_dir, name=name, timeout_s=probe_budget
     )
+    try:
+        liveness_failure = await run_blocking(
+            probe, timeout_s=max(0.0, probe_budget) + _PROBE_DISPATCH_MARGIN_S
+        )
+    except asyncio.TimeoutError:  # the probe hangs: it has seen nothing
+        liveness_failure, truncated = ("unknown", ""), True
     if liveness_failure is not None and truncated:
         return JSONResponse(
             accepted_payload(name, phase="liveness", deadline_s=AGENT_START_DEADLINE_S),

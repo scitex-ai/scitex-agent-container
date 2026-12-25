@@ -181,6 +181,8 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac listen` goes on answering other requests, `/v1/health` too, while it checks that an
+  agent it has just started is up.
 - `host_exec` refuses an agent token that is not recognised. A call that only names its
   agent, without a token, still works and is in the log as `identity: claimed`;
   `listen.require_agent_tokens: true` in `config.yaml` refuses it.
