@@ -728,15 +728,16 @@ against an attacker.
 - An agent that can write its own `spec.yaml`, a permitted script, or a folder
   or link on the script's path can change what runs. An agent with the user's
   home folder mounted writable can do all of that. Mount them read-only.
-- The listener believes a `caller` name sent without an agent token. An agent
-  that leaves its token out can give another agent's name. Set
-  `SAC_HOST_EXEC_REQUIRE_AGENT_TOKEN=1` for `sac listen` to refuse that.
+- Names are taken as sent unless `listen.require_agent_tokens` is on (see `config.yaml`
+  below). Each call that only names its agent is in the log as `identity: claimed`. A
+  token that is sent but not recognised is always refused.
 - Only `POST /v1/host_exec` is covered, and so the MCP tool `host_exec_local`
   and sac's own commands that use it (`sac agents relocate`, the time limit of
   `sac agents fork --ttl`), which are refused for such an agent. NOT covered:
   - starting, restarting, stopping or deleting agents (`/agents…`). The spec of
     a new agent can name host commands in `hooks` and need not have a list.
-    `lineage.may_spawn: false` closes this only for requests that name the caller;
+    `lineage.may_spawn: false` closes this only for requests that carry the agent's
+    token or name the caller;
   - messages to other agents, which may run host commands themselves;
   - `sac host exec` and `ssh` from inside the container, if it has SSH keys;
   - `sac` started on the host itself, where nobody is asked.
@@ -750,10 +751,43 @@ Host-wide sac configuration. All keys optional; defaults shown.
 listen:
   host: 127.0.0.1        # bind interface for sac listen (loopback only)
   port: 7878             # host control-plane port
+  require_agent_tokens: false  # true: a request that acts on an agent must prove who asks
 
 a2a:
   port_range: [19000, 19999]   # range the auto-allocator picks from
 ```
+
+**`listen.require_agent_tokens`** — who asks `sac listen`:
+
+- `false` (default): names are taken as sent unless `listen.require_agent_tokens` is
+  on. A request with the host-wide key alone counts as the operator's or, if it has a
+  `caller` field, as that agent's. An agent's own token, when it is sent, decides.
+- `true`: starting, restarting, deleting, reading the transcript of, and sending to an
+  agent (`/agents…`), replacing its definition, and `POST /v1/host_exec` need an agent
+  token or the operator token. Otherwise the answer is 403 and says what to do.
+
+An agent gets its token at its start; agents started by an older version have none.
+Restart them all before you set this to `true`. The listener reads the setting at each
+request and says at its start which rule holds.
+
+The operator token is in `.operator-token/token` in the runtime folder
+(`~/.scitex/agent-container/runtime`), for the owner only. `sac listen` writes it at its
+start. The `sac` command on the host sends it by itself, to a listener on the same host;
+if it cannot read the file, it stops and says so. To change the token, delete the file and
+restart the listener. sac puts it into no container.
+
+What this does not cover:
+
+- An agent whose spec mounts the runtime folder or the whole home folder, or that may
+  run host commands, can read the operator token.
+- An agent that starts an agent without a recorded creator is recorded as its creator,
+  and a creator may replace the definition.
+- Messages to an agent's inbox (`message:send`, `/v1/notify`), handshakes, the
+  message permissions (`/v1/acl/…`), and the lists, status and exchanges that only
+  read: these go by the host-wide key.
+- The fleet page and other programs that send only the host-wide key: with `true` they
+  can no longer start, stop, restart, read or send. Neither can a listener that
+  `sac agents start --broker-self` starts inside a container.
 
 ### Skills
 

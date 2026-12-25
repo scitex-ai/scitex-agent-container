@@ -119,3 +119,18 @@ def test_git_itself_would_have_deleted_the_ignored_notes(repo: Path):
     removed = _git(repo, "worktree", "remove", str(wt))
     # Assert
     assert removed.returncode == 0
+
+
+@pytest.mark.parametrize(
+    "name", ["scratch.txt", "GITIGNORED/lessons.md"], ids=["untracked", "ignored"]
+)
+def test_files_count_also_when_git_is_told_to_hide_untracked_ones(repo: Path, name):
+    # Arrange
+    _git(repo, "config", "status.showUntrackedFiles", "no")
+    wt = _worktree(repo, "hidden")
+    (wt / name).parent.mkdir(exist_ok=True)
+    (wt / name).write_text("work\n")
+    # Act
+    clean, _reason = is_clean(str(wt))
+    # Assert
+    assert clean is False

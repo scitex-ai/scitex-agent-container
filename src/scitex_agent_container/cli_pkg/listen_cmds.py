@@ -199,6 +199,7 @@ def _do_start_listen(
             "if you have an external tunnel arranged."
         )
 
+    from .._listen.operator_token import lines_for_listener_start
     from .._listen.server import create_app
     from .._listen.tokens import default_token_path, ensure_token
 
@@ -261,6 +262,8 @@ def _do_start_listen(
 
     click.echo(f"# sac listen v1 → {host}:{port}", err=True)
     click.echo(f"# token file: {tok_path}", err=True)
+    for line in lines_for_listener_start():
+        click.echo(f"# {line}", err=True)
     # The ONLY registered liveness route is /v1/health (server.py); the
     # old /v1/sac/health string here was a non-route that 404'd.
     click.echo(f"# health: curl http://{host}:{port}/v1/health", err=True)

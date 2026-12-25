@@ -72,26 +72,18 @@ def check_lineage_acl(
     """Decide whether ``caller`` may operate on ``target`` via lineage.
 
     PR-3 Checkpoint 3 — the generalized ACL gate the DELETE,
-    STATUS, send, and tail surfaces consume so an agent can only
-    manage agents that are itself OR its lineage descendants
-    (transitively, walked via the ``lineage`` table).
+    restart and tail surfaces consume so an agent can only manage
+    agents that are itself OR its lineage descendants (transitively,
+    walked via the ``lineage`` table), or that its group may manage.
 
     Policy:
 
       * ``caller is None`` (or empty string) — administrative /
         operator path (the host-wide bearer). Always allowed. Mirrors
-        the spawn-gate's admin treatment. Read that literally when
-        reasoning about the HTTP surfaces: the DELETE and tail
-        handlers derive ``caller`` ONLY from
-        ``request.state.authenticated_node``, which the removed
-        per-node-bearer middleware was the only thing that ever set,
-        so those two routes pass ``None`` here on every request and
-        this gate admits them. It was already so before the removal —
-        the table had no rows — and this docstring now says it out
-        loud instead of implying a second, non-admin caller shape
-        that never arrived. The restart and host_exec handlers do
-        still produce a non-``None`` caller, from the request body's
-        ``caller`` field.
+        the spawn-gate's admin treatment. The HTTP routes take the
+        caller from the agent token of the request
+        (:mod:`._request_caller`); a request without one passes
+        ``None`` here, or, for restart, the body's ``caller`` field.
       * ``caller == target`` — self-management. A SAC agent
         managing its OWN runtime (e.g. ``sac agents status`` on
         itself) is always allowed regardless of lineage.

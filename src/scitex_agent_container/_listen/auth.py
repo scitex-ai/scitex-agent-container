@@ -31,7 +31,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from .agent_tokens import AGENT_TOKEN_HEADER, resolve_agent_token
+from .agent_tokens import AGENT_TOKEN_HEADER, resolve_agent_token, token_sha256
+from .operator_token import OPERATOR_TOKEN_HEADER, is_operator_token
 
 
 def _extract_bearer(request: Request) -> str | None:
@@ -65,7 +66,11 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):  # type: ignore[no-untyped-def]
         got = _extract_bearer(request)
-        authenticated = got is not None and hmac.compare_digest(got, self._token)
+        authenticated = got is not None and hmac.compare_digest(
+            # Hashes: compare_digest raises on a str with non-ASCII characters.
+            token_sha256(got),
+            token_sha256(self._token),
+        )
         # Public health stays public. Only verified host-bearer requests may
         # discover typed mutation capabilities through that same health route.
         request.state.host_bearer_authenticated = authenticated
@@ -75,6 +80,12 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
         request.state.agent_token_presented = bool(agent_token)
         request.state.authenticated_agent = (
             resolve_agent_token(agent_token) if authenticated and agent_token else None
+        )
+        # The operator token goes the same way; the handlers decide on it.
+        operator_token = request.headers.get(OPERATOR_TOKEN_HEADER, "").strip()
+        request.state.operator_token_presented = bool(operator_token)
+        request.state.authenticated_operator = bool(
+            authenticated and operator_token and is_operator_token(operator_token)
         )
         if request.url.path in self.PUBLIC_PATHS:
             return await call_next(request)

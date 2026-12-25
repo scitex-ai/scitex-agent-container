@@ -35,6 +35,7 @@ from starlette.routing import Route
 from .._runners._session_state import state_dir_for
 from .._state.registry import Registry
 from ..config._resolve import AmbiguousRegistryScope, resolve_config
+from ._agent_name import checks_agent_name, is_agent_name
 from ._nodes import Broker, NodeRegistry
 from ._store_not_ready_answer import STORE_EXCEPTION_HANDLERS
 from .auth import BearerAuthMiddleware
@@ -120,6 +121,7 @@ def _runtime_liveness(cfg, *, runtime_factory=None) -> tuple[bool, str, dict[str
     )
 
 
+@checks_agent_name
 async def agent_status(request: Request) -> JSONResponse:
     """GET /agents/<name>/status — the fleet's authoritative "does X exist".
 
@@ -348,7 +350,7 @@ async def agent_card(request: Request) -> JSONResponse:
 
     # 1) sac-managed (YAML-backed) — preserve the existing behaviour.
     try:
-        spec_path = resolve_config(name)
+        spec_path = resolve_config(name) if is_agent_name(name) else None
     except Exception:
         spec_path = None
     if spec_path is not None:

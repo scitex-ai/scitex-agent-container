@@ -21,16 +21,9 @@ and a 403. That feature is gone — nothing in ``src/`` ever minted a
 token, ``node_tokens`` held 0 rows on every fleet host, and the resolver
 middleware could only ever tag ``authenticated_node = None``.
 
-The consequence is worth stating rather than hiding, because deleting
-the feature is what made it legible: ``agent_delete`` and ``agent_tail``
-read their caller ONLY from ``request.state.authenticated_node`` — no
-body, no query parameter — so over HTTP the caller is ``None`` on every
-request and the lineage gate admits it as administrative. That was
-equally true before this file changed; the minted bearer was a fixture
-that existed nowhere but here, and it made these routes look gated
-against a caller shape production has never produced. The gate logic is
-still real and still worth covering, so it is covered where it can be
-exercised honestly: at the function.
+Today both routes take the caller from the agent token of the request;
+``test__agent_delete.py`` covers that. The gate itself is covered here, at
+the function.
 
 No mocks (PA-306); AAA + one assert (PA-307).
 """

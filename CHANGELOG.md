@@ -7,6 +7,14 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `listen.require_agent_tokens: true` in `config.yaml`: starting, restarting, deleting,
+  reading the transcript of, and sending to an agent, replacing its definition, and
+  `host_exec` need the agent's own token or the operator token. The default is `false`:
+  names are taken as sent unless `listen.require_agent_tokens` is on. Agents started by
+  an older version send no token, so restart them before you turn it on. `sac listen`
+  says at its start which rule holds. The operator token is a file that `sac listen`
+  writes and the `sac` command on the host reads; see `docs/spec-reference.md` for this
+  and for what is not covered.
 - `sac accounts check-tokens --left-over-above PERCENT --within DURATION` finds the
   accounts that still have more than that much of their weekly quota left shortly before
   its reset, when it would be lost. Each account is `left-over`, `fine` or `unknown`, also
@@ -214,6 +222,35 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- Inside a container, starting, restarting and deleting an agent, and the other requests of
+  the `sac` command to `sac listen`, send the agent's own token, as `host_exec` does. An
+  agent started by an older version has no token; its requests go out as before.
+- The session-start hook that removes old worktrees keeps a worktree that holds ignored
+  files other than caches, such as notes under `GITIGNORED/` or a `.env`, and one that a
+  process works in.
+- `host_exec` takes only finite, positive time limits.
+- The clean-up of worktrees keeps a worktree with untracked files also when git is
+  configured to hide them (`status.showUntrackedFiles=no`).
+- A `host_exec` command that restarts the listener is in the log before it starts, and runs
+  in the folder the request names.
+- `sac listen` goes on answering other requests, `/v1/health` too, while it checks that an
+  agent it has just started is up.
+- `host_exec` refuses an agent token that is not recognised. A call that only names its
+  agent, without a token, still works by default and is in the log as `identity: claimed`.
+- `DELETE /agents/NAME` on `sac listen` goes by the agent token of the request and by the same
+  rule as a restart: the agent itself, agents above it in the lineage, the groups that may
+  manage it, and the operator on the host. It says "stopped" only when the process has
+  ended; after 15 seconds it answers with status 504 and `"stopped": false`.
+  Reading a transcript (`/agents/NAME/tail`) also goes by the agent token of the request.
+- `sac listen` answers a host-wide key with a non-ASCII character with status 403 instead
+  of 500. A transcript or a waiting agent token that is a link is not read.
+- `sac listen` accepts only plain agent names: letters, digits, `.`, `_` and `-`, a letter
+  or digit first, no `..`. Other names get status 400. An agent may replace an existing
+  definition only if it created that agent; the operator on the host may as before.
+- When a request to `sac listen` carries an agent's own token, starting and restarting
+  agents go by the rights of that agent. A `caller` field that names another agent, or a
+  token that is not recognised, is refused with a message. A request with the host-wide
+  key alone works as before.
 - Stopping a session right after its start no longer fails now and then. The processes of a
   terminal were listed before tmux had set it up, or its systemd scope was already removed
   when sac looked whether it was empty. sac now lists them again for up to 2 seconds, and

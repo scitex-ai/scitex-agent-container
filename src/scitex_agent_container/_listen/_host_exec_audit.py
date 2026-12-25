@@ -6,7 +6,7 @@ re-exported there, so ``_host_exec._append_audit`` etc. keep resolving.
 The operator accepted that this log records without preventing (2026-07-01
 Q1a/Q2a): it is the forensic trail. Each line carries ``identity`` — how the
 caller name was established (``agent-token`` / ``node-bearer`` /
-``name-claimed (legacy, unauthenticated)``) — so unauthenticated calls stay
+``claimed``) — so unauthenticated calls stay
 countable while the fleet migrates onto per-agent tokens.
 """
 
@@ -18,15 +18,10 @@ from typing import Any
 
 from .._logging import get_logger
 
-# Path is fixed (matches the other runtime logs). Test seam: the handler's
-# ``audit_writer`` keyword.
-_AUDIT_LOG_PATH = (
-    Path.home() / ".scitex" / "agent-container" / "runtime" / "logs" / "host_exec.log"
-)
-
 
 def _audit_log_path() -> Path:
-    return _AUDIT_LOG_PATH
+    """Fixed place below the home folder, looked up at each call."""
+    return Path.home() / ".scitex/agent-container/runtime/logs/host_exec.log"
 
 
 def _append_audit(entry: dict[str, Any]) -> None:
@@ -47,4 +42,4 @@ def _append_audit(entry: dict[str, Any]) -> None:
         get_logger(__name__).error(f"audit log append failed at {path}: {exc}")
 
 
-__all__ = ["_AUDIT_LOG_PATH", "_append_audit", "_audit_log_path"]
+__all__ = ["_append_audit", "_audit_log_path"]

@@ -11,9 +11,8 @@ where the registry row, the agent's runtime dir, and that node's
 
 Shape mirrors ``agents_start`` exactly:
 
-  * resolve the caller identity from the body's ``caller`` field (the
-    ``request.state.authenticated_node`` branch below outlived the
-    per-node bearer feature removed 2026-08-28 and no longer fires),
+  * resolve the caller identity (:mod:`._request_caller`): the agent whose
+    own token the request carries, else the body's ``caller`` field,
   * run :func:`._acl.check_lineage_acl` (the MANAGE gate — self /
     lineage-descendant / developer-group / standard-fleet mesh) BEFORE
     any runtime work; deny → 403 with the ACL reason verbatim,
@@ -48,6 +47,8 @@ from starlette.responses import JSONResponse
 
 from .._sac_binary import SacBinaryNotFoundError, sac_binary
 from ._acl import check_lineage_acl, deny_response
+from ._agent_name import checks_agent_name
+from ._request_caller import resolve_request_caller
 
 __all__ = ["agent_restart"]
 
@@ -147,7 +148,10 @@ def _spawn_detached(argv: list[str], *, env: dict[str, str]) -> None:
     )
 
 
-async def agent_restart(request: Request) -> JSONResponse:
+@checks_agent_name
+async def agent_restart(
+    request: Request, *, manage_gate=check_lineage_acl
+) -> JSONResponse:
     """POST /agents/<name>/restart — restart the named agent on the host.
 
     The container-side mirror of the spawn bypass: the in-SIF
@@ -157,18 +161,12 @@ async def agent_restart(request: Request) -> JSONResponse:
 
     Identity + ACL (mirrors ``agents_start`` / ``agent_delete``):
 
-      * ``request.state.authenticated_node`` WAS the resolved per-node
-        identity. Nothing has set it since the per-node bearer feature
-        was removed 2026-08-28 (nothing ever minted one), so it reads
-        ``None`` on every request — the host-wide bearer / operator
-        path, always allowed by :func:`check_lineage_acl`.
-      * The optional body ``caller`` field is therefore the ONLY caller
-        identity this route sees. It carries the requesting node's name
-        (same self-claimed caveat as ``agents_start``'s ``caller``) so
-        the manage gate can apply the standard-fleet mesh for an
-        admin-forwarded request. The precedence below is kept as-is: a
-        resolved identity would still win over the body claim, and this
-        is where one would arrive.
+      * The agent whose own token the request carries is the caller; a
+        ``caller`` field that names another agent is refused.
+      * With the host-wide key alone, the optional body ``caller`` field
+        names the caller (a claim, as in ``agents_start``), so the manage
+        gate can apply the standard-fleet mesh for an admin-forwarded
+        request. No field is the operator path, always allowed.
       * :func:`check_lineage_acl` is the MANAGE gate: self /
         lineage-descendant / developer-group / standard-fleet mesh.
         Deny → 403 + ``{"error","kind":"acl_deny","reason"}``.
@@ -186,11 +184,11 @@ async def agent_restart(request: Request) -> JSONResponse:
     name = request.path_params["name"]
 
     # Body is optional (the client may POST an empty body when it relies
-    # on a per-node bearer for identity). A malformed body is tolerated:
-    # the per-node bearer is the authoritative identity source.
+    # on its agent token for identity). A malformed body is tolerated:
+    # the agent token is the authoritative identity source.
     try:
         body = await request.json()
-    except Exception:  # stx-allow: fallback (reason: empty/malformed body → no caller claim; identity falls back to the per-node bearer below)
+    except Exception:  # stx-allow: fallback (reason: empty/malformed body → no caller claim; identity comes from the agent token below)
         body = {}
     if not isinstance(body, dict):
         body = {}
@@ -200,16 +198,15 @@ async def agent_restart(request: Request) -> JSONResponse:
             {"error": "'caller' must be a string if present"}, status_code=400
         )
 
-    # Resolve the effective caller for the MANAGE gate. A per-node bearer
-    # (authenticated_node) would be the authoritative, unspoofable
-    # identity, and would still win here — but nothing sets it since the
-    # never-armed per-node bearer feature was removed 2026-08-28, so in
-    # practice the body ``caller`` claim is what the gate sees, letting an
+    # Resolve the effective caller for the MANAGE gate: the agent whose own
+    # token the request carries, else the body ``caller`` claim, which lets an
     # administrative forwarder name the on-behalf-of node for the mesh.
-    authenticated = getattr(request.state, "authenticated_node", None)
-    caller = authenticated if authenticated is not None else claimed_caller
+    who = resolve_request_caller(request.state, claimed_caller)
+    if who.refusal:
+        return deny_response(who.refusal)
+    caller = who.caller
 
-    decision, reason = check_lineage_acl(caller=caller, target=name)
+    decision, reason = manage_gate(caller=caller, target=name)
     if decision == "deny":
         return deny_response(reason or "lineage ACL deny")
 
@@ -264,8 +261,8 @@ async def agent_restart(request: Request) -> JSONResponse:
     # dependency). Hand the bounce to a fully-detached, deferred child that
     # (a) survives the caller's death, (b) sleeps so THIS 202 flushes + the
     # caller's tool-call unwinds FIRST, then (c) force-bounces — and return 202
-    # immediately. ``caller`` is the already-resolved identity (an unspoofable
-    # per-node bearer, else the body ``caller`` claim); an external / admin
+    # immediately. ``caller`` is the already-resolved identity (the
+    # agent token's owner, else the body ``caller`` claim); an external / admin
     # restart (caller is None, OR caller != name) is UNAFFECTED and keeps the
     # byte-identical synchronous path below.
     if caller is not None and caller == name:

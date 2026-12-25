@@ -28,6 +28,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 from .conftest import _git
 
 # The hook script lives next to its siblings under
@@ -196,3 +198,74 @@ class TestSessionStartNoop:
         result = _run_session_start(payload, env=env)
         # Assert — fail-open: even with no git binary reachable, exit 0.
         assert result.returncode == 0
+
+
+class TestWorktreeWithUnsavedFilesOrInUseIsKept:
+    """The hook keeps what the clean-up command keeps."""
+
+    @staticmethod
+    def _stale_worktree(repo: Path, name: str) -> Path:
+        (repo / ".gitignore").write_text(
+            "GITIGNORED/\n.env\n__pycache__/\n.worktrees/\n"
+        )
+        _git(repo, "add", ".gitignore")
+        _git(repo, "commit", "-q", "-m", "ignore")
+        return _make_worktree(repo, name)
+
+    @pytest.mark.parametrize(
+        "name", ["GITIGNORED/tasks/lessons.md", ".env", "GITIGNORED/ü x.md"]
+    )
+    def test_hook_keeps_ignored_files(self, ephemeral_repo: Path, name: str) -> None:
+        # Arrange
+        target = self._stale_worktree(ephemeral_repo, "notes")
+        kept = target / name
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text("written nowhere else\n")
+        _age_worktree(target, hours=25)
+        # Act
+        _run_session_start(_session_start_payload(ephemeral_repo))
+        # Assert
+        assert kept.exists()
+
+    def test_hook_keeps_untracked_files_that_git_is_told_to_hide(
+        self, ephemeral_repo: Path
+    ) -> None:
+        # Arrange
+        target = self._stale_worktree(ephemeral_repo, "hidden")
+        _git(ephemeral_repo, "config", "status.showUntrackedFiles", "no")
+        (target / "work.py").write_text("work\n")
+        _age_worktree(target, hours=25)
+        # Act
+        _run_session_start(_session_start_payload(ephemeral_repo))
+        # Assert
+        assert (target / "work.py").exists()
+
+    def test_hook_keeps_a_worktree_a_process_works_in(
+        self, ephemeral_repo: Path
+    ) -> None:
+        # Arrange
+        target = self._stale_worktree(ephemeral_repo, "in-use")
+        (target / "sub").mkdir()
+        _age_worktree(target, hours=25)
+        user = subprocess.Popen(["sleep", "60"], cwd=target / "sub")
+        # Act
+        try:
+            _run_session_start(_session_start_payload(ephemeral_repo))
+        finally:
+            user.kill()
+            user.wait()
+        # Assert
+        assert target.exists()
+
+    def test_hook_reaps_a_worktree_that_holds_only_caches(
+        self, ephemeral_repo: Path
+    ) -> None:
+        # Arrange
+        target = self._stale_worktree(ephemeral_repo, "caches")
+        (target / "pkg" / "__pycache__").mkdir(parents=True)
+        (target / "pkg" / "__pycache__" / "a.pyc").write_text("x")
+        _age_worktree(target, hours=25)
+        # Act
+        _run_session_start(_session_start_payload(ephemeral_repo))
+        # Assert
+        assert not target.exists()

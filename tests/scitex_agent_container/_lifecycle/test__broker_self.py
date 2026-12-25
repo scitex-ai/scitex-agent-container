@@ -28,6 +28,7 @@ from scitex_agent_container._lifecycle._broker_self import (
     pick_free_loopback_port,
     self_broker_listen_context,
 )
+from scitex_agent_container._listen.operator_token import read_operator_token
 
 # ---------------------------------------------------------------------------
 # xdist serialization — each test bootstraps a real `sac listen` subprocess
@@ -288,3 +289,20 @@ def test_self_broker_listen_context_does_not_leak_env_on_bootstrap_failure(
 
     # Assert
     assert "SAC_LISTEN_BASE_URL" not in os.environ
+
+
+# ---------------------------------------------------------------------------
+# What `sac listen` leaves at its start
+# ---------------------------------------------------------------------------
+
+
+def test_started_listener_has_written_a_usable_operator_token(
+    tmp_path, env_save_restore
+) -> None:
+    # Arrange
+    env_save_restore.set("SCITEX_AGENT_CONTAINER_RUNTIME_DIR", str(tmp_path / "run"))
+    # Act
+    with self_broker_listen_context():
+        value = read_operator_token()
+    # Assert
+    assert len(value) >= 32

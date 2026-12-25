@@ -663,17 +663,18 @@ class TestAgentDelete:
 
     def test_live_pid_returns_stopped_true(self, client, auth_headers, isolated_env):
         # Arrange
-        import signal
+        import subprocess
 
-        prev = signal.signal(signal.SIGTERM, lambda *_: None)
+        agent = subprocess.Popen(["sleep", "60"])
         sd = _ss.state_dir_for("livepid")
         sd.mkdir(parents=True, exist_ok=True)
-        (sd / "pid").write_text(str(os.getpid()))
+        (sd / "pid").write_text(str(agent.pid))
         # Act
         try:
             body = client.delete("/agents/livepid", headers=auth_headers).json()
         finally:
-            signal.signal(signal.SIGTERM, prev)
+            agent.kill()
+            agent.wait()
         # Assert
         assert body["stopped"] is True
 

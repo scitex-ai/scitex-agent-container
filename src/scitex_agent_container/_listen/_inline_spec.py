@@ -9,9 +9,13 @@ staging YAML on the sac host out-of-band.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 from starlette.responses import JSONResponse
+
+from ._acl import deny_response
+from ._config import agent_token_is_required
 
 
 def _resolve_parent_binds(caller: str) -> list[str] | None:
@@ -52,12 +56,32 @@ def _resolve_parent_binds(caller: str) -> list[str] | None:
     return [b for b in binds if isinstance(b, str)]
 
 
+def _is_defined_elsewhere(name: str) -> bool:
+    """Is ``name`` defined in another agent folder, which the new file would hide?
+
+    Asked only while ``listen.require_agent_tokens`` is on.
+    """
+    if not agent_token_is_required():
+        return False
+    from ..config._resolve import AmbiguousRegistryScope, resolve_config
+
+    try:
+        resolve_config(name)
+    except FileNotFoundError:
+        return False
+    except AmbiguousRegistryScope:
+        return True
+    return True
+
+
 def materialize_inline_spec(
     name: str,
     spec: object,
     *,
     overwrite: bool,
     caller: str | None = None,
+    creator_of: Callable[[str], str | None] | None = None,
+    operator: bool = False,
 ) -> JSONResponse | None:
     """Write ``spec`` to ``~/.scitex/agent-container/agents/<name>/spec.yaml``.
 
@@ -91,7 +115,8 @@ def materialize_inline_spec(
       6. ``kind="already_exists"`` for the overwrite-guard collision or an
          authority-managed symlink. ``overwrite=True`` may replace a regular,
          host-owned spec, but never writes through a symlink installed by
-         ``sac agents link-specs``.
+         ``sac agents link-specs``. With a ``caller`` the replacement is for
+         the agent recorded as the creator of ``name``; others get 403.
       7. ``kind="spec_invalid"`` for write failure (disk full, RO fs).
 
     Args:
@@ -104,7 +129,12 @@ def materialize_inline_spec(
             unknown caller) disables bind-translate and the spec is
             forwarded to the preflight unchanged. The same caller
             field drives the WI-2 spawn gate one level up in the
-            request handler.
+            request handler. It also has to be the creator of a
+            definition it replaces.
+        operator: the request is the operator's; only then is the creator
+            not asked for.
+        creator_of: who created an agent, by name. ``None`` asks the
+            lineage store.
     """
     import yaml
 
@@ -213,6 +243,16 @@ def materialize_inline_spec(
             },
             status_code=409,
         )
+    if not operator and (spec_path.exists() or _is_defined_elsewhere(name)):
+        if creator_of is None:
+            from .._state.state_store_lineage_store import parent_name_of as creator_of
+        creator = creator_of(name)
+        if not caller or creator != caller:
+            return deny_response(
+                f"the definition of {name!r} may be replaced by the agent that "
+                f"created it ({creator or 'none is recorded'}) or by the operator "
+                f"on the host, not by {caller!r}"
+            )
     try:
         primary.mkdir(parents=True, exist_ok=True)
         spec_path.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
