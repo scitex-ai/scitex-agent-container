@@ -221,7 +221,9 @@ damaged file is reported, and the agent starts on the engine of its spec.
 `sac agents check <agent>` prints the engine.
 
 The change itself is made by `sac agents resume-rate-limited --switch-account
---engine-when-used-up`; see [credentials.md](credentials.md).
+--engine-when-used-up`; see [credentials.md](credentials.md). It is not made where
+`CODEX_HOME` is exported: sac takes no conversation to or from a folder that may hold
+those of others. The report says so.
 
 ### `spec.available_harnesses.claude-code.account`
 

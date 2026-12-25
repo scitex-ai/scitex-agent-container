@@ -7,6 +7,7 @@ import shutil
 import pytest
 
 from .._helpers.drawn_sessions import DrawnSessions
+from .._helpers.screen_watch import Watch
 
 
 @pytest.fixture
@@ -18,3 +19,8 @@ def drawn(tmp_path):
     sessions = DrawnSessions(folder)
     yield sessions
     sessions.close()
+
+
+@pytest.fixture
+def watch(drawn, tmp_path):
+    return Watch(drawn, tmp_path)

@@ -173,8 +173,11 @@ spec:
   The conversation then goes to OpenAI. The agent comes back when it is idle, has
   been on Codex for at least 5 hours, and a Claude account has 30% or more left.
   When all GPT accounts are used up too, it comes back as soon as any Claude
-  account can run. This works for agents with `claude.token_file` and a `*` in it;
-  the `*` may stand for one account only. The host needs
+  account can run. This works for every agent that logs in with a one-year token:
+  `claude.token_file`, with or without a `*`, or `claude.account` with a stored token.
+  With `--several-accounts-only` too, because the other engine is a second choice. An
+  agent with a browser login does not change: sac cannot ask that login for its
+  quota and would not know when to come back. The host needs
   `sac agents install-converter` once. Every change of the engine shortens long
   tool output in the conversation.
 - After an account change the agent continues its conversation, also with browser

@@ -7,19 +7,21 @@ from pathlib import Path
 import pytest
 
 from scitex_agent_container._account.claude_tokens import TokenState
+from scitex_agent_container._ratelimit._running import Running
 from scitex_agent_container._screens._quota import (
+    Login,
     Quota,
-    account_of_agent,
+    login_of_session,
     started_by_sac,
 )
 
 FREE = TokenState(True, used_7d=0.4)
 FULL = TokenState(False, used_7d=1.0, detail="HTTP 429")
+ALPHA = Login("alpha", Path("/logins/alpha/token"))
 
 
-def quota(**states: TokenState) -> Quota:
-    found = {Path("/logins") / name / "token": state for name, state in states.items()}
-    return Quota(read=lambda pattern: found)
+def quota(state: TokenState) -> Quota:
+    return Quota(lambda token_file: state)
 
 
 @pytest.mark.parametrize(
@@ -33,40 +35,35 @@ def quota(**states: TokenState) -> Quota:
 )
 def test_quota_left_is_yes_no_or_not_known(state, left):
     # Arrange
-    asked = quota(alpha=state)
+    asked = quota(state)
     # Act
-    answer = asked.left("alpha")
+    answer = asked.left(ALPHA)
     # Assert
     assert answer is left
 
 
 @pytest.mark.parametrize(
-    ("other", "nothing"),
-    [(FULL, True), (FREE, False), (TokenState(None), False)],
+    ("login", "text"),
+    [
+        (ALPHA, "account alpha: ok, 40% used"),
+        (Login("alpha"), "account alpha: its quota is not known, no stored login"),
+        (Login(), "its account is not known"),
+    ],
 )
-def test_nothing_is_left_only_when_every_account_is_used_up(other, nothing):
+def test_the_quota_is_described(login, text):
     # Arrange
-    asked = quota(alpha=FULL, beta=other)
+    asked = quota(FREE)
     # Act
-    answer = asked.nothing_left("alpha")
+    described = asked.describe(login)
     # Assert
-    assert answer is nothing
+    assert described == text
 
 
-def test_a_free_account_is_named():
+def test_a_login_that_cannot_be_read_means_not_known(tmp_path):
     # Arrange
-    asked = quota(alpha=FULL, beta=FREE)
+    gone = Login("alpha", tmp_path / "alpha" / "token")
     # Act
-    text = asked.describe("alpha")
-    # Assert
-    assert text.endswith("; free: beta")
-
-
-def test_without_a_stored_login_the_quota_is_not_known(tmp_path):
-    # Arrange
-    asked = Quota(pattern=tmp_path / "*" / "token")
-    # Act
-    left = asked.left("alpha")
+    left = Quota().left(gone)
     # Assert
     assert left is None
 
@@ -80,10 +77,37 @@ def test_a_session_nobody_defined_was_not_started_by_sac():
     assert not known
 
 
-def test_the_account_of_an_unknown_agent_is_empty():
+ROW = {"name": "alpha", "host": "here"}
+WORK = Running("anthropic", "opus", "/logins/work/token", "work")
+BROWSER = Running("anthropic", "opus")
+
+
+@pytest.mark.parametrize(
+    ("rows", "running", "expected"),
+    [
+        pytest.param([], None, None, id="sac does not run it"),
+        pytest.param([{**ROW, "host": "far"}], None, None, id="another host"),
+        pytest.param([ROW], WORK, Login("work", Path(WORK.token_file)), id="stored"),
+        pytest.param([ROW], BROWSER, Login(), id="another login"),
+        pytest.param([ROW], None, Login(), id="no birth record"),
+    ],
+)
+def test_the_login_of_a_session_comes_from_its_birth(rows, running, expected):
     # Arrange
-    name = "a-session-of-nobody"
+    seams = {"rows": lambda: rows, "host": "here", "read": lambda config: running}
     # Act
-    account = account_of_agent(name)
+    login = login_of_session("alpha", **seams)
     # Assert
-    assert account == ""
+    assert login == expected
+
+
+@pytest.mark.parametrize(("defined", "expected"), [(True, Login()), (False, None)])
+def test_without_the_database_an_agent_has_no_known_account(defined, expected):
+    # Arrange
+    def broken():
+        raise OSError("database is away")
+
+    # Act
+    login = login_of_session("alpha", rows=broken, is_agent=lambda name: defined)
+    # Assert
+    assert login == expected

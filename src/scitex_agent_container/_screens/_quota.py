@@ -1,15 +1,21 @@
-"""Which account a session uses, and whether that account has quota left."""
+"""Which login a session uses, and whether that account has quota left."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from functools import cached_property
 from pathlib import Path
-from typing import Callable
+from types import SimpleNamespace
+from typing import Any, Callable
 
 import scitex_logging as slogging
 
-from .._account.claude_tokens import TokenState, describe, read_states, store_root
+from .._account.claude_tokens import (
+    TokenState,
+    ask_state,
+    describe,
+    stored_token_file,
+)
+from .._state._claude_token_file import read_token_file
 
 logger = slogging.getLogger(__name__)
 
@@ -17,52 +23,63 @@ logger = slogging.getLogger(__name__)
 FULL = 0.98
 
 
-def _has_quota(state: TokenState | None) -> bool | None:
-    if state is None or state.usable is None:
-        return None
-    return state.usable and (state.used is None or state.used < FULL)
+@dataclass(frozen=True)
+class Login:
+    """The account of a session; both fields are empty when it is not known.
+
+    Without ``token_file`` nobody can ask how much quota is left: a browser login,
+    another provider, or no stored one-year login.
+    """
+
+    account: str = ""
+    token_file: Path | None = None
+
+    @classmethod
+    def named(cls, account: str) -> Login:
+        return cls(account, stored_token_file(account))
+
+
+def _ask(token_file: Path) -> TokenState:
+    return ask_state(read_token_file(token_file))
 
 
 @dataclass
 class Quota:
-    """The stored one-year logins, asked once and only when somebody wants to know."""
+    """Asks a login once, and only when somebody wants to know.
 
-    pattern: Path = field(default_factory=lambda: store_root() / "*" / "token")
-    read: Callable[[Path], dict[Path, TokenState]] = read_states
+    Each question is one tiny request to a model, paid from that account.
+    """
 
-    @cached_property
-    def states(self) -> dict[str, TokenState]:
-        # stx-allow: fallback (reason: without a readable login the quota is not known. Then no menu is closed. The warning goes to stderr, which is the journal for a timer run.)
-        try:
-            return {p.parent.name: s for p, s in self.read(self.pattern).items()}
-        except (OSError, ValueError) as exc:
-            logger.warning("no quota could be read: %s", exc)
-            return {}
+    ask: Callable[[Path], TokenState] = _ask
+    known: dict[Path, TokenState | None] = field(default_factory=dict)
 
-    def left(self, account: str) -> bool | None:
+    def state(self, login: Login) -> TokenState | None:
+        file = login.token_file
+        if file is None:
+            return None
+        if file not in self.known:
+            # stx-allow: fallback (reason: without a readable login the quota is not known. Then no menu is closed. The warning goes to stderr, which is the journal for a timer run.)
+            try:
+                self.known[file] = self.ask(file)
+            except (OSError, ValueError) as exc:
+                logger.warning("no quota could be read: %s", exc)
+                self.known[file] = None
+        return self.known[file]
+
+    def left(self, login: Login) -> bool | None:
         """``None`` means not known."""
-        return _has_quota(self.states.get(account))
+        state = self.state(login)
+        if state is None or state.usable is None:
+            return None
+        return state.usable and (state.used is None or state.used < FULL)
 
-    def free_others(self, account: str) -> list[str]:
-        return [n for n, s in self.states.items() if n != account and _has_quota(s)]
-
-    def nothing_left(self, account: str) -> bool:
-        """This account and every other one are known to be used up."""
-        return self.left(account) is False and all(
-            _has_quota(state) is False for state in self.states.values()
-        )
-
-    def describe(self, account: str) -> str:
-        if not account:
-            return "its account is not known, name it with --account"
-        state = self.states.get(account)
+    def describe(self, login: Login) -> str:
+        if not login.account:
+            return "its account is not known"
+        state = self.state(login)
         if state is None:
-            return f"the quota of account {account} is not known, no stored login"
-        text = f"account {account}: {describe(state)}"
-        if _has_quota(state):
-            return text
-        free = ", ".join(self.free_others(account))
-        return f"{text}; free: {free}" if free else f"{text}; no other account is free"
+            return f"account {login.account}: its quota is not known, no stored login"
+        return f"account {login.account}: {describe(state)}"
 
 
 def started_by_sac(session: str) -> bool:
@@ -71,18 +88,44 @@ def started_by_sac(session: str) -> bool:
     return _agent_of(session) in _known_agent_names()
 
 
-def account_of_agent(session: str) -> str:
-    """The stored login that an agent of sac was started with, or an empty text."""
-    from .._ratelimit._early_move import real_running
-    from ..cli_pkg._auth_status import _agent_of, _config_for
+def _rows() -> list[dict]:
+    from .._state.state_store import list_active_instances
 
-    # stx-allow: fallback (reason: the birth record is in a database that may not answer. Then the account given with --account counts, and the other sessions must still be looked at. The warning goes to stderr, which is the journal for a timer run.)
+    return list_active_instances(host=None)
+
+
+def login_of_session(
+    session: str,
+    *,
+    rows: Callable[[], list[dict]] = _rows,
+    host: str = "",
+    read: Callable[[Any], Any] | None = None,
+    is_agent: Callable[[str], bool] = started_by_sac,
+) -> Login | None:
+    """What sac started this session with; ``None`` when sac does not run it.
+
+    An agent whose login is not known gets an empty :class:`Login`, never that of
+    somebody else. A spec alone says nothing: a person may have started a session
+    with the name of an agent.
+    """
+    from .._ratelimit._running import read_running
+    from .._state.state_store import _resolve_host
+    from ..cli_pkg._auth_status import _agent_of
+
+    name = _agent_of(session)
+    # stx-allow: fallback (reason: the birth record is in a database that may not answer. Then the account of an agent is not known, no menu of it is closed, and the output says so. The warning goes to stderr, which is the journal for a timer run.)
     try:
-        running = real_running(_config_for(_agent_of(session)))
+        here = host or _resolve_host(None)
+        if not any(r.get("name") == name and r.get("host") == here for r in rows()):
+            return None
+        running = (read or read_running)(SimpleNamespace(name=name))
     except Exception as exc:  # noqa: BLE001
         logger.warning("the account of %s could not be read: %r", session, exc)
-        return ""
-    return Path(running.token_file).parent.name if running else ""
+        return Login() if is_agent(session) else None
+    if running is None or not running.token_file:
+        return Login()
+    file = Path(running.token_file).expanduser()
+    return Login(file.parent.name, file)
 
 
-__all__ = ["FULL", "Quota", "account_of_agent", "started_by_sac"]
+__all__ = ["FULL", "Login", "Quota", "login_of_session", "started_by_sac"]

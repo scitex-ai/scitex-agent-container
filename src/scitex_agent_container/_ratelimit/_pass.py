@@ -211,6 +211,7 @@ def resume_pass(
         decide_move,
         find_free_account,
         names_several_accounts,
+        only_login,
         real_move,
         report_one_account,
     )
@@ -218,7 +219,8 @@ def resume_pass(
     from ._left_down import LeftDown
     from ._limit_age import real_limit_age
     from ._modelcap import observe_model_cap
-    from ._other_engine import OTHER_ENGINE, OtherEngine, keeping_stay
+    from ._other_engine import OTHER_ENGINE, OtherEngine
+    from ._other_engine import keeping_stay, with_conversation
     from ._running import own_limit, real_running
     from ._switch import real_switch
     from ._switch_pass import (
@@ -355,7 +357,8 @@ def resume_pass(
             second=observe_pane(pane2, now=moment, default_tz=default_tz),
             now=moment,
         )
-        if several_accounts_only and not names_several_accounts(config):
+        choice = names_several_accounts(config) or (other and only_login(config))
+        if several_accounts_only and not choice:
             stuck = report_one_account(config, decision)
             if stuck is not None:
                 reports.append(
@@ -433,10 +436,11 @@ def resume_pass(
                 running=process,
             )
             if move is not None:
+                move = with_conversation(config, move, process)
                 if other is not None and down is not None:
                     move = other.when_down(config, move, find)
                 elif other is not None:
-                    move = other.instead(config, move)
+                    move = other.instead(config, move, process)
                 decision = move
                 if move.reason == MOVE:
                     wake = left_down.noting(

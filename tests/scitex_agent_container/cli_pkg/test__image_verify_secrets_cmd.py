@@ -49,6 +49,20 @@ def test_an_own_name_gives_status_1(image, own_list):
     assert (result.exit_code, "own address: /etc/motd" in result.output) == (1, True)
 
 
+@pytest.mark.parametrize(("options", "status"), [([], 1), (["--internal"], 0)])
+def test_an_own_name_in_a_package_is_allowed_only_inside(
+    image, own_list, options, status
+):
+    # Arrange
+    package = image / "usr/lib/python3/site-packages/public"
+    package.mkdir(parents=True)
+    (package / "x.py").write_text("# corp-name")
+    # Act
+    result = _verify(image, "--own-list", own_list, *options)
+    # Assert
+    assert result.exit_code == status
+
+
 @pytest.mark.parametrize("form", [[], ["--json"]])
 def test_a_secret_is_named_by_path_and_never_shown(image, form):
     # Arrange
@@ -102,6 +116,7 @@ def test_json_gives_the_result(image, own_list):
         "status": "found",
         "problem": "",
         "own_names_checked": True,
+        "internal": False,
         "files": 2,
         "size_bytes": 17,
         "findings": [{"rule": "secret file name", "path": "/etc/.netrc"}],

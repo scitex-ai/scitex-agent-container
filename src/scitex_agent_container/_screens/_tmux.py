@@ -23,6 +23,13 @@ class Screen:
     pane: str
     #: Somebody scrolls there (tmux copy mode): keys would not reach the program.
     scrolled: bool = False
+    #: The process that tmux started in this pane.
+    pid: int | None = None
+
+    @property
+    def place(self) -> str:
+        """This pane with this process; tmux counts its panes anew after a restart."""
+        return f"{self.pane} {self.pid}"
 
 
 @dataclass(frozen=True)
@@ -57,13 +64,24 @@ class Screens:
     def read(self, session: str) -> Screen:
         at = ["-t", exact_target(session)]
         head, _, text = self._tmux(
-            *["display-message", "-p", *at, "#{pane_id} #{pane_in_mode}", ";"],
+            *[
+                "display-message",
+                "-p",
+                *at,
+                "#{pane_id} #{pane_pid} #{pane_in_mode}",
+                ";",
+            ],
             *["capture-pane", "-p", "-J", *at],
         ).partition("\n")
-        pane, _, mode = head.partition(" ")
+        pane, pid, mode = [*head.split(" "), "", ""][:3]
         if not pane.startswith("%"):
             raise ScreenUnreadable(f"tmux answered {head!r}")
-        return Screen(text, pane, scrolled=mode not in ("", "0"))
+        return Screen(
+            text,
+            pane,
+            scrolled=mode not in ("", "0"),
+            pid=int(pid) if pid.isdigit() else None,
+        )
 
     def press(self, screen: Screen, key: str) -> None:
         self._tmux("send-keys", "-t", screen.pane, key)

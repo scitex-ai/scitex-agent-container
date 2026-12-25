@@ -105,6 +105,9 @@ histories, secrets in the environment, private packages and own addresses, and
 prints paths, never the text it found. Exit status: 0 clean, 1 found, 3 could not
 check everything. Status 3 is not "clean".
 
+Own addresses inside installed packages count, too. `--internal` leaves them
+out: only for an image that stays with you.
+
 Names of private packages and own addresses are not in this public package. The
 command reads them from `~/.scitex/agent-container/image-own-names.yaml`
 (`--own-list` for another file) and gives status 3 without it, unless
