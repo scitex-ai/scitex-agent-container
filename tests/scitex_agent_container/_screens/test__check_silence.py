@@ -10,7 +10,7 @@ import pytest
 
 from scitex_agent_container._screens import Life, Screens, ScreenUnreadable
 
-from .._helpers.drawn_sessions import IDLE, LIMIT_MENU, PERMISSION, WORKING
+from .._helpers.drawn_sessions import IDLE, LIMIT_MENU, OTHER_QUESTION, WORKING
 from .._helpers.screen_watch import MINUTE, T0, OneCloses
 
 
@@ -134,8 +134,9 @@ def test_a_run_without_an_answer_of_tmux_is_noted_too(watch):
 
 def test_a_failed_alarm_is_noted_in_the_last_run(watch):
     # Arrange
-    watch.drawn.add("cc-a", PERMISSION)
+    watch.drawn.add("cc-a", OTHER_QUESTION)
+    watch.look(0)
     # Act
-    watch.look(alarm_command="false")
+    watch.look(10, alarm_command="false")
     # Assert
     assert last_run(watch)["exit_code"] == 1

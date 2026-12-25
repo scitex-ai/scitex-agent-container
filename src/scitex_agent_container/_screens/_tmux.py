@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 from dataclasses import dataclass
 
+from .._runners._tmux import _unscrolled
 from .._runners._tmux._target import exact_target
 from .._runners._tmux._tmux_probe import list_sessions_activity
 
@@ -38,12 +39,13 @@ class Screens:
 
     socket_name: str | None = None
 
-    def _tmux(self, *args: str) -> str:
+    def _tmux(self, *args: str, given: str | None = None) -> str:
         # -u: without a UTF-8 locale (a systemd unit) tmux would print "_" for signs.
         server = ["-u", *(["-L", self.socket_name] if self.socket_name else [])]
         try:
             done = subprocess.run(
                 ["tmux", *server, *args],
+                input=given,
                 capture_output=True,
                 encoding="utf-8",
                 errors="replace",
@@ -83,8 +85,19 @@ class Screens:
             pid=int(pid) if pid.isdigit() else None,
         )
 
+    def styled(self, pane: str) -> str:
+        """The text of ``pane`` with its colours and styles as escape codes."""
+        return self._tmux("capture-pane", "-p", "-e", "-J", "-t", pane)
+
     def press(self, screen: Screen, key: str) -> None:
         self._tmux("send-keys", "-t", screen.pane, key)
+
+    def paste_unless_scrolled(self, pane: str, text: str) -> None:
+        """One paste without Enter; raises ``NotTyped`` while somebody scrolls."""
+        _unscrolled.paste(self._tmux, pane, text)
+
+    def press_unless_scrolled(self, pane: str, key: str) -> None:
+        _unscrolled.press(self._tmux, pane, key)
 
 
 __all__ = ["Screen", "ScreenUnreadable", "Screens"]

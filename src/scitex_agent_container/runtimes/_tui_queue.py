@@ -12,16 +12,25 @@ THE PROOF IS THE INPUT BOX, NOT THE TEXT. A long message shows only its
 beginning once queued and only its end while typed, so searching for the text
 fails exactly there. The box is seen empty, then holding something, then empty
 again after Enter. Anything else is reported as not delivered.
+
+ENTER ONLY FOR OUR OWN TEXT. Somebody else may type into the same box between any
+two looks. Enter is pressed only while the box holds the message and nothing else.
+Claude Code shows a paste of several lines, or a long one, as "[Pasted text #1 +3
+lines]" (measured with 2.1.358), and only the end of a text that is taller than the
+box. What it hides cannot be compared.
 """
 
 from __future__ import annotations
 
+import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Callable
 
 import scitex_logging as slogging
 
+from .._runners._tmux._unscrolled import NotTyped
 from . import _pane_acceptance
 from .prompts import is_ready
 
@@ -31,6 +40,12 @@ _RULE = "───"
 _PROMPT = "❯"
 #: What the box shows while earlier messages wait: it holds no text of its own.
 _WAITING = "Press up to edit queued messages"
+#: What the box shows in place of a paste, or of the middle of a very long one.
+#: Without spaces, see :func:`_flat`.
+_HIDDEN = re.compile(
+    r"\[(?:Pastedtext#\d+(?:\+\d+lines?)?|\.{3}Truncatedtext#\d+\+\d+lines?\.{3}|"
+    r"Image#\d+)\]"
+)
 
 
 @dataclass(frozen=True)
@@ -46,7 +61,12 @@ class QueuedReceipt:
 
 
 def input_box(pane: str) -> str | None:
-    """Text in Claude's input box, "" when it is empty, None when not visible.
+    """Text in Claude's input box, "" when it is empty, None when not visible."""
+    return _box(pane)[0]
+
+
+def _box(pane: str) -> tuple[str | None, bool]:
+    """The text in the input box, and whether its beginning is out of sight.
 
     The box is what stands between the last two horizontal rules. Its top rule
     may carry a counter ("─── ↑ 3 more ───") when the text is longer than it.
@@ -54,14 +74,44 @@ def input_box(pane: str) -> str | None:
     rows = (pane or "").splitlines()
     rules = [i for i, row in enumerate(rows) if row.lstrip().startswith(_RULE)]
     if len(rules) < 2:
-        return None
+        return None, False
     top, bottom = rules[-2], rules[-1]
     body = " ".join(" ".join(rows[top + 1 : bottom]).split())
     scrolled = "more" in rows[top]
     if not body.startswith(_PROMPT) and not scrolled:
-        return None
+        return None, False
     text = body.removeprefix(_PROMPT).strip()
-    return "" if text == _WAITING else text
+    return "" if text == _WAITING else text, scrolled
+
+
+def _flat(text: str) -> str:
+    """``text`` without what a terminal changes: spaces, line ends, joined signs."""
+    return "".join(unicodedata.normalize("NFC", text).split())
+
+
+def holds_only(pane: str, message: str) -> bool:
+    """True when the input box holds ``message`` and nothing that is not from it."""
+    box, scrolled = _box(pane)
+    if not box:
+        return False
+    parts = [re.escape(part) for part in _HIDDEN.split(_flat(box))]
+    # One message is one paste; a second one is from somebody else.
+    if len(parts) > 2:
+        return False
+    pattern = (".*" if scrolled else "") + ".*".join(parts)
+    return re.fullmatch(pattern, _flat(message), re.DOTALL) is not None
+
+
+def _left_the_box(pane: str, typed: str) -> bool:
+    """True when ``typed`` was taken: the box is empty or holds something new.
+
+    A box that begins like ``typed`` may be the same text with a change by a
+    person, so it proves nothing.
+    """
+    box = input_box(pane)
+    if not box:
+        return box == ""
+    return box[0] != typed[0] and _flat(typed) not in _flat(box)
 
 
 def why_not_queueable(pane: str) -> str | None:
@@ -88,40 +138,56 @@ def queue_turn_in_pane(
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> QueuedReceipt | None:
     """Queue ``text`` behind the current turn; None when that is not proven."""
+    #: What the box showed when Enter was pressed for the first time.
+    typed: str | None = None
 
-    def wait_for(wanted: Callable[[str], bool], timeout_s: float) -> bool:
-        """True once the screen is as wanted in two looks in a row."""
+    def wait_for(wanted: Callable[[str], bool], timeout_s: float) -> str | None:
+        """The screen, once it is as wanted in two looks in a row."""
         hits = 0
         for _ in range(max(2, round(timeout_s / poll_s))):
             sleep_fn(poll_s)
-            hits = hits + 1 if wanted(mux.capture_content(name)) else 0
+            pane = mux.capture_content(name)
+            hits = hits + 1 if wanted(pane) else 0
             if hits == 2:
-                return True
-        return False
+                return pane
+        return None
 
     def can_submit(pane: str) -> bool:
         # The footer is gone while Claude Code takes in a large paste, and also
         # while it asks a question. Enter is safe only once it is back.
-        return is_ready(pane) and bool(input_box(pane))
+        same = typed is None or input_box(pane) == typed
+        return is_ready(pane) and same and holds_only(pane, text)
 
     reason = why_not_queueable(mux.capture_content(name))
     if reason is not None:
         logger.warning("message NOT queued for %s: %s", name, reason)
         return None
 
-    mux.send_text_literal(name, text)
+    try:
+        mux.paste_unless_scrolled(name, text)
+    except NotTyped as exc:
+        logger.warning("message NOT queued for %s: %s", name, exc)
+        return None
+    why = "the input box did not take it, or holds other text too"
     for _ in range(max_enters):
         # Before every key: Enter into a question that popped up meanwhile
         # would answer it.
-        if not wait_for(can_submit, paste_timeout_s):
+        pane = wait_for(can_submit, paste_timeout_s)
+        if pane is None:
             break
-        mux.send_keys(name, "Enter")
-        if wait_for(lambda pane: input_box(pane) == "", step_timeout_s):
+        typed = input_box(pane) or ""
+        try:
+            mux.press_unless_scrolled(name, "Enter")
+        except NotTyped as exc:
+            why = str(exc)
+            break
+        if wait_for(lambda pane: _left_the_box(pane, typed), step_timeout_s):
             return QueuedReceipt()
     logger.error(
-        "message NOT queued for %s: it was typed but not taken, and may still "
+        "message NOT queued for %s: it was typed but not taken (%s), and may still "
         "stand in the input box. Look with: tmux attach -t %s",
         name,
+        why,
         name,
     )
     return None
@@ -134,6 +200,7 @@ def is_mid_turn(pane: str) -> bool:
 
 __all__ = [
     "QueuedReceipt",
+    "holds_only",
     "input_box",
     "is_mid_turn",
     "queue_turn_in_pane",

@@ -13,7 +13,7 @@ sac agents check-screens 'work-*' helper --account my-account \
 | On the screen | With `--apply` | Alarm |
 |---|---|---|
 | Usage-limit menu | Esc, once the account has quota again. Never another key: one choice costs money | after 10 minutes |
-| "Do you want to proceed?" | "No" after 10 minutes with the same question. Never "Yes" | at once, and again when "No" was sent |
+| "Do you want to proceed?" | "No" after 10 minutes with the same question. Never "Yes" | only when "No" did not help, see below |
 | "Resume from summary" | the full session | after 10 minutes |
 | Any other question | nothing | after 10 minutes |
 | Limit message without a menu | nothing | like the usage-limit menu |
@@ -23,6 +23,11 @@ sac agents check-screens 'work-*' helper --account my-account \
   has changed or somebody scrolls in the session.
 - The ten minutes belong to the pane. The same question in another pane of the session
   starts its own ten minutes.
+- A permission question is no alarm while sac can end it alone. The alarm comes when this
+  or another permission question still stands 10 minutes after sac answered "No", or could
+  not answer because somebody scrolls there. Three permission questions of one session
+  within an hour are one alarm too, and its text says so: "asked for a permission 3 times
+  within an hour". The output of each run names every open question as before.
 - The screens are read without an AI model. Only the quota costs something: with
   `--apply`, while a session stands at its limit, each run sends one tiny request to a
   model with the account of that session, and with no other. Without `--apply` nothing
@@ -34,6 +39,8 @@ sac agents check-screens 'work-*' helper --account my-account \
 - The alarm command gets plain text on standard input, one line per session. A session
   is named at most once an hour, and once more when it is over. If the command fails,
   the exit status is 1 and the next run sends the alarm again.
+- `--alarm-language ja` writes the lines of the alarm in Japanese. Everything else that
+  the command prints stays English.
 - What was seen is kept in `check-screens.json`, see below. A damaged file means a new
   start.
 
@@ -53,6 +60,30 @@ A session may be silent for a good reason: it waits, or it has nothing to do. Le
 with `--except NAME`. Sessions whose name ends in `-plain` are always left out. Menus are
 still reported for both. Without any known trace a session is not named; the output shows
 its state.
+
+## Agents that finished and wait for nobody
+
+`--idle-after 10 --idle-message go-on.txt` types the text of the file into the session of
+an agent that has stood at its empty prompt for ten minutes, and sends it. The time comes
+only from the transcript, with those of its subagents. A status file does not count: a
+timer may renew it while the agent does nothing.
+
+- Nothing is typed while a question is open, while text that somebody typed stands in the
+  input box, while somebody scrolls there, when the transcript is unknown, or when Claude
+  Code is not the program in front of the terminal (stopped with Ctrl-Z, or ended).
+- Enter is pressed only while the box holds the message and nothing else. If somebody
+  types there or scrolls in that moment, the message may stay in the box, unsent. The
+  alarm says that it was not taken.
+- When the agent is idle again after three messages, the alarm says so once: it needs new
+  work, not another message. Only messages that Claude Code took are counted.
+- After that alarm the agent gets no message until it, or one of its subagents, has worked
+  for 5 minutes in one go, or until 360 minutes have passed (`--idle-rest MINUTES`). A
+  short answer to the message, or a timer that wakes the agent for a moment, is no work.
+  Then it may get three messages again.
+- Two sessions that show the same pane count as one agent.
+- `--except NAME` and names that end in `-plain` are left out.
+- An agent that a timer wakes every few minutes only to look at its mail does not count
+  as idle.
 
 ## Is the watcher itself alive?
 
