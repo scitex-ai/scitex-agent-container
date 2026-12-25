@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from scitex_agent_container.config import AgentConfig
-from scitex_agent_container.runtimes._apptainer_codex_env import codex_env_flags
+from scitex_agent_container.runtimes._apptainer_codex_env import prepare_codex_home
 from scitex_agent_container.runtimes._codex_home_links import link_codex_definition
 
 
@@ -20,7 +20,7 @@ def test_a_start_links_the_definition_to_the_container_home(
     env_save_restore.set("CODEX_HOME", "")
     config = AgentConfig(name="native", harness="codex")
     # Act
-    codex_env_flags(config, tmp_path)
+    prepare_codex_home(config, tmp_path)
     # Assert
     link = tmp_path / "codex-home" / name
     assert os.readlink(link) == f"/home/agent/.codex/{name}"
@@ -33,7 +33,7 @@ def test_a_folder_named_by_the_operator_gets_no_links(
     env_save_restore.set("CODEX_HOME", str(tmp_path / "operator"))
     config = AgentConfig(name="native", harness="codex")
     # Act
-    codex_env_flags(config, tmp_path)
+    prepare_codex_home(config, tmp_path)
     # Assert
     assert list((tmp_path / "operator").iterdir()) == []
 

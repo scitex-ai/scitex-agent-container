@@ -149,6 +149,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac agents start --dry-run`, `sac agents explain` and a restart that is refused no
+  longer change the login of a Codex agent that is running. When the spec had come to
+  name another account, they had pointed the running agent to it, where its container
+  could not read it. The login now changes only when the agent really starts.
 - A Codex agent started with `CODEX_HOME` set to the folder of a stored account no longer
   destroys that login. sac had replaced the file by a link to itself.
 - An agent whose spec names its worktree starts again after it changed to another topic
