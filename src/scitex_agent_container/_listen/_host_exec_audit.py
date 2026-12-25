@@ -6,7 +6,7 @@ re-exported there, so ``_host_exec._append_audit`` etc. keep resolving.
 The operator accepted that this log records without preventing (2026-07-01
 Q1a/Q2a): it is the forensic trail. Each line carries ``identity`` — how the
 caller name was established (``agent-token`` / ``node-bearer`` /
-``name-claimed (legacy, unauthenticated)``) — so unauthenticated calls stay
+``claimed``) — so unauthenticated calls stay
 countable while the fleet migrates onto per-agent tokens.
 """
 

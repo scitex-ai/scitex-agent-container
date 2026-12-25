@@ -13,12 +13,14 @@ import os
 import types
 from typing import Any
 
+import pytest
+
 from scitex_agent_container._listen._host_exec import host_exec
 from scitex_agent_container._listen._host_exec_identity import (
     IDENTITY_AGENT_TOKEN,
-    IDENTITY_NAME_CLAIMED,
     IDENTITY_UNRECOGNISED_TOKEN,
     REQUIRE_AGENT_TOKEN_ENV,
+    agent_token_is_required,
     require_agent_token_from_env,
 )
 
@@ -149,13 +151,24 @@ def test_host_exec_allows_legacy_name_claimed_call_by_default():
     assert resp.status_code == 200
 
 
-def test_host_exec_audits_legacy_call_as_name_claimed_identity():
+def test_host_exec_audits_call_without_token_as_claimed():
     # Arrange
     req = _FakeRequest({"argv": ["true"], "caller": "dev-agent"})
     # Act
     _, audit, _ = _call(req)
     # Assert
-    assert audit[-1]["identity"] == IDENTITY_NAME_CLAIMED
+    assert audit[-1]["identity"] == "claimed"
+
+
+def test_host_exec_refuses_a_token_that_is_not_recognised():
+    # Arrange — a header was sent but resolved to no agent.
+    req = _FakeRequest(
+        {"argv": ["true"], "caller": "dev-agent"}, agent_token_presented=True
+    )
+    # Act
+    resp, _, _ = _call(req)
+    # Assert
+    assert resp.status_code == 403
 
 
 def test_host_exec_audits_unrecognised_token_distinctly_from_no_token():
@@ -201,3 +214,25 @@ def test_require_switch_is_read_from_listen_process_env():
             os.environ[REQUIRE_AGENT_TOKEN_ENV] = prev
     # Assert
     assert got is True
+
+
+@pytest.mark.parametrize(
+    ("text", "required"),
+    [
+        ("listen:\n  require_agent_tokens: true\n", True),
+        ("listen:\n  require_agent_tokens: false\n", False),
+        ("listen:\n  port: 7878\n", False),
+    ],
+)
+def test_config_setting_turns_the_name_claim_off(
+    tmp_path, env_save_restore, text, required
+):
+    # Arrange
+    config = tmp_path / "config.yaml"
+    config.write_text(text)
+    env_save_restore.set("SCITEX_AGENT_CONTAINER_CONFIG", str(config))
+    env_save_restore.set(REQUIRE_AGENT_TOKEN_ENV, "")
+    # Act
+    got = agent_token_is_required()
+    # Assert
+    assert got is required

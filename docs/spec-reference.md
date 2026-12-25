@@ -730,7 +730,9 @@ against an attacker.
   home folder mounted writable can do all of that. Mount them read-only.
 - The listener believes a `caller` name sent without an agent token. An agent
   that leaves its token out can give another agent's name. Set
-  `SAC_HOST_EXEC_REQUIRE_AGENT_TOKEN=1` for `sac listen` to refuse that.
+  `listen.require_agent_tokens: true` in `config.yaml` to refuse that. Each such call
+  is in the log as `identity: claimed`. A token that is sent but not recognised is
+  always refused.
 - Only `POST /v1/host_exec` is covered, and so the MCP tool `host_exec_local`
   and sac's own commands that use it (`sac agents relocate`, the time limit of
   `sac agents fork --ttl`), which are refused for such an agent. NOT covered:
@@ -751,6 +753,7 @@ Host-wide sac configuration. All keys optional; defaults shown.
 listen:
   host: 127.0.0.1        # bind interface for sac listen (loopback only)
   port: 7878             # host control-plane port
+  require_agent_tokens: false  # true: host_exec needs the agent's own token, a name is not enough
 
 a2a:
   port_range: [19000, 19999]   # range the auto-allocator picks from

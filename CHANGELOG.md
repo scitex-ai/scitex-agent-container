@@ -181,6 +181,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `host_exec` refuses an agent token that is not recognised. A call that only names its
+  agent, without a token, still works and is in the log as `identity: claimed`;
+  `listen.require_agent_tokens: true` in `config.yaml` refuses it.
 - `DELETE /agents/NAME` on `sac listen` ends an agent for the agent itself, for an agent
   above it in the lineage, and for the operator on the host. It says "stopped" only when the
   process has ended; after 15 seconds it answers with status 504 and `"stopped": false`.

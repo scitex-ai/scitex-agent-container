@@ -85,6 +85,16 @@ def listen_port() -> int:
     return DEFAULT_LISTEN_PORT
 
 
+def listen_requires_agent_tokens() -> bool:
+    """Must a ``host_exec`` caller prove its name with its own agent token?
+
+    ``listen.require_agent_tokens`` in config.yaml, default ``false``: agents
+    started before per-agent tokens existed only claim their name.
+    """
+    value = _read_listen_block().get("require_agent_tokens")
+    return value is True or str(value).strip().lower() in ("1", "true", "yes", "on")
+
+
 def listen_base_url() -> str:
     """Return the stable URL that reaches ``sac listen`` from outside.
 
@@ -101,4 +111,5 @@ __all__ = [
     "listen_host",
     "listen_port",
     "listen_base_url",
+    "listen_requires_agent_tokens",
 ]

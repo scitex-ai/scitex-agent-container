@@ -12,13 +12,14 @@ body is a self-asserted claim. Resolution, strongest first:
    side would be a guess.
 2. ``node-bearer`` — ``request.state.authenticated_node`` (no current
    middleware sets it; kept so a future per-node credential slots in).
-3. ``name-claimed (legacy, unauthenticated)`` — the body ``caller`` alone.
-   MIGRATION ONLY: agents started before per-agent tokens existed receive
-   theirs at their next normal start, and refusing them now would break
-   running agents. Every such call is logged at WARNING and audited with
-   this identity. Set :data:`REQUIRE_AGENT_TOKEN_ENV` to ``1`` on the
-   ``sac listen`` process to refuse them; the default flips to refuse once
-   the fleet has restarted onto token-carrying launches.
+3. ``claimed`` — the body ``caller`` alone, with the host-wide key and no
+   agent token. For agents started before per-agent tokens existed; they get
+   theirs at their next normal start. Every such call is logged at WARNING and
+   audited with this identity. ``listen.require_agent_tokens: true`` in
+   ``config.yaml``, or :data:`REQUIRE_AGENT_TOKEN_ENV` set to ``1`` on the
+   ``sac listen`` process, refuses them.
+
+A token that is sent but belongs to no agent is refused in every case.
 """
 
 from __future__ import annotations
@@ -28,15 +29,16 @@ import time
 from dataclasses import dataclass
 
 from .._logging import get_logger
+from ._config import listen_requires_agent_tokens
 
 #: ``sac listen`` env switch: truthy = refuse name-claimed host_exec calls.
 REQUIRE_AGENT_TOKEN_ENV = "SAC_HOST_EXEC_REQUIRE_AGENT_TOKEN"
 
 IDENTITY_AGENT_TOKEN = "agent-token"
 IDENTITY_NODE_BEARER = "node-bearer"
-IDENTITY_NAME_CLAIMED = "name-claimed (legacy, unauthenticated)"
+IDENTITY_NAME_CLAIMED = "claimed"
 IDENTITY_UNRECOGNISED_TOKEN = (
-    "name-claimed (legacy, unauthenticated; presented agent token not recognised)"
+    "agent token not recognised"
 )
 
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
@@ -47,6 +49,11 @@ logger = get_logger(__name__)
 def require_agent_token_from_env() -> bool:
     """Read the refuse-name-claimed switch from the listen process env."""
     return os.environ.get(REQUIRE_AGENT_TOKEN_ENV, "").strip().lower() in _TRUTHY
+
+
+def agent_token_is_required() -> bool:
+    """Is a name claim without a token refused, by the env switch or config.yaml?"""
+    return require_agent_token_from_env() or listen_requires_agent_tokens()
 
 
 @dataclass(frozen=True)
@@ -92,11 +99,21 @@ def resolve_caller_identity(
     if node:
         return CallerIdentity(caller=node, identity=IDENTITY_NODE_BEARER)
 
-    identity = (
-        IDENTITY_UNRECOGNISED_TOKEN
-        if getattr(state, "agent_token_presented", False)
-        else IDENTITY_NAME_CLAIMED
-    )
+    if getattr(state, "agent_token_presented", False):
+        logger.warning(
+            f"host_exec refused: the agent token sent with caller "
+            f"{claimed_caller!r} is not recognised"
+        )
+        return CallerIdentity(
+            caller=claimed_caller,
+            identity=IDENTITY_UNRECOGNISED_TOKEN,
+            refusal=(
+                "the agent token of this request is not recognised. A token is "
+                "valid until the next start of its agent: restart the agent so "
+                "that it gets a new one."
+            ),
+        )
+    identity = IDENTITY_NAME_CLAIMED
     if not claimed_caller:
         return CallerIdentity(
             caller=None,
@@ -108,15 +125,15 @@ def resolve_caller_identity(
         )
     if require_agent_token:
         logger.warning(
-            f"host_exec refused: caller {claimed_caller!r} is {identity} and "
-            f"{REQUIRE_AGENT_TOKEN_ENV} is set"
+            f"host_exec refused: caller {claimed_caller!r} sent no agent token "
+            "and agent tokens are required"
         )
         return CallerIdentity(
             caller=claimed_caller,
             identity=identity,
             refusal=(
-                f"host_exec requires an agent token ({REQUIRE_AGENT_TOKEN_ENV} "
-                f"is set); caller {claimed_caller!r} sent only a name claim. "
+                "host_exec requires an agent token (listen.require_agent_tokens in "
+                f"config.yaml or {REQUIRE_AGENT_TOKEN_ENV}); caller {claimed_caller!r} sent only a name claim. "
                 "Restart the agent so it receives its token."
             ),
         )
@@ -152,6 +169,7 @@ __all__ = [
     "IDENTITY_UNRECOGNISED_TOKEN",
     "REQUIRE_AGENT_TOKEN_ENV",
     "CallerIdentity",
+    "agent_token_is_required",
     "refusal_audit_entry",
     "require_agent_token_from_env",
     "resolve_caller_identity",

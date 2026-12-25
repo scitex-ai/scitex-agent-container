@@ -12,9 +12,10 @@ FLOW:
    per-agent token (``X-SAC-Agent-Token``, minted at agent start) to
    ``request.state.authenticated_agent`` — see :mod:`.agent_tokens`.
 2. Caller identity (:mod:`._host_exec_identity`): the agent token's name; a
-   body ``caller`` that disagrees with it is refused. Without a token the
-   body claim is accepted ONLY as a logged, audited legacy path for agents
-   started before tokens existed (``SAC_HOST_EXEC_REQUIRE_AGENT_TOKEN=1``
+   body ``caller`` that disagrees with it, or a token nobody was given, is
+   refused. Without a token the body claim is accepted, logged and audited as
+   ``identity: claimed`` for agents started before tokens existed
+   (``listen.require_agent_tokens: true`` in config.yaml or the env switch
    refuses it). The GROUP GATE below is applied to this name.
 3. GROUP GATE: resolve the caller's group via
    ``resolve_group_name`` and refuse with 403 unless it is one of
@@ -123,7 +124,7 @@ from ._host_exec_child import (
 )
 from ._host_exec_identity import (
     refusal_audit_entry,
-    require_agent_token_from_env,
+    agent_token_is_required,
     resolve_caller_identity,
 )
 from ._host_exec_inflight import (
@@ -253,7 +254,7 @@ async def host_exec(
 
     # ---- 2. Caller identity + group gate -----------------------------------
     if require_agent_token is None:
-        require_agent_token = require_agent_token_from_env()
+        require_agent_token = agent_token_is_required()
     resolved = resolve_caller_identity(
         request.state, claimed_caller, require_agent_token=require_agent_token
     )
