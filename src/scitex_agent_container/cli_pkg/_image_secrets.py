@@ -50,9 +50,15 @@ SECRET_TEXT = {
         ),
     }.items()
 }
-#: A variable that every program in the image gets, with a value.
+#: The start of a value; apptainer writes a variable of a Docker image as
+#: ``export NAME="${NAME:-"value"}"``.
+_VALUE = rb"""=["']?(?:\$\{\w+:-(?!\}))?["']?"""
+#: A variable that every program in the image gets, with a value. The 40 hex
+#: digits in GPG_KEY of the Python images are the fingerprint of a public key.
 _SECRET_VARIABLE = re.compile(
-    rb"""^\s*export\s+\w*(?:TOKEN|KEY|SECRET|PASS|DSN)\w*=["']?[^\s"'$]""", re.M
+    rb"^\s*export\s+(?!GPG_KEY" + _VALUE + rb"""[0-9A-Fa-f]{40}(?:["'}\s]|\Z))"""
+    rb"\w*(?:TOKEN|KEY|SECRET|PASS|DSN)\w*" + _VALUE + rb"""[^\s"'$]""",
+    re.M,
 )
 _ENVIRONMENT = ("/.singularity.d/env/", "/environment", "/etc/environment")
 

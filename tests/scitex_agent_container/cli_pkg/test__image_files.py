@@ -17,6 +17,7 @@ FILES = {
     "/a/日本": b"name",
     "/a/empty": b"",
     "/a/closed": b"only root may read this",
+    "/.singularity.d/env/90-environment.sh": b"export LANG=C",
     "/z": b"last",
 }
 needs_squashfs = pytest.mark.skipif(
@@ -93,7 +94,13 @@ def test_folders_are_reported(squashfs):
     # Act
     folders = [entry.path for entry in entries if entry.chunks is None]
     # Assert
-    assert folders == ["/", "/a", "/a/.git"]
+    assert folders == [
+        "/",
+        "/.singularity.d",
+        "/.singularity.d/env",
+        "/a",
+        "/a/.git",
+    ]
 
 
 @needs_squashfs
