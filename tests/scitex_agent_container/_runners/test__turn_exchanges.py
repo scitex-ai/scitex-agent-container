@@ -229,3 +229,16 @@ def test_a_running_exchange_is_never_dropped() -> None:
     kept = _kept(finish_first)
     # Assert
     assert kept
+
+
+def test_a_message_sent_with_queue_reaches_the_agent() -> None:
+    # Arrange
+    def client(base: str) -> str:
+        return post_turn_to_url(
+            f"{base}/v1/turn", "2+2?", timeout_s=5.0, delivery_mode="queue"
+        )
+
+    # Act
+    _, seen = _with_agent(client)
+    # Assert
+    assert [text.splitlines()[0] for text in seen] == ["2+2?"]
