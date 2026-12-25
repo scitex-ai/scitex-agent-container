@@ -7,6 +7,20 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `sac agents list-activity` lists every agent and what it does now, also the Claude Code
+  and Codex sessions in tmux that sac did not start, on this host and its peers: state
+  (question, idle for how many minutes, unknown, working, stopped), model and effort,
+  what is left of the account's quota, last activity, host. `--json`, and `--html FILE`
+  for one self-contained page. What cannot be read is shown as `?`. It types nothing and
+  changes no agent. See `docs/list-activity.md`.
+- `sac agents check-screens --idle-after MINUTES --idle-message FILE` tells an agent to
+  go on that has finished: it stands at its empty prompt, and neither it nor one of its
+  subagents wrote anything for so long. Text that somebody typed there is never touched.
+  An agent that is idle again after three such messages is reported once: it needs new
+  work. It gets no more until it has worked for 5 minutes in one go, or `--idle-rest`
+  minutes (360) have passed. Nothing is typed where Claude Code is not the running program
+  or somebody scrolls. Sessions that end in `-plain` and those of `--except` are left out.
+- `sac agents check-screens --alarm-language ja` writes the alarm in Japanese.
 - The Workspace image has a life cycle. `sac image build workspace` looks for secrets and
   own names itself, needs the list of own names, and publishes nothing when a check
   fails. A new version is `built`; `sac image set-verdict VERSION --passed` makes it
@@ -32,8 +46,8 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents check-screens NAME_PATTERN...` finds tmux sessions of Claude Code that
   stand still at a menu, also sessions that sac did not start. It only looks unless
   `--apply` is given. With it, the usage-limit menu is closed with Esc once the account
-  has quota again, a permission question is reported at once and answered "No" after 10
-  minutes (never "Yes"), and the question after a restart gets the full session.
+  has quota again, a permission question is answered "No" after 10 minutes (never "Yes")
+  and reported only when that did not help or when it is the third within an hour, and the question after a restart gets the full session.
   `--alarm-command` gets one text for all sessions, each named at most once an hour and
   once when it works again. `--silent-after MINUTES` also names sessions without a
   sign of life in their own transcript or status files. Each run is noted under
@@ -214,6 +228,15 @@ versioning follows [SemVer](https://semver.org/).
 - A pid file counts only for the process it was written for. After a reboot the number can
   belong to another program: a headless agent then looked alive and did not start, and
   stopping an agent, its turn bridge or its A2A server could end that other program.
+- The check whether an agent runs on another host, and the start there, refuse a host whose
+  SSH key is not in `known_hosts`. For a host outside the table of peers, or when that table
+  could not be read, any key was accepted. An unreadable table is now named in the log.
+- A message queued for a working agent (`sac agents send --queue`) is sent only while the
+  input box holds that message and nothing else. Before, Enter could also send a line that
+  a person had begun there. Nothing is typed while somebody scrolls in the pane: Enter
+  went to the copy mode of tmux and the message stayed in the box.
+- A field of another version of sac in `check-screens.json` no longer discards all that
+  `sac agents check-screens` remembers.
 - `AgentConfig(...)`, `ClaudeSpec(...)` and `ApptainerSpec(...)` with values by position
   give the same result as in 0.47.2. The new fields had shifted the ones after them.
 - `sac agents relocate` refuses before it stops the agent when the agent's worktree on

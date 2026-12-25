@@ -66,3 +66,26 @@ def test_signs_survive_an_environment_without_a_locale(drawn):
     done = subprocess.run([sys.executable, "-c", code, drawn.socket], env=env)
     # Assert
     assert done.returncode == 0
+
+
+def test_every_pane_is_listed_once_also_behind_others(drawn):
+    # Arrange
+    drawn.add("alpha", IDLE)
+    drawn.tmux("new-window", "-t", "=alpha:", "sleep 600")
+    drawn.tmux("new-session", "-d", "-t", "=alpha", "-s", "beta")
+    # Act
+    panes = Screens(drawn.socket).panes()
+    # Assert
+    assert [(pane.session, pane.place) for pane in panes] == [
+        ("alpha", "0.0"),
+        ("alpha", "1.0"),
+    ]
+
+
+def test_without_a_server_there_are_no_panes(drawn):
+    # Arrange
+    screens = Screens(drawn.socket)
+    # Act
+    panes = screens.panes()
+    # Assert
+    assert panes == []

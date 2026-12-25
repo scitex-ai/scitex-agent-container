@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cached_property
 from pathlib import Path
-from typing import Callable, Iterable, Sequence
+from typing import Callable, Iterable, Iterator, Sequence
 
 import scitex_logging as slogging
 
@@ -31,6 +31,8 @@ IDLE_SUFFIX = "-plain"
 #: Entries of a conversation: answers, and prompts or results of tools.
 _ALIVE = ("assistant", "user")
 _FIRST_BLOCK = 256 * 1024
+#: A prompt so many seconds after the last entry begins a new stretch of work.
+_PAUSE_S = 60.0
 
 
 def agent_homes(session: str) -> list[Path]:
@@ -54,27 +56,74 @@ def _mtime(file: Path) -> float | None:
         return None
 
 
-def last_entry(transcript: Path) -> float | None:
-    """When the agent last wrote or got something, from the end of its transcript."""
-    size, block = transcript.stat().st_size, _FIRST_BLOCK
+def entries_from_end(transcript: Path, word: bytes) -> Iterator[dict]:
+    """The entries of a transcript that contain ``word``, each once, the last one first."""
+    size, block, done = transcript.stat().st_size, _FIRST_BLOCK, 0
     while True:
         with transcript.open("rb") as handle:
             handle.seek(max(0, size - block))
-            lines = handle.read().splitlines()
+            lines = handle.read(min(size, block)).splitlines()
         # The first line may be cut off, unless the block is the whole file.
-        for line in reversed(lines if block >= size else lines[1:]):
-            if b'"timestamp"' not in line:
+        whole = lines if block >= size else lines[1:]
+        for line in reversed(whole[: len(whole) - done]):
+            if word not in line:
                 continue
             try:
                 entry = json.loads(line)
-                if entry["type"] in _ALIVE:
-                    stamp = entry["timestamp"].replace("Z", "+00:00")
-                    return datetime.fromisoformat(stamp).timestamp()
-            except (ValueError, KeyError, TypeError, AttributeError):
+            except ValueError:
                 continue
+            if isinstance(entry, dict):
+                yield entry
         if block >= size:
-            return None
-        block *= 8
+            return
+        block, done = block * 8, len(whole)
+
+
+def entry_time(entry: dict) -> float | None:
+    try:
+        stamp = entry["timestamp"].replace("Z", "+00:00")
+        return datetime.fromisoformat(stamp).timestamp()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def _newest_first(transcript: Path) -> Iterator[tuple[float, dict]]:
+    """The answers, prompts and results of the conversation with their times."""
+    for entry in entries_from_end(transcript, b'"timestamp"'):
+        if entry.get("type") in _ALIVE and (at := entry_time(entry)) is not None:
+            yield at, entry
+
+
+def last_entry(transcript: Path) -> float | None:
+    """When the agent last wrote or got something, from the end of its transcript."""
+    return next((at for at, _ in _newest_first(transcript)), None)
+
+
+def _is_prompt(entry: dict) -> bool:
+    """True for a message to the agent, not for the result of one of its tools."""
+    if entry["type"] != "user":
+        return False
+    message = entry.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    blocks = content if isinstance(content, list) else []
+    return not any(
+        isinstance(b, dict) and b.get("type") == "tool_result" for b in blocks
+    )
+
+
+def longest_stretch(transcript: Path, since: float) -> float:
+    """Seconds of the longest work in one go after ``since``."""
+    entries: dict[float, bool] = {}
+    for at, entry in _newest_first(transcript):
+        if at <= since:
+            break
+        entries[at] = _is_prompt(entry)
+    longest, begin, before = 0.0, since, since
+    for at in sorted(entries):
+        if entries[at] and (at - before > _PAUSE_S or before == since):
+            begin = at
+        longest, before = max(longest, at - begin), at
+    return longest
 
 
 def _newest_entry(transcripts: Iterable[Path]) -> float | None:
@@ -91,6 +140,11 @@ def _newest_entry(transcripts: Iterable[Path]) -> float | None:
         if found is not None and (newest is None or found > newest):
             newest = found
     return newest
+
+
+def own_transcripts(home: Path, conversation: str) -> list[Path]:
+    """The files of a conversation itself, without those of its subagents."""
+    return list((home / ".claude" / "projects").glob(f"*/{conversation}.jsonl"))
 
 
 @dataclass(frozen=True)
@@ -175,25 +229,79 @@ class Life:
                 continue
         return None
 
-    def _transcript(self, session: str, pane_pid: int | None) -> float | None:
+    def _claude(
+        self, session: str, pane_pid: int | None
+    ) -> tuple[int, Path, str] | None:
+        """The Claude Code of this pane: its process, home and conversation."""
         if pane_pid is None:
             return None
         homes = self.homes_of(session)
         level = [pane_pid]
         while level:
             # A claude that the session itself started stands further down.
-            found = [c for pid in level if (c := self._conversation(pid, homes))]
+            found = [
+                (pid, *c) for pid in level if (c := self._conversation(pid, homes))
+            ]
             if found:
-                return self._written(*found[0]) if len(found) == 1 else None
+                return found[0] if len(found) == 1 else None
             level = [child for pid in level for child in self._children[pid]]
         return None
 
-    @staticmethod
-    def _written(home: Path, conversation: str) -> float | None:
+    def conversation(
+        self, session: str, pane_pid: int | None
+    ) -> tuple[Path, str] | None:
+        """The home and the conversation id of the Claude Code of this pane."""
+        claude = self._claude(session, pane_pid)
+        return claude[1:] if claude else None
+
+    def in_front(self, session: str, pane_pid: int | None) -> bool:
+        """Is Claude Code the program that gets the keys of this pane now?
+
+        Its picture may stay on the screen after it was stopped or has ended. The
+        kernel knows which processes stand in front of the terminal.
+        """
+        claude = self._claude(session, pane_pid)
+        if claude is None or pane_pid is None:
+            return False
+        # Behind the name: state, parent, group, session, terminal, group in front.
+        own, pane = self._stat(claude[0]), self._stat(pane_pid)
+        if len(own) < 6 or len(pane) < 6 or own[0] in "TtZX":
+            return False
+        return (own[2], own[4]) == (pane[5], pane[4])
+
+    def worked_since(self, session: str, pane_pid: int | None, since: float) -> float:
+        """Seconds that the agent or a subagent worked in one go after ``since``."""
+        longest = 0.0
+        for file in self._transcripts(session, pane_pid):
+            if (_mtime(file) or 0.0) <= since:
+                continue
+            try:
+                longest = max(longest, longest_stretch(file, since))
+            except OSError:
+                continue
+        return longest
+
+    def _transcript(self, session: str, pane_pid: int | None) -> float | None:
+        return _newest_entry(self._transcripts(session, pane_pid))
+
+    def _transcripts(self, session: str, pane_pid: int | None) -> list[Path]:
+        """The transcript of this conversation, then those of its subagents."""
+        claude = self._claude(session, pane_pid)
+        if claude is None:
+            return []
+        _, home, conversation = claude
+        own = own_transcripts(home, conversation)
         projects = home / ".claude" / "projects"
-        own = list(projects.glob(f"*/{conversation}.jsonl"))
         helpers = projects.glob(f"*/{conversation}/subagents/**/*.jsonl")
-        return _newest_entry([*own, *helpers]) if own else None
+        return [*own, *helpers] if own else []
 
 
-__all__ = ["IDLE_SUFFIX", "Life", "Signs", "agent_homes"]
+__all__ = [
+    "IDLE_SUFFIX",
+    "Life",
+    "Signs",
+    "agent_homes",
+    "entries_from_end",
+    "entry_time",
+    "own_transcripts",
+]

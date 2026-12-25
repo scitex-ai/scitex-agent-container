@@ -9,7 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from scitex_agent_container._runners._tmux._unscrolled import NotTyped
 from scitex_agent_container.runtimes._tui_queue import (
+    holds_only,
     input_box,
     is_mid_turn,
     queue_turn_in_pane,
@@ -18,7 +20,9 @@ from scitex_agent_container.runtimes._tui_queue import (
 from scitex_agent_container.runtimes._tui_turn_bridge import _build_on_turn
 
 _RULE = "─" * 50
-_FOOTER = "  agent@host | Opus 5.6 | ctx:14%\n  ⏵⏵ bypass permissions on (shift+tab to cycle)"
+_FOOTER = (
+    "  agent@host | Opus 5.6 | ctx:14%\n  ⏵⏵ bypass permissions on (shift+tab to cycle)"
+)
 _WORKING = "● Sleeping six seconds · 3s\n✶ Razzmatazzing… (6s · ↓ 89 tokens)\n"
 _SHORT = "The deadline moved to 17:00."
 
@@ -38,7 +42,18 @@ _QUESTION = f"{_WORKING}Do you want to proceed?\n❯ 1. Yes\n  2. No\n"
 class _Claude:
     """A pane that behaves like Claude Code during a turn."""
 
-    def __init__(self, *, dropped_enters=0, typed=None, after_typing=None, pasting=0):
+    def __init__(
+        self,
+        *,
+        dropped_enters=0,
+        typed=None,
+        after_typing=None,
+        pasting=0,
+        after_enter="❯ Press up to edit queued messages",
+        scrolls_at="",
+    ):
+        self.after_enter = after_enter
+        self.scrolls_at = scrolls_at
         self.pasting = pasting
         self.box = "❯ "
         self.typed = typed
@@ -56,16 +71,20 @@ class _Claude:
                 return _pane(self.box).replace(_FOOTER, "  Pasting text…")
         return self.box if self.box.startswith("●") else _pane(self.box)
 
-    def send_text_literal(self, _name, text):
+    def paste_unless_scrolled(self, _name, text):
+        if self.scrolls_at == "paste":
+            raise NotTyped("somebody scrolls")
         self.looks_since_typing = 0
         self.box = self.typed or f"❯ {text}"
 
-    def send_keys(self, _name, key):
+    def press_unless_scrolled(self, _name, key):
+        if self.scrolls_at == key:
+            raise NotTyped("somebody scrolls")
         self.keys.append(key)
         if self.dropped_enters:
             self.dropped_enters -= 1
             return
-        self.box = "❯ Press up to edit queued messages"
+        self.box = self.after_enter
 
 
 def _queue(mux, text=_SHORT):
@@ -144,6 +163,75 @@ def test_no_enter_into_a_question_that_popped_up():
     _queue(mux)
     # Assert
     assert mux.keys == []
+
+
+@pytest.mark.parametrize(
+    ("box", "top"),
+    [
+        ("❯ The deadline moved to 17:00.", _RULE),
+        ("❯ The deadline mo\n  ved to 17:00.", _RULE),
+        ("  moved to 17:00.", "─── ↑ 3 more " + _RULE),
+        ("❯ [Pasted text #3]", _RULE),
+        ("❯ [Pasted text #1 +3 lines]", _RULE),
+        ("❯ The [...Truncated text #1 +9 lines...] 17:00.", _RULE),
+    ],
+)
+def test_our_own_message_is_recognised(box, top):
+    # Arrange
+    pane = _pane(box, top=top)
+    # Act
+    ours = holds_only(pane, _SHORT)
+    # Assert
+    assert ours is True
+
+
+@pytest.mark.parametrize(
+    ("box", "top"),
+    [
+        ("❯ ", _RULE),
+        ("❯ no The deadline moved to 17:00.", _RULE),
+        ("❯ The deadline moved to 17:00. no", _RULE),
+        ("❯ The deadline moved", _RULE),
+        ("  moved to 17:00. no", "─── ↑ 3 more " + _RULE),
+        ("❯ no [Pasted text #1 +3 lines]", _RULE),
+        ("❯ [Pasted text #1] [Pasted text #2 +3 lines]", _RULE),
+    ],
+)
+def test_text_of_somebody_else_is_recognised(box, top):
+    # Arrange
+    pane = _pane(box, top=top)
+    # Act
+    ours = holds_only(pane, _SHORT)
+    # Assert
+    assert ours is False
+
+
+def test_no_enter_for_a_line_typed_right_after_ours():
+    # Arrange
+    mux = _Claude(after_enter="❯ half a line")
+    # Act
+    receipt = _queue(mux)
+    # Assert
+    assert (receipt.status, mux.keys) == ("queued", ["Enter"])
+
+
+def test_no_second_enter_when_the_text_was_changed():
+    # Arrange
+    mux = _Claude(after_enter="❯ The deadline moved to 1")
+    # Act
+    receipt = _queue(mux)
+    # Assert
+    assert (receipt, mux.keys) == (None, ["Enter"])
+
+
+@pytest.mark.parametrize("moment", ["paste", "Enter"])
+def test_a_pane_in_which_somebody_scrolls_gets_no_key(moment):
+    # Arrange
+    mux = _Claude(scrolls_at=moment)
+    # Act
+    receipt = _queue(mux)
+    # Assert
+    assert (receipt, mux.keys) == (None, [])
 
 
 def test_text_somebody_is_typing_is_left_alone():

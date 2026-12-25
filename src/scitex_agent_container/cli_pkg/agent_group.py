@@ -87,6 +87,7 @@ class _AgentsGroup(HelpRecursiveGroup):
             "Inspect",
             [
                 "list",
+                "list-activity",
                 "status",
                 "health",
                 "show-auth-status",
@@ -287,6 +288,11 @@ _register_relocate(agent_group)
 
 # Polysemous noun-leaves (allowed under noun groups by §1 loosening)
 agent_group.add_command(_rebind(_status_impl, "list"))
+# `list-activity`: what each agent does now, also those outside sac. Its own leaf:
+# `list` answers what sac has registered, and other hosts parse its JSON.
+from ._agents_list_activity import register as _register_list_activity  # noqa: E402
+
+_register_list_activity(agent_group)
 # `status` is a muscle-memory alias for `list` — the top-level CLI
 # help text + the README example call out `sac agents status`, and
 # operators expect it to exist (foundation-polish bug 2).
