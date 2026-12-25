@@ -14,7 +14,7 @@ tags: [scitex-agent-container-credentials-relogin]
 
 ## Verified re-login flow — headless, operator-in-loop
 
-Verified on `ywata-note-win` 2026-05-26.
+Verified on one host, 2026-05-26.
 
 The bundled CLI's auth surface:
 
