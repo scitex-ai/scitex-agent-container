@@ -181,6 +181,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac dev migrate-job-names --yes` no longer installs the renamed unit when the old one could
+  not be stopped. A failed stop counts as harmless only when systemd says that the unit
+  does not run; otherwise the job stays as it was and the command fails.
 - `sac agents stop` says that an agent stopped only when it no longer runs. If its process
   outlives the stop, the command fails, and the agent stays in the registry, so `start`
   does not begin a second one. `--force` with an unreadable spec and `agents delete` check
