@@ -24,7 +24,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from .._state._claude_token_file import read_token_file, usable_token_files
+from .._state._claude_token_file import (
+    declared_token_file,
+    read_token_file,
+    usable_token_files,
+)
 from .quota_pace import rank
 
 _API_URL = "https://api.anthropic.com/v1/messages"
@@ -76,6 +80,20 @@ def stored_token_file(account: str, root: Path | None = None) -> Path | None:
         return None
     path = token_path(account, root)
     return path if path.is_file() else None
+
+
+def login_token_file(claude_spec: object) -> Path | None:
+    """The token file a start logs in with, or None when it uses another login.
+
+    That is the file the spec names, or the one kept for its ``account``.
+    """
+    declared = declared_token_file(claude_spec)
+    if declared is not None:
+        return declared
+    for other in ("credentials_file", "credentials_files"):
+        if getattr(claude_spec, other, None):
+            return None
+    return stored_token_file(str(getattr(claude_spec, "account", "") or "").strip())
 
 
 def save_token(account: str, token: str, root: Path | None = None) -> Path:
@@ -179,6 +197,7 @@ __all__ = [
     "TokenState",
     "ask_state",
     "describe",
+    "login_token_file",
     "pick_token_file",
     "save_token",
     "store_root",

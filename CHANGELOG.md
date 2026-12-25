@@ -149,6 +149,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A Claude agent with `account: NAME` starts and restarts when that account has only the
+  one-year token of `sac accounts add-token`. The start looked for a browser login, so it
+  was refused, or moved the agent to another account. Such an agent now stays on the
+  account it names, as with `token_file`. A paused account is still not used.
 - `sac agents start --dry-run`, `sac agents explain` and a restart that is refused no
   longer change the login of a Codex agent that is running. When the spec had come to
   name another account, they had pointed the running agent to it, where its container
