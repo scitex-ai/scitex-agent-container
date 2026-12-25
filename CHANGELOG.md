@@ -149,6 +149,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A sealed Codex agent finds its login whatever `env.model_key` names. The seal had
+  dropped `CODEX_HOME`, so Codex looked in an empty folder unless the spec allowed that
+  name itself.
 - A Claude agent with `account: NAME` starts and restarts when that account has only the
   one-year token of `sac accounts add-token`. The start looked for a browser login, so it
   was refused, or moved the agent to another account. Such an agent now stays on the
