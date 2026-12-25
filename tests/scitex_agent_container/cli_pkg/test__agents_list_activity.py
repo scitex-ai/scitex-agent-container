@@ -67,6 +67,24 @@ def test_a_page_takes_language_zone_label_and_limit(run, tmp_path):
     assert [word for word in ("JST", "終わったところ") if word not in text] == []
 
 
+def test_the_page_says_who_rests(run, tmp_path):
+    # Arrange
+    file = tmp_path / "agents.html"
+    # Act
+    run("--html", str(file), "--lang", "ja", "--resting", "example")
+    # Assert
+    assert "<b>1</b>休み" in file.read_text(encoding="utf-8")
+
+
+def test_the_table_says_who_rests(run):
+    # Arrange
+    name = "example"
+    # Act
+    result = run("--resting", name)
+    # Assert
+    assert "resting" in result.output
+
+
 def test_an_unknown_zone_is_refused(run):
     # Arrange
     zone = "Nowhere/Land"

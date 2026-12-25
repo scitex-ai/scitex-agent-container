@@ -6,6 +6,11 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `sac agents list-activity --resting AGENT` shows an agent that is idle on purpose as
+  resting, below the others. A question that it asks is still shown as a question.
+
 ### Fixed
 
 - `sac agents list --no-fanout` and `sac agents list-activity` no longer sign in to the

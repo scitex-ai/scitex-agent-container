@@ -61,7 +61,7 @@ def _table(rows, activity, zone, labels: dict):
     return table
 
 
-def _show_list(activity, zone, idle_after: float, labels: dict) -> None:
+def _show_list(activity, zone, idle_after: float, labels: dict, resting=()) -> None:
     """The table, then one line per host with the agents that have no row."""
     from .._activity._show import elsewhere
     from .._activity._view import arrange
@@ -69,7 +69,7 @@ def _show_list(activity, zone, idle_after: float, labels: dict) -> None:
     from ._helpers import console
     from ._terminal_text import terminal_safe
 
-    view = arrange(activity, idle_after=idle_after)
+    view = arrange(activity, idle_after=idle_after, resting=resting)
     if view.rows:
         width = console.width if console.is_terminal else _PIPE_WIDTH
         table = _table(view.rows, activity, zone, labels)
@@ -126,6 +126,12 @@ def _show_list(activity, zone, idle_after: float, labels: dict) -> None:
     help="Idle for less than this is shown as just finished.",
 )
 @click.option(
+    "--resting",
+    multiple=True,
+    metavar="AGENT",
+    help="This agent is idle on purpose: shown as resting, last. Repeatable.",
+)
+@click.option(
     "--lang",
     type=click.Choice(["en", "ja"]),
     default="en",
@@ -174,6 +180,7 @@ def list_activity_cmd(
     hosts: tuple[str, ...],
     except_hosts: tuple[str, ...],
     idle_after: float,
+    resting: tuple[str, ...],
     lang: str,
     zone,
     labels: dict[str, str],
@@ -235,7 +242,12 @@ def list_activity_cmd(
         raise click.UsageError(str(exc)) from exc
     if page is not None:
         text = render_page(
-            activity, lang=lang, tz=zone, idle_after=idle_after, labels=labels
+            activity,
+            lang=lang,
+            tz=zone,
+            idle_after=idle_after,
+            labels=labels,
+            resting=resting,
         )
         write_file(page, text)
     if _json_flag(ctx, as_json):
@@ -244,7 +256,7 @@ def list_activity_cmd(
     if page is not None:
         click.echo(f"Wrote {page}")
     else:
-        _show_list(activity, zone, idle_after, labels)
+        _show_list(activity, zone, idle_after, labels, resting)
     for problem in activity.said():
         click.echo(terminal_safe(problem))
 
