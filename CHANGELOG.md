@@ -150,6 +150,8 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents restart`, and the move to another account at a usage limit, prove the source
   of the spec before they stop the agent. A refusal used to come after the stop and left
   the agent down.
+- `sac agents resume-rate-limited --switch-account` starts an agent again that a failed move
+  left down. The next runs used to skip it, because it had no session any more.
 - When the database lacks a column or table, `sac agents start` says what is missing,
   which command adds it and who may run it, instead of printing a traceback.
 - `sac agents restart` checks the policy table before it stops the agent. Before, an

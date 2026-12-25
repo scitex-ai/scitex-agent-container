@@ -40,12 +40,11 @@ without a debounce is exactly the hot loop the budget exists to prevent.
 
 from __future__ import annotations
 
-from .._logging import write_stream
-
 import os
 from pathlib import Path
 from typing import Any, Callable
 
+from .._logging import write_stream
 from .._reconcile._budget import Budget
 from ._rule import Decision, Verdict
 
