@@ -15,6 +15,7 @@ import signal
 import subprocess
 from pathlib import Path
 
+from scitex_agent_container.runtimes._pid_record import record_pid
 from scitex_agent_container.runtimes.a2a_sidecar import (
     LOG_FILENAME,
     PID_FILENAME,
@@ -149,7 +150,7 @@ def test_start_sidecar_returns_existing_pid_when_already_running(
     pid_path = _pid_path(cfg)
     pid_path.parent.mkdir(parents=True, exist_ok=True)
     sleeper = subprocess.Popen(["sleep", "30"])
-    pid_path.write_text(str(sleeper.pid))
+    record_pid(pid_path, sleeper.pid)
     try:
         # Act
         returned = start_sidecar(cfg)
@@ -423,7 +424,7 @@ def test_stop_sidecar_clears_pid_file_when_process_already_dead(
     pid_path.parent.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(["true"])
     proc.wait(timeout=5)
-    pid_path.write_text(str(proc.pid))
+    record_pid(pid_path, proc.pid)
     # Act
     stop_sidecar(cfg)
     # Assert
@@ -438,7 +439,7 @@ def test_stop_sidecar_kills_live_process_and_removes_pid_file(
     pid_path = _pid_path(cfg)
     pid_path.parent.mkdir(parents=True, exist_ok=True)
     sleeper = subprocess.Popen(["sleep", "30"])
-    pid_path.write_text(str(sleeper.pid))
+    record_pid(pid_path, sleeper.pid)
     try:
         # Act
         result = stop_sidecar(cfg)

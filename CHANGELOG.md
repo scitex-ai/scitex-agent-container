@@ -181,6 +181,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A pid file counts only for the process it was written for. After a reboot the number can
+  belong to another program: a headless agent then looked alive and did not start, and
+  stopping an agent, its turn bridge or its A2A server could end that other program.
 - `AgentConfig(...)`, `ClaudeSpec(...)` and `ApptainerSpec(...)` with values by position
   give the same result as in 0.47.2. The new fields had shifted the ones after them.
 - `sac agents relocate` refuses before it stops the agent when the agent's worktree on

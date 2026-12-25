@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from scitex_agent_container.runtimes._pid_record import record_pid
 from scitex_agent_container.config._a2a_defaults import DEFAULT_A2A_HOST
 from scitex_agent_container.runtimes import _tui_turn_bridge as bridge
 from tests.scitex_agent_container._helpers.explicit_spec import explicitize_yaml
@@ -132,7 +133,7 @@ def test_stop_turn_bridge_releases_held_a2a_port(
     )
     pid_path = bridge._pid_path(config)
     pid_path.parent.mkdir(parents=True, exist_ok=True)
-    pid_path.write_text(str(proc.pid), encoding="utf-8")
+    record_pid(pid_path, proc.pid)
     # Act
     bridge.stop_turn_bridge(config)
     proc.wait(timeout=5)

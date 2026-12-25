@@ -70,6 +70,7 @@ from ._apptainer_build_argv import (  # noqa: F401
 from ._apptainer_build_argv import (
     build_run_argv as _build_run_argv_impl,
 )
+from ._pid_record import is_recorded_process, record_pid
 from ._process_exit import exited_within
 from ._shutting_down import TEARDOWN_WAIT_S, wait_for_teardown
 from .base import RuntimeBase
@@ -348,7 +349,7 @@ class ApptainerContainerRuntime(RuntimeBase):
                 start_new_session=True,
                 env=launch_env,
             )
-        (state_dir / APPTAINER_PID_FILE).write_text(str(proc.pid))
+        record_pid(state_dir / APPTAINER_PID_FILE, proc.pid)
         return True
 
     def stop(self, config: AgentConfig) -> bool:
@@ -435,9 +436,18 @@ class ApptainerContainerRuntime(RuntimeBase):
         if not path.is_file():
             return None
         try:
-            return int(path.read_text(encoding="utf-8").strip())
+            pid = int(path.read_text(encoding="utf-8").strip())
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return pid
         except (ValueError, OSError):
             return None
+        # The number is in use, but after a reboot by some other process.
+        # Apptainer renames itself "Apptainer runtime parent".
+        ours = is_recorded_process(
+            path, pid, lambda argv: "apptainer" in " ".join(argv).lower()
+        )
+        return pid if ours else None
 
     def _image_cache_dir(self, config: AgentConfig) -> Path:
         """Per-host SIF cache. Lives under the per-agent state dir so

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from scitex_agent_container.runtimes._pid_record import record_pid
 from scitex_agent_container.config import AgentConfig
 from scitex_agent_container.runtimes._apptainer_runtime import (
     APPTAINER_PID_FILE,
@@ -52,7 +53,7 @@ def agent(tmp_path, slow_process):
 
     runtime = Runtime()
     config = AgentConfig(name="ag", runtime="headless")
-    (tmp_path / APPTAINER_PID_FILE).write_text(str(slow_process.pid))
+    record_pid(tmp_path / APPTAINER_PID_FILE, slow_process.pid)
     return runtime, config
 
 
