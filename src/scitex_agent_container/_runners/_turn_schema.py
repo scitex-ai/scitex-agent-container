@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -27,6 +29,9 @@ class TurnRequest(BaseModel):
     exchange_id: str | None = None
     # Hold the response open until the agent has replied (see _session_http).
     wait: StrictBool = False
+    # `sac agents send --queue`. Every turn waits in the inbox here, so this
+    # asks for what happens anyway; to interrupt a turn is not possible.
+    delivery_mode: Literal["queue"] | None = None
 
     @field_validator("exchange_id")
     @classmethod

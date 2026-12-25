@@ -2,9 +2,9 @@
 
 In a managed database the application logins may not change tables. When a new
 sac declares a column that a table does not have yet, ``Store()`` refuses to
-open it and every agent start stops there. scitex-dev owns the repair
-(``scitex-dev store migrate``); this module fills in sac's part of that command
-and turns the refusal into one short message.
+open it and every agent start stops there. :mod:`._store_upgrade` repairs that;
+this module lists sac's stores for it and turns the refusal into one short
+message.
 """
 
 from __future__ import annotations
@@ -12,14 +12,26 @@ from __future__ import annotations
 import importlib
 import re
 import sys
+from dataclasses import dataclass
 from typing import Any
 
-__all__ = ["SCHEMA_FACTORIES", "all_schemas", "not_ready_message"]
+__all__ = [
+    "OWNER_DSN_ENV",
+    "SCHEMA_FACTORIES",
+    "NotReady",
+    "all_schemas",
+    "not_ready_message",
+    "not_ready_report",
+]
+
+#: The address of the database with a login that may change sac's tables. An
+#: environment variable, because a password in an argument shows in ``ps``.
+OWNER_DSN_ENV = "SCITEX_AGENT_CONTAINER_OWNER_DSN"
 
 _STATE = "scitex_agent_container._state."
 
 #: Every table group sac opens: store name -> ``module:function`` that returns
-#: its live schema. This is what ``scitex-dev store migrate --schema`` takes.
+#: its live schema.
 #: The ``sac_*`` names in ``_store_plugin`` are other names, for replication.
 SCHEMA_FACTORIES: dict[str, str] = {
     "a2a_ports": _STATE + "port_allocator_store:_schema",
@@ -58,7 +70,7 @@ def _schema(name: str) -> Any:
 
 
 def all_schemas() -> list:
-    """Every live schema, for ``scitex-dev store migrate --schema``."""
+    """Every live schema, in the order of :data:`SCHEMA_FACTORIES`."""
     return [_schema(name) for name in SCHEMA_FACTORIES]
 
 
@@ -79,7 +91,39 @@ def _store_name(refusal: Any) -> str | None:
     return name if name in SCHEMA_FACTORIES else None
 
 
-def not_ready_message(exc: BaseException) -> str | None:
+@dataclass(frozen=True, slots=True)
+class NotReady:
+    """What is wrong with the database and how to repair it."""
+
+    problem: str
+    remedy: str
+    database: str
+
+
+def _creation_command(name: str, owner: str) -> str:
+    module, _, attr = SCHEMA_FACTORIES[name].partition(":")
+    return (
+        f'{sys.executable} -c "import os; from {module} import {attr} as s; '
+        "from scitex_dev.store import StoreTarget, provision_store_acl as p; "
+        f"print(p(StoreTarget.postgres(os.environ['{OWNER_DSN_ENV}'], "
+        f"pkg='sac', name='{name}'), s(), owner_role='{owner}'))\""
+    )
+
+
+def _owner_that_hides(dsn: str, name: str) -> str | None:
+    """The owner of the store's tables when this login has no right on them."""
+    import psycopg
+
+    from ._store_upgrade import look_at_tables
+
+    try:
+        found = look_at_tables(dsn, [name]).get(name)
+    except psycopg.Error:
+        return None  # the caller reports what the first look found
+    return found.owner if found is not None and found.hidden else None
+
+
+def not_ready_report(exc: BaseException) -> NotReady | None:
     """What is missing, the command, who may run it; ``None`` if not our case.
 
     Reads the catalogue once more (``dry_run``) because the refusal of a login
@@ -107,29 +151,42 @@ def not_ready_message(exc: BaseException) -> str | None:
     except StoreError as error:
         if error.__cause__ is not None:
             return None  # the second look failed: report the first error
+        hidden_by = _owner_that_hides(target.dsn, name)
+        if hidden_by is not None:
+            # scitex-dev calls these tables absent; creating them would fail.
+            return NotReady(
+                problem=f"the tables of {name} belong to {hidden_by}, and this "
+                "login has no rights on them",
+                remedy=f"{hidden_by} or a superuser has to hand the tables to {owner}.",
+                database=str(target.locator),
+            )
         missing = str(error).split(";")[0].split(". ")[0]
-        module, _, attr = SCHEMA_FACTORIES[name].partition(":")
-        command = (
-            f'{sys.executable} -c "import os; from {module} import {attr} as s; '
-            "from scitex_dev.store import StoreTarget, provision_store_acl as p; "
-            "print(p(StoreTarget.postgres(os.environ['SCITEX_AGENT_CONTAINER_OWNER_DSN'], "
-            f"pkg='sac', name='{name}'), s(), owner_role='{owner}'))\""
-        )
-        who = f"a database login that inherits the rights of {owner}, or a superuser"
+        command = _creation_command(name, owner)
+        # Creating always takes the owner's role; inherited rights are not enough.
+        who = f"a database login that may SET ROLE to {owner}, or a superuser"
     else:
         missing = f"table {drift.table} lacks {drift.describe()}"
-        command = (
-            f'{sys.executable} -m scitex_dev store migrate --dsn "$SCITEX_AGENT_CONTAINER_OWNER_DSN" '
-            f"--owner-role {owner} --schema {SCHEMA_FACTORIES[name]}"
+        command = f"{sys.executable} -m scitex_agent_container._state._store_upgrade"
+        who = (
+            f"a database login that has the rights of {owner}, the owner of the tables"
         )
-        who = f"a database login that may act as {owner}, the owner of the tables"
-    return (
-        f"the database is older than this sac: {missing}.\n"
-        f"Database: {target.locator}\n"
-        f"Run once: {command}\n"
-        f"Who: {who}. SCITEX_AGENT_CONTAINER_OWNER_DSN is the address of the same database with that "
-        "login. An older sac keeps working afterwards."
+    return NotReady(
+        problem=f"the database is older than this sac: {missing}",
+        remedy=(
+            f"Run once: {command}\n"
+            f"Who: {who}. {OWNER_DSN_ENV} is the address of the same database with "
+            "that login. An older sac keeps working afterwards."
+        ),
+        database=str(target.locator),
     )
+
+
+def not_ready_message(exc: BaseException) -> str | None:
+    """:func:`not_ready_report` as text for the terminal."""
+    report = not_ready_report(exc)
+    if report is None:
+        return None
+    return f"{report.problem}.\nDatabase: {report.database}\n{report.remedy}"
 
 
 # EOF

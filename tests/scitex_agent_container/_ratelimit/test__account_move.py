@@ -43,6 +43,7 @@ def run(tmp_path):
                 "switch_account": True,
                 "now": BEFORE_RESET,
                 "limit_age": lambda config: LimitAge.CURRENT,
+                "running": lambda config: None,
                 **options,
             },
             specs_dir=tmp_path / "agents",

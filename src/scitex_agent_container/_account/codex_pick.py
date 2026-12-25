@@ -61,12 +61,17 @@ def pick_codex_account(
     home: Path | None = None,
     *,
     ask: Callable[[Path], Quota] = read_quota,
+    spent: str = "",
 ) -> tuple[str, str]:
     """``openai:<name>`` of the account to use, and a summary of all.
 
     The order is that of :mod:`.quota_pace`. An account without an answer stays
     in it: its login may only need renewing, which Codex does by itself. When all are
     used up, starting would only fail later, so this raises.
+
+    ``spent`` (``openai:<name>``) is the account of an agent that stands at its
+    limit. When that one would be taken again and gives no answer, nothing says
+    that it has quota, so this raises too.
     """
     logins = stored_logins(home)
     if not logins:
@@ -91,6 +96,10 @@ def pick_codex_account(
         return rank(used, quota.hours)
 
     name = min(free, key=order)
+    if f"openai:{name}" == spent and free[name].percent is None:
+        raise RuntimeError(
+            f"only {spent} is left, which reached its limit. {summary}"
+        )
     return f"openai:{name}", summary
 
 

@@ -41,6 +41,7 @@ SAC_WIRING = frozenset(
         "SCITEX_AGENT_CONTAINER_MODEL",
         "UV_PROJECT_ENVIRONMENT",
         "CLAUDE_CONFIG_DIR",
+        "CODEX_HOME",
         "DISABLE_AUTOUPDATER",
     }
 )

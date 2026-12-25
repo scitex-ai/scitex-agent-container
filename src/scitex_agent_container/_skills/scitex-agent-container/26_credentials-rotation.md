@@ -7,7 +7,7 @@ tags: [scitex-agent-container-credentials-rotation]
 
 # SAC OAuth credentials: model + auth mechanics
 
-> Verified on `ywata-note-win` 2026-05-26.
+> Verified on one host, 2026-05-26.
 > Refresh + host-side ops (auto-refresh, the one-account-one-refresher
 > invariant, `sac.accounts-refresh` cron, `watch-live` daemon, CI
 > rotation): [70_credentials-rotation-host.md](70_credentials-rotation-host.md).

@@ -1536,6 +1536,43 @@ def test_agent_restart_leaves_the_agent_running_when_before_stop_raises(
     assert (runtime.stop_calls, runtime.start_calls) == ([], [])
 
 
+def test_agent_restart_on_a_named_engine_ends_the_stay_on_another(
+    pg_schema: str, tmp_path: Path, registry: Registry
+) -> None:
+    # Arrange
+    from scitex_agent_container._lifecycle._engine_used_up import begin_stay, stay_path
+
+    engines = (
+        "  engines:\n"
+        "    own: {harness: anthropic, model: sonnet, default: true}\n"
+        "    gpt: {harness: codex, model: gpt-5}\n"
+        "  engine_when_used_up: gpt\n"
+    )
+    registry.add("alpha", str(_write_spec(tmp_path, extra_spec=engines)), "cld-alpha")
+    prev = os.environ.get("SCITEX_AGENT_CONTAINER_RUNTIME_DIR")
+    os.environ["SCITEX_AGENT_CONTAINER_RUNTIME_DIR"] = str(tmp_path / "rt")
+    try:
+        begin_stay("alpha", "gpt")
+        # Act
+        lc.agent_restart(
+            "alpha",
+            registry=registry,
+            runtime_factory=lambda _c: FakeRuntime(start_result=True),
+            sleep_fn=_no_sleep,
+            handover_mod=FakeHandover(),
+            thread_factory=FakeThread,
+            engine_override="own",
+        )
+        stays = stay_path("alpha").exists()
+    finally:
+        if prev is None:
+            os.environ.pop("SCITEX_AGENT_CONTAINER_RUNTIME_DIR", None)
+        else:
+            os.environ["SCITEX_AGENT_CONTAINER_RUNTIME_DIR"] = prev
+    # Assert
+    assert stays is False
+
+
 def test_agent_restart_preserves_session_marker_and_resolves_continue(
     pg_schema: str, tmp_path: Path, registry: Registry
 ) -> None:

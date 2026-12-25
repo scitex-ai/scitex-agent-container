@@ -132,11 +132,11 @@ automatically by the peer helper:
 
 ```python
 from scitex_agent_container.peer import post_turn
-reply = post_turn("head-mba", "your message")
-# resolves to ssh://mba:18888/v1/turn → ssh + curl on the remote loopback
+reply = post_turn("worker-a", "your message")
+# resolves to ssh://laptop-a:18888/v1/turn → ssh + curl on the remote loopback
 ```
 
 This works for ssh aliases that aren't DNS-resolvable from the caller
-(e.g. `mba`, `head-spartan`) and survives NAT, while keeping the endpoint
+(e.g. `laptop-a`, `worker-a`) and survives NAT, while keeping the endpoint
 loopback-only. See [06_http-api.md](06_http-api.md) and
 [07_a2a-protocol.md](07_a2a-protocol.md).

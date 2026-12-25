@@ -251,6 +251,11 @@ def _declared_engine(config: Any) -> str | None:
     default are all honoured -- the previous version's private
     ``parse_engines`` + ``resolve_default`` pair silently ignored the pin.
     """
+    from .._lifecycle._engine_used_up import read_stay
+
+    stay = read_stay(config)
+    if stay is not None:
+        return stay.engine
     key = str(getattr(config, "engine_key", "") or "").strip()
     if key:
         return key

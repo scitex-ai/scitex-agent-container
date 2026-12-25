@@ -24,6 +24,7 @@ from ._engine_library import (
 )
 from ._engine_types import (
     ENGINE_PIN_KEY,
+    ENGINE_WHEN_USED_UP_KEY,
     ENGINES_KEY,
     EngineDefaultError,
     default_engine,
@@ -31,7 +32,11 @@ from ._engine_types import (
     parse_engines,
 )
 
-__all__ = ["validate_engine_pin", "validate_engines"]
+__all__ = [
+    "validate_engine_pin",
+    "validate_engine_when_used_up",
+    "validate_engines",
+]
 
 def validate_engines(spec: dict, kind: object = "Agent") -> list[str]:
     """Return ``spec.engines`` errors (empty = valid).
@@ -139,3 +144,35 @@ def validate_engine_pin(spec: dict, kind: object = "Agent") -> list[str]:
         "whichever of the two it belongs in — sac will not guess which "
         "backend was meant, and will not fall back to another one."
     ]
+
+
+def validate_engine_when_used_up(spec: dict) -> list[str]:
+    """``spec.engine_when_used_up`` names a declared engine that runs Codex."""
+    from ._engine_honour import effective_harness
+    from ._harness_lookup import canonical_harness
+
+    if not isinstance(spec, dict) or spec.get(ENGINE_WHEN_USED_UP_KEY) is None:
+        return []
+    field = f"spec.{ENGINE_WHEN_USED_UP_KEY}"
+    key = spec[ENGINE_WHEN_USED_UP_KEY]
+    if not isinstance(key, str):
+        return [f"{field} must be one engine key, got {type(key).__name__}"]
+    key = key.strip()
+    if not key:
+        return []
+    engines = resolve_engine_namespace(spec)
+    if key not in engines:
+        library = load_fleet_library()
+        return [
+            f"{field}={key!r} names an engine nothing declares. Declared are: "
+            f"{sorted(engines) or '(none)'}, in this spec and in {library.path}",
+            *library.errors,
+        ]
+    harness = effective_harness(engines[key], str(spec.get("harness") or ""))
+    if canonical_harness(harness) != "codex":
+        return [
+            f"{field}={key!r} runs {harness or 'no stated harness'!r}. sac can "
+            "continue a conversation by itself on Codex only: name an engine "
+            "with `harness: codex`"
+        ]
+    return []

@@ -165,7 +165,7 @@ def _read_folder(root: Path) -> Iterator[Entry]:
         raise ImageUnreadable(str(error)) from error
 
     for top, folders, names in os.walk(root, onerror=refuse):
-        inside = "/" + os.path.relpath(top, root).lstrip(".").lstrip("/")
+        inside = os.path.normpath(os.path.join("/", os.path.relpath(top, root)))
         for name in folders:
             if not os.path.islink(os.path.join(top, name)):
                 yield Entry(os.path.join(inside, name))

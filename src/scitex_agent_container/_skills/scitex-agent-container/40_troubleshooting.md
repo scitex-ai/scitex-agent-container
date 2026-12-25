@@ -129,7 +129,7 @@ Refusing to deploy to avoid data loss.
 
 Agents that hit this stay down (session fails to start, no tmux pane).
 
-### Root cause (observed 2026-04-15, head-mba restart batch)
+### Root cause (observed 2026-04-15, worker-a restart batch)
 
 Legacy workspace CLAUDE.md files from older agent-container versions were
 ~7-line placeholders with zero custom content and no markers at all. The
