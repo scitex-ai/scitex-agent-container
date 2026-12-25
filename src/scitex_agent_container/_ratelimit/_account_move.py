@@ -19,8 +19,8 @@ from ._running import Running, as_running
 logger = slogging.getLogger(__name__)
 
 MOVED_MESSAGE = (
-    "Your account reached its usage limit, so sac restarted you on another "
-    "account. Your conversation is the same. Background shells and subagents "
+    "Your account reached its usage limit, so sac restarted you on an account "
+    "that can run. Your conversation is the same. Background shells and subagents "
     "of the old process are gone: start again what you still need. Then "
     "continue the work that was interrupted; if nothing is outstanding, say "
     "so and stop."
@@ -43,8 +43,12 @@ def names_several_accounts(config: Any) -> bool:
     return getattr(config, "subscription_account", "") == ANY_ACCOUNT
 
 
-def find_free_account(config: Any) -> str | None:
-    """The account a restart would take now; ``None`` when there is no choice."""
+def find_free_account(config: Any, spent: str = "") -> str | None:
+    """The account a restart would take now; ``None`` when there is no choice.
+
+    ``spent`` is the account the agent is on. It counts only when the provider
+    says that it has quota again.
+    """
     from .._account.codex_pick import ANY_ACCOUNT, pick_codex_account
     from .._state._claude_token_file import declared_token_file, is_pattern
 
@@ -53,9 +57,9 @@ def find_free_account(config: Any) -> str | None:
     if path is not None and is_pattern(path) and not on_codex:
         from .._account.claude_tokens import pick_token_file
 
-        return pick_token_file(path)[0].parent.name
+        return pick_token_file(path, spent=spent)[0].parent.name
     if getattr(config, "subscription_account", "") == ANY_ACCOUNT:
-        return pick_codex_account()[0]
+        return pick_codex_account(spent=spent)[0]
     return None
 
 
@@ -117,8 +121,12 @@ def decide_move(
     return Decision(
         Verdict.RESUME,
         MOVE,
-        f"{config.name} is at the limit of its account, and account {account} "
-        "has quota left",
+        f"{config.name} is at the limit of its account, and "
+        + (
+            f"that account, {account}, has quota again"
+            if running is not None and account == running.account
+            else f"account {account} can run"
+        ),
         engine,
     )
 
@@ -129,14 +137,18 @@ def _account_and_engine(
     """The account to move to, and the engine to name in the restart."""
     if now is config:
         return find(config), ""
-    # stx-allow: fallback (reason: no account of the running engine is free. Those of the engine in the spec are asked next; and an error of theirs goes up to the caller.)
+    # stx-allow: fallback (reason: no account of the running engine is free. Those of the engine in the spec are asked next, and an error of theirs goes up to the caller.)
+    none_free: Exception | None = None
     try:
         account = find(now)
-    except (RuntimeError, OSError, ValueError):
-        account = None
-    if account is not None:
-        return account, now.engine_key
-    return find(config), ""
+        if account is not None:
+            return account, now.engine_key
+    except (RuntimeError, OSError, ValueError) as exc:
+        none_free = exc
+    account = find(config)
+    if account is None and none_free is not None:
+        raise none_free
+    return account, ""
 
 
 def report_one_account(config: Any, held: Decision) -> Decision | None:

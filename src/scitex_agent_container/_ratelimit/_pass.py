@@ -412,7 +412,8 @@ def resume_pass(
             move = left_down.decide(name, decision, session_present) or decide_move(
                 config,
                 decision,
-                find_account or find_free_account,
+                find_account
+                or partial(find_free_account, spent=process.account if process else ""),
                 woken_before=any(now - moment_s < 3600 for moment_s in woken),
                 age=limit_age or real_limit_age,
                 running=process,

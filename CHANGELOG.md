@@ -157,6 +157,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac agents resume-rate-limited --switch-account` no longer restarts an agent at its
+  limit on the same account while telling it that it has another. That happened when
+  all other accounts were used up and the quota of its own could not be read. The agent
+  is reported as NO-FREE-ACCOUNT instead.
 - `sac agents resume-rate-limited --switch-account` looks at the engine an agent runs
   on, not only at its spec. An agent that was started on Codex with `--engine` and
   reached the limit of its GPT account was judged by the old limit of its time on

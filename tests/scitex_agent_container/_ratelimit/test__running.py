@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 from datetime import datetime, timezone
 
@@ -9,10 +10,13 @@ import pytest
 import yaml
 
 from scitex_agent_container._lifecycle._birth_certificate import compiled_spec_snapshot
-from scitex_agent_container._ratelimit._account_move import find_free_account
+from scitex_agent_container._ratelimit._account_move import (
+    decide_move,
+    find_free_account,
+)
 from scitex_agent_container._ratelimit._limit_age import LimitAge
 from scitex_agent_container._ratelimit._pass import resume_pass
-from scitex_agent_container._ratelimit._rule import Verdict
+from scitex_agent_container._ratelimit._rule import Decision, Verdict
 from scitex_agent_container._ratelimit._running import (
     Running,
     real_running,
@@ -27,7 +31,7 @@ CODEX_LIMIT = f"■ You've hit your usage limit. Try again later.\n\n{COMPOSER}"
 CLAUDE_LIMIT = f"• You've hit your weekly limit · resets 7:10pm (UTC)\n\n{COMPOSER}"
 NOW = datetime(2026, 8, 28, 18, 0, tzinfo=timezone.utc).timestamp()
 AFTER_RESET = NOW + 2 * 3600
-ON_CODEX = Running("codex", "gpt")
+ON_CODEX = Running("codex", "gpt", account="openai:codex")
 
 
 @pytest.fixture
@@ -50,7 +54,7 @@ def run(tmp_path):
     spec["spec"]["engine"] = "opus"
     path.write_text(yaml.safe_dump(spec))
 
-    def _run(pane=CODEX_LIMIT, free=("claude", "codex"), now=NOW):
+    def _run(pane=CODEX_LIMIT, free=("claude", "codex"), now=NOW, real_search=False):
         moved: list[tuple[str, str]] = []
         resumed = Recorder()
 
@@ -74,7 +78,7 @@ def run(tmp_path):
             capture_fn=lambda: {"alpha": (pane, pane)},
             limit_age=lambda config: LimitAge.UNANSWERED,
             running=lambda config: ON_CODEX,
-            find_account=find,
+            find_account=None if real_search else find,
             move_fn=move,
             resume_fn=resumed,
         )
@@ -134,6 +138,40 @@ def test_a_codex_config_is_not_offered_a_claude_account(tmp_path):
     assert account is None
 
 
+@pytest.fixture
+def one_silent_account(tmp_path):
+    """A store with one GPT login whose quota cannot be read."""
+    folder = tmp_path / ".scitex/agent-container/accounts/openai/codex"
+    folder.mkdir(parents=True)
+    (folder / "auth.json").write_text("{}")
+    saved = os.environ.get("HOME")
+    os.environ["HOME"] = str(tmp_path)
+    yield
+    if saved is None:
+        del os.environ["HOME"]
+    else:
+        os.environ["HOME"] = saved
+
+
+def test_an_agent_is_not_restarted_on_its_own_silent_account(run, one_silent_account):
+    # Arrange
+    pane = CODEX_LIMIT
+    # Act
+    result = run(pane, real_search=True)
+    # Assert
+    assert result == (Verdict.NO_FREE_ACCOUNT, [], [])
+
+
+def test_a_restart_on_the_same_account_does_not_claim_another(tmp_path):
+    # Arrange
+    config = AgentConfig(name="alpha", harness="codex", engine_key="gpt")
+    held = Decision(Verdict.RESET_UNKNOWN, "no-reset", "no reset time")
+    # Act
+    move = decide_move(config, held, lambda _: "openai:codex", running=ON_CODEX)
+    # Assert
+    assert "that account, openai:codex, has quota again" in move.detail
+
+
 CLAUDE_AGENT = AgentConfig(
     name="alpha",
     harness="anthropic",
@@ -146,9 +184,15 @@ CLAUDE_AGENT = AgentConfig(
     ("changes", "expected"),
     [
         pytest.param(
-            {}, Running("anthropic", "opus", "/logins/work/token"), id="Claude"
+            {},
+            Running("anthropic", "opus", "/logins/work/token", "work"),
+            id="Claude",
         ),
-        pytest.param({"harness": "codex"}, Running("codex", "opus"), id="Codex"),
+        pytest.param(
+            {"harness": "codex", "subscription_account": "openai:work"},
+            Running("codex", "opus", account="openai:work"),
+            id="Codex",
+        ),
         pytest.param(
             {"claude": ClaudeSpec(account="work")},
             Running("anthropic", "opus"),

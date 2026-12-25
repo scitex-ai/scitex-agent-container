@@ -175,18 +175,27 @@ def best_first(states: dict[Path, TokenState]) -> Path | None:
 
 
 def pick_token_file(
-    pattern: Path, *, ask: Callable[[str], TokenState] = ask_state
+    pattern: Path,
+    *,
+    ask: Callable[[str], TokenState] = ask_state,
+    spent: str = "",
 ) -> tuple[Path, str]:
     """The token file whose quota should be used first, and why.
 
     The order is that of :mod:`.quota_pace`. When every account is refused or
     used up, starting would only fail later, so this raises.
+
+    ``spent`` is the name of the account of an agent that stands at its limit.
+    When that one would be taken again and gives no answer, nothing says that it
+    has quota, so this raises too.
     """
     states = read_states(pattern, ask=ask)
     best = best_first(states)
     summary = "; ".join(f"{p.parent.name}: {describe(s)}" for p, s in states.items())
     if best is None:
         raise RuntimeError(f"no Claude account can run now. {summary}")
+    if best.parent.name == spent and states[best].usable is not True:
+        raise RuntimeError(f"only {spent} is left, which reached its limit. {summary}")
     return best, summary
 
 

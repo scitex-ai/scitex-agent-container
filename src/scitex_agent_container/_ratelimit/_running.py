@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Mapping
 
 import scitex_logging as slogging
@@ -25,6 +26,8 @@ class Running:
     harness: str
     engine: str
     token_file: str = ""
+    #: Its name as the choice of a start gives it: "work" or "openai:work".
+    account: str = ""
 
     @property
     def on_codex(self) -> bool:
@@ -40,11 +43,12 @@ def running_from_birth(snapshot: Mapping[str, Any] | None) -> Running | None:
         return None
     claude = snapshot.get("claude") or {}
     own_login = _is_claude_harness(snapshot) and not claude.get("provider")
-    return Running(
-        canonical_harness(str(snapshot.get("harness") or "")) or "",
-        str(snapshot.get("engine_key") or ""),
-        str(claude.get("token_file") or "") if own_login else "",
-    )
+    harness = canonical_harness(str(snapshot.get("harness") or "")) or ""
+    token_file = str(claude.get("token_file") or "") if own_login else ""
+    account = Path(token_file).parent.name if token_file else ""
+    if harness == "codex":
+        account = str(snapshot.get("subscription_account") or "")
+    return Running(harness, str(snapshot.get("engine_key") or ""), token_file, account)
 
 
 def _read(config: Any) -> Running | None:
