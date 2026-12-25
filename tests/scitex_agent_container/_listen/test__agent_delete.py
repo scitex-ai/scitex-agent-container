@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import inspect
 import json
 import os
 import subprocess
@@ -30,7 +31,9 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
+from scitex_agent_container._listen._acl import check_lineage_acl
 from scitex_agent_container._listen._agent_delete import agent_delete
+from scitex_agent_container._listen._agent_restart import agent_restart
 from scitex_agent_container._listen._tail import agent_tail
 from scitex_agent_container._listen.server import create_app
 
@@ -119,7 +122,18 @@ def running_agent(listener_env):
         process.wait()
 
 
-def _end_lead(*, caller, children=(), exit_wait_s=5.0):
+def _gate(allowed):
+    """A manage gate that lets the host and the agents in ``allowed`` through."""
+
+    def gate(*, caller, target):
+        if caller is None or caller in allowed:
+            return ("allow", None)
+        return ("deny", f"{caller} may not manage {target}")
+
+    return gate
+
+
+def _end_lead(*, caller, allowed=(), exit_wait_s=5.0):
     """Call the handler as ``caller`` (``None`` = host key alone)."""
     request = types.SimpleNamespace(
         path_params={"name": "lead"},
@@ -130,18 +144,18 @@ def _end_lead(*, caller, children=(), exit_wait_s=5.0):
     answer = asyncio.run(
         agent_delete(
             request,
-            descendants=lambda *, name: set(children),
+            manage_gate=_gate(allowed),
             exit_wait_s=exit_wait_s,
         )
     )
     return answer.status_code, json.loads(answer.body)
 
 
-def test_unrelated_agent_may_not_end_another(running_agent) -> None:
+def test_agent_the_gate_denies_may_not_end_another(running_agent) -> None:
     # Arrange
     running_agent()
     # Act
-    status, body = _end_lead(caller="limited", children={"other"})
+    status, body = _end_lead(caller="limited", allowed={"other"})
     # Assert
     assert (status, body["kind"]) == (403, "acl_deny")
 
@@ -156,18 +170,23 @@ def test_refused_request_leaves_the_process_alone(running_agent) -> None:
     assert process.poll() is None
 
 
-@pytest.mark.parametrize(
-    ("caller", "children"), [("lead", ()), ("boss", ("lead",)), (None, ())]
-)
-def test_agent_itself_its_ancestor_and_the_host_end_it(
-    running_agent, caller, children
-) -> None:
+@pytest.mark.parametrize("caller", ["boss", None])
+def test_agent_the_gate_allows_and_the_host_end_it(running_agent, caller) -> None:
     # Arrange
     running_agent()
     # Act
-    _, body = _end_lead(caller=caller, children=children)
+    _, body = _end_lead(caller=caller, allowed={"boss"})
     # Assert
     assert body["stopped"] is True
+
+
+def test_ending_and_restarting_an_agent_share_one_rule() -> None:
+    # Arrange
+    handlers = (agent_delete, agent_restart)
+    # Act
+    rules = {inspect.signature(h).parameters["manage_gate"].default for h in handlers}
+    # Assert
+    assert rules == {check_lineage_acl}
 
 
 def test_unrecognised_token_may_not_end_an_agent(listener_env) -> None:

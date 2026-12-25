@@ -71,10 +71,10 @@ def check_lineage_acl(
 ) -> AclDecision:
     """Decide whether ``caller`` may operate on ``target`` via lineage.
 
-    PR-3 Checkpoint 3 — the generalized ACL gate the restart and
-    tail surfaces consume (DELETE has a narrower rule of its own) so an agent can only
-    manage agents that are itself OR its lineage descendants
-    (transitively, walked via the ``lineage`` table).
+    PR-3 Checkpoint 3 — the generalized ACL gate the DELETE,
+    restart and tail surfaces consume so an agent can only manage
+    agents that are itself OR its lineage descendants (transitively,
+    walked via the ``lineage`` table), or that its group may manage.
 
     Policy:
 

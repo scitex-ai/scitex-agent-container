@@ -194,9 +194,10 @@ versioning follows [SemVer](https://semver.org/).
 - `host_exec` refuses an agent token that is not recognised. A call that only names its
   agent, without a token, still works and is in the log as `identity: claimed`;
   `listen.require_agent_tokens: true` in `config.yaml` refuses it.
-- `DELETE /agents/NAME` on `sac listen` ends an agent for the agent itself, for an agent
-  above it in the lineage, and for the operator on the host. It says "stopped" only when the
-  process has ended; after 15 seconds it answers with status 504 and `"stopped": false`.
+- `DELETE /agents/NAME` on `sac listen` goes by the agent token of the request and by the same
+  rule as a restart: the agent itself, agents above it in the lineage, the groups that may
+  manage it, and the operator on the host. It says "stopped" only when the process has
+  ended; after 15 seconds it answers with status 504 and `"stopped": false`.
   Reading a transcript (`/agents/NAME/tail`) also goes by the agent token of the request.
 - `sac listen` accepts only plain agent names: letters, digits, `.`, `_` and `-`, a letter
   or digit first, no `..`. Other names get status 400. An agent may replace an existing

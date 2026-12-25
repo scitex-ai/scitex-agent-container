@@ -26,8 +26,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from .._runners._session_state import state_dir_for
-from .._state._lineage import descendants_of
-from ._acl import deny_response
+from ._acl import check_lineage_acl, deny_response
 from ._agent_exec_liveness import _pid_alive
 from ._agent_name import checks_agent_name
 from ._request_caller import resolve_request_caller
@@ -55,7 +54,7 @@ def _is_running(pid: int) -> bool:
 async def agent_delete(
     request: Request,
     *,
-    descendants: Callable[..., set[str]] = descendants_of,
+    manage_gate=check_lineage_acl,
     send_signal: Callable[[int, int], None] = os.kill,
     exit_wait_s: float = _EXIT_WAIT_S,
 ) -> JSONResponse:
@@ -72,13 +71,13 @@ async def agent_delete(
         failure details so the caller doesn't need to also
         ``GET .../status``.
       * **404 Not Found** — agent never existed or was already deleted.
-      * **403 Forbidden** — the request carries the token of an agent
-        that is neither the target nor above it in the lineage, or a
-        token nobody was given. Body shape:
+      * **403 Forbidden** — the request carries a token nobody was
+        given, or the token of an agent that may not manage the target.
+        The rule is :func:`._acl.check_lineage_acl`, the same one restart
+        uses: the agent itself, agents above it in the lineage, and the
+        groups named there. The host-wide key alone is the operator. Body:
         ``{"error": "ACL deny", "kind": "acl_deny", "reason": "..."}``
-        — the 5th kind in the wire taxonomy pinned with clew. This is
-        narrower than :func:`._acl.check_lineage_acl`: a group gives no
-        right to end an agent. The host-wide key alone is the operator.
+        — the 5th kind in the wire taxonomy pinned with clew.
 
     Splitting 410 from 404 is the operator-actionable difference:
     "never existed" vs. "existed, has been removed". Splitting 403
@@ -91,12 +90,9 @@ async def agent_delete(
     who = resolve_request_caller(request.state, None)
     if who.refusal:
         return deny_response(who.refusal)
-    caller = who.caller
-    if caller and caller != name and name not in descendants(name=caller):
-        return deny_response(
-            f"{caller!r} may not end {name!r}: an agent is ended by itself, by an "
-            "agent above it in the lineage, or by the operator on the host"
-        )
+    decision, reason = manage_gate(caller=who.caller, target=name)
+    if decision == "deny":
+        return deny_response(reason or "lineage ACL deny")
     sd = state_dir_for(name)
     pid_file = sd / "pid"
     if not pid_file.is_file():
