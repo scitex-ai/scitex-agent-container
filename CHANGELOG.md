@@ -161,6 +161,8 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- sac recognizes the input prompt of Codex 0.180.0. That version writes the model as
+  "GPT-6.3 Astra"; sac expected one word and took the idle agent for blocked.
 - `sac agents resume-rate-limited --switch-account` no longer restarts an agent at its
   limit on the same account while telling it that it has another. That happened when
   all other accounts were used up and the quota of its own could not be read. The agent
