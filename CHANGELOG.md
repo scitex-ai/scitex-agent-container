@@ -6,6 +6,11 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A release no longer fails because removing the job's own temporary folder takes
+  longer than 10 s on a busy machine; it may take 120 s.
+
 ## [0.48.0] - 2026-12-25
 
 **Before the first host gets 0.48.0**, add the new column `host_programs` to the shared database:
