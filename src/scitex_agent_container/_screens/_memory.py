@@ -10,7 +10,7 @@ import fcntl
 import json
 import os
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Iterator
 
@@ -31,6 +31,11 @@ class Record:
     #: It stood still until ``over_at``, at a question of the kind ``was``.
     was: str = ""
     over_at: float = 0.0
+    #: When sac answered No to a permission question, or tried to, and has not seen
+    #: the session without such a question since.
+    no_at: float = 0.0
+    #: When it asked for a permission, in the last hour.
+    asked_at: list[float] = field(default_factory=list)
     #: The last alarm that it stands still. ``open`` is the kind that was told,
     #: until its end is told too.
     told_at: float = 0.0
@@ -60,6 +65,8 @@ def _record(raw: dict) -> Record:
         wanted = (int, float) if isinstance(default[key], float) else type(default[key])
         if not isinstance(value, wanted) or value != value:
             raise ValueError(f"{key} is a {type(value).__name__}")
+    if not all(isinstance(at, (int, float)) for at in raw.get("asked_at", ())):
+        raise ValueError("asked_at holds something else than times")
     return Record(**raw)
 
 

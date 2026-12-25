@@ -33,6 +33,7 @@ def test_a_record_comes_back_as_it_was(tmp_path):
         b'{"sessions": {"alpha": 5}}',
         b'{"sessions": {"alpha": {"since": "yesterday"}}}',
         b'{"sessions": {"alpha": {"since": NaN}}}',
+        b'{"sessions": {"alpha": {"asked_at": ["noon"]}}}',
     ],
 )
 def test_a_damaged_file_means_a_new_start(tmp_path, damaged):

@@ -124,8 +124,9 @@ def check_screens_cmd(
     With --apply:
       usage-limit menu      closed with Esc once the account has quota again;
                             asking that is one tiny request to a model
-      permission question   reported at once; answered No after 10 minutes,
-                            never Yes
+      permission question   answered No after 10 minutes, never Yes; reported
+                            when one still stands 10 minutes after that, or
+                            when it is the third within an hour
       resume question       the full session is chosen
       any other question    reported after 10 minutes
       finished, no work     with --idle-after: gets the text of --idle-message;

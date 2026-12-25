@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import time
 
 import pytest
 from click.testing import CliRunner
@@ -26,6 +28,16 @@ def run(*args: str):
     return CliRunner().invoke(main, ["agents", "check-screens", *args])
 
 
+@pytest.fixture
+def silent(drawn, tmp_path):
+    """Arguments with which cc-a is told at once: its status file is old."""
+    drawn.add("cc-a", IDLE)
+    (tmp_path / "cc-a.md").write_text("fine")
+    os.utime(tmp_path / "cc-a.md", (time.time() - 95.5 * 60,) * 2)
+    status = ["--report-age-file", str(tmp_path / "{name}.md")]
+    return ["cc-*", "--socket", drawn.socket, "--silent-after", "90", *status]
+
+
 def test_json_names_the_question(drawn):
     # Arrange
     drawn.add("cc-a", PERMISSION)
@@ -39,26 +51,24 @@ def test_json_names_the_question(drawn):
         "exit_code": 0,
         "skipped": False,
         "sessions": [{**session, "minutes": 0, "detail": "", **no_signs}],
-        "alarm": ["cc-a: asks for a permission, nothing was granted (0 min)"],
+        "alarm": [],
     }
 
 
-def test_the_alarm_in_japanese(drawn):
+def test_the_alarm_in_japanese(silent):
     # Arrange
-    drawn.add("cc-a", PERMISSION)
-    args = ["cc-*", "--socket", drawn.socket, "--json", "--alarm-language", "ja"]
+    args = [*silent, "--json", "--alarm-language", "ja"]
     # Act
     result = run(*args)
     # Assert
     assert json.loads(result.stdout)["alarm"] == [
-        "cc-a: 許可を求めて止まっています。許可はしていません (0分)"
+        "cc-a: 95分間、動きがありません, 会話記録は不明, 状況ファイルは95分前"
     ]
 
 
-def test_a_failing_alarm_command_is_exit_status_one(drawn):
+def test_a_failing_alarm_command_is_exit_status_one(silent):
     # Arrange
-    drawn.add("cc-a", PERMISSION)
-    args = ["cc-*", "--socket", drawn.socket, "--apply", "--alarm-command", "false"]
+    args = [*silent, "--apply", "--alarm-command", "false"]
     # Act
     result = run(*args)
     # Assert

@@ -16,6 +16,10 @@ _PHRASES = (
         "許可を求めて止まっています。許可はしていません",
     ),
     (
+        r"asked for a permission (\d+) times within an hour, nothing was granted",
+        r"1時間に\1回、許可を求めました。許可はしていません",
+    ),
+    (
         r"stands at the question how to resume its conversation",
         "会話の再開方法を選ぶ画面で止まっています",
     ),
@@ -37,10 +41,6 @@ _PHRASES = (
     ),
     (r"its session is gone", "セッションがなくなりました"),
     # What sac did.
-    (
-        r"sac answered No to a permission question after (\d+) min",
-        r"許可の質問に\1分後「いいえ」と答えました",
-    ),
     (
         r"sac closed the usage-limit menu, but it does not work yet",
         "利用上限のメニューを閉じましたが、まだ作業していません",

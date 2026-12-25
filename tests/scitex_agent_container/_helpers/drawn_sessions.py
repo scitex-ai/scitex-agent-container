@@ -39,6 +39,13 @@ RESUME = """\
    3. Don't ask me again
  Enter to confirm · Esc to cancel
 """
+#: sac answers it never; it is told after ten minutes.
+OTHER_QUESTION = """\
+ Which colour do you want?
+ ❯ 1. Red
+   2. Blue
+ Enter to select · Esc to cancel
+"""
 INPUT_BOX = """\
 ────────────────────────────────────────
 ❯\u00a0

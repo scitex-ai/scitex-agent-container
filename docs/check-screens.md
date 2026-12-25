@@ -13,7 +13,7 @@ sac agents check-screens 'work-*' helper --account my-account \
 | On the screen | With `--apply` | Alarm |
 |---|---|---|
 | Usage-limit menu | Esc, once the account has quota again. Never another key: one choice costs money | after 10 minutes |
-| "Do you want to proceed?" | "No" after 10 minutes with the same question. Never "Yes" | at once, and again when "No" was sent |
+| "Do you want to proceed?" | "No" after 10 minutes with the same question. Never "Yes" | only when "No" did not help, see below |
 | "Resume from summary" | the full session | after 10 minutes |
 | Any other question | nothing | after 10 minutes |
 | Limit message without a menu | nothing | like the usage-limit menu |
@@ -23,6 +23,11 @@ sac agents check-screens 'work-*' helper --account my-account \
   has changed or somebody scrolls in the session.
 - The ten minutes belong to the pane. The same question in another pane of the session
   starts its own ten minutes.
+- A permission question is no alarm while sac can end it alone. The alarm comes when this
+  or another permission question still stands 10 minutes after sac answered "No", or could
+  not answer because somebody scrolls there. Three permission questions of one session
+  within an hour are one alarm too, and its text says so: "asked for a permission 3 times
+  within an hour". The output of each run names every open question as before.
 - The screens are read without an AI model. Only the quota costs something: with
   `--apply`, while a session stands at its limit, each run sends one tiny request to a
   model with the account of that session, and with no other. Without `--apply` nothing

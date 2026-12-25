@@ -18,7 +18,7 @@ _LINES = [
     "shows signs of life again; works again",
     "the question is gone, it is not busy now",
     "its session is gone",
-    "sac answered No to a permission question after 11 min",
+    "asked for a permission 3 times within an hour, nothing was granted",
     "sac closed the usage-limit menu, but it does not work yet",
     "asks for a permission, nothing was granted (3 min), no key was sent, "
     "somebody scrolls there; the key that sac sent did not help",

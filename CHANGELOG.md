@@ -40,8 +40,8 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents check-screens NAME_PATTERN...` finds tmux sessions of Claude Code that
   stand still at a menu, also sessions that sac did not start. It only looks unless
   `--apply` is given. With it, the usage-limit menu is closed with Esc once the account
-  has quota again, a permission question is reported at once and answered "No" after 10
-  minutes (never "Yes"), and the question after a restart gets the full session.
+  has quota again, a permission question is answered "No" after 10 minutes (never "Yes")
+  and reported only when that did not help or when it is the third within an hour, and the question after a restart gets the full session.
   `--alarm-command` gets one text for all sessions, each named at most once an hour and
   once when it works again. `--silent-after MINUTES` also names sessions without a
   sign of life in their own transcript or status files. Each run is noted under
