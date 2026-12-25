@@ -97,17 +97,23 @@ def _leaving(
     return moved
 
 
-def _find(other: Any) -> str:
-    """The account the other engine would take; raises when none is free."""
+def _find(other: Any, spent: str = "") -> str:
+    """The account the other engine would take; raises when none is free.
+
+    ``spent`` is the account the agent stands at its limit on. It counts only
+    when the provider says that it has quota again.
+    """
     from .._account.codex_pick import read_quota, stored_logins
     from ._account_move import find_free_account
 
-    account = find_free_account(other) or other.subscription_account
+    account = find_free_account(other, spent) or other.subscription_account
     for login in stored_logins():
         if account == f"openai:{login.parent.name}":
             used = read_quota(login).percent
             if used is not None and used >= 100:
                 raise RuntimeError(f"{account} is used up")
+            if used is None and account == spent:
+                raise RuntimeError(f"{account} reached its limit")
     return account or "of its own login"
 
 
@@ -126,7 +132,7 @@ class OtherEngine:
         now: float,
         budget: Budget | None,
         running: Callable[[Any], Running | None] = real_running,
-        find: Callable[[Any], str] = _find,
+        find: Callable[[Any, str], str] = _find,
         states: Callable[[Path], dict[Path, Any]] = _read_states,
         screen: Callable[[str], str | None] = styled_screen,
         move: Callable[..., bool | None] = real_move,
@@ -158,14 +164,22 @@ class OtherEngine:
             return decision if instead.verdict is Verdict.NO_FREE_ACCOUNT else instead
         return decision
 
-    def instead(self, config: Any, decision: Decision) -> Decision:
-        """``decision``, or the change to the other engine when that helps."""
+    def instead(
+        self, config: Any, decision: Decision, running: Running | None = None
+    ) -> Decision:
+        """``decision``, or the change to the other engine when that helps.
+
+        ``running`` is what the agent runs on now, at its limit.
+        """
         key = getattr(config, "engine_when_used_up", "")
         if not key or decision.verdict is not Verdict.NO_FREE_ACCOUNT:
             return decision
         # stx-allow: fallback (reason: the other engine has no free account either. That is the NO-FREE-ACCOUNT verdict, which this pass reports with both causes.)
         try:
-            account = self._find(as_running(config, Running("codex", key)))
+            account = self._find(
+                as_running(config, Running("codex", key)),
+                running.account if running else "",
+            )
         except (RuntimeError, OSError, ValueError) as exc:
             return Decision(
                 decision.verdict,

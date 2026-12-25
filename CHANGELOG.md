@@ -229,6 +229,9 @@ versioning follows [SemVer](https://semver.org/).
   Claude: it was only told to go on. Now it moves to another GPT account, or to the
   engine of its spec when none is free. A Claude limit that Codex shows from the taken
   over conversation counts no more.
+- `sac agents resume-rate-limited --engine-when-used-up` does not restart a Codex agent at
+  its limit on the same used-up GPT account when the quota of that account cannot be read.
+  The agent is reported as NO-FREE-ACCOUNT.
 - An agent whose spec names its worktree starts again after it changed to another topic
   branch there. The start was refused with "worktree ownership conflict". Another agent's
   worktree and protected branches are refused as before.

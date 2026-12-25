@@ -436,7 +436,7 @@ def resume_pass(
                 if other is not None and down is not None:
                     move = other.when_down(config, move, find)
                 elif other is not None:
-                    move = other.instead(config, move)
+                    move = other.instead(config, move, process)
                 decision = move
                 if move.reason == MOVE:
                     wake = left_down.noting(
