@@ -24,7 +24,7 @@ from ._rule import Verdict
 
 logger = slogging.getLogger(__name__)
 
-__all__ = ["STUCK", "tell_once", "told_path"]
+__all__ = ["STUCK", "run_alarm", "tell_once", "told_path"]
 
 #: sac cannot get these going by itself.
 STUCK = (
@@ -49,7 +49,8 @@ def told_path() -> Path:
     return runtime_root() / "limit-alarm-told.json"
 
 
-def _run(command: str, text: str) -> None:
+def run_alarm(command: str, text: str) -> None:
+    """Run ``command`` with ``text`` on its standard input; raise when it fails."""
     subprocess.run(
         shlex.split(command), input=text, text=True, timeout=_TIMEOUT_S, check=True
     )
@@ -68,7 +69,7 @@ def tell_once(
     command: str,
     *,
     state_file: Path | None = None,
-    run: Callable[[str, str], None] = _run,
+    run: Callable[[str, str], None] = run_alarm,
 ) -> list[str]:
     """Run ``command`` for the newly stuck agents; return their names."""
     state_file = state_file or told_path()

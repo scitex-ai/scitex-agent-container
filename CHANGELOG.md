@@ -16,6 +16,14 @@ versioning follows [SemVer](https://semver.org/).
   account of its own engine can run. The conversation then goes to OpenAI. Empty or absent
   means never. An agent that is on it stays on it at every start and restart until
   `--engine` names another. `sac agents check` prints the engine.
+- `sac agents check-screens NAME_PATTERN...` finds tmux sessions of Claude Code that
+  stand still at a menu, also sessions that sac did not start. It only looks unless
+  `--apply` is given. With it, the usage-limit menu is closed with Esc once the account
+  has quota again, a permission question is reported at once and answered "No" after 10
+  minutes (never "Yes"), and the question after a restart gets the full session.
+  `--alarm-command` gets one text for all sessions, each named at most once an hour and
+  once when it works again. `--report-age-file` also names sessions that stopped
+  writing their own status file. No AI model is needed.
 - `sac agents resume-rate-limited --switch-account --move-before-limit` moves an idle
   Claude Code agent to another account before its own is used up: when less than 10%
   of its quota is left and the account a start would take has at least 20 percentage
