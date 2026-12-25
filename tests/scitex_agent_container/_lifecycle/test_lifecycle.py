@@ -181,6 +181,7 @@ class FakeRuntime:
         if self.stop_should_raise is not None:
             raise self.stop_should_raise
         self.stop_calls.append(config)
+        self.running = False
 
     def logs(self, config: AgentConfig, lines: int) -> str:
         return self.logs_text

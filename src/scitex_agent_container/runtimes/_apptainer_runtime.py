@@ -99,6 +99,7 @@ class ApptainerContainerRuntime(RuntimeBase):
     """
 
     engine = "apptainer"
+    stop_grace_s = _STOP_GRACE_S
 
     # ------------------------------------------------------------------
     # argv construction
@@ -220,10 +221,16 @@ class ApptainerContainerRuntime(RuntimeBase):
         if sif_path is None:
             return False
 
-        if force and self.is_running(config):
-            self.stop(config)
-        elif self.is_running(config):
-            return False
+        if self.is_running(config):
+            if not force:
+                return False
+            if not self.stop(config):
+                logger.error(
+                    "%s: nothing was started, because the previous container is "
+                    "still running and a second one would use the same conversation",
+                    config.name,
+                )
+                return False
 
         argv = self.build_run_argv(config, state_dir=state_dir, sif_path=sif_path)
         if dry_run:
@@ -363,16 +370,16 @@ class ApptainerContainerRuntime(RuntimeBase):
         # The pid file goes only once the process has gone: is_running() reads
         # it, and a restart that finds it missing starts a second container on
         # the overlay the first one still has mounted.
-        if exited_within(pid, _STOP_GRACE_S):
+        if exited_within(pid, self.stop_grace_s):
             (self._state_dir(config) / APPTAINER_PID_FILE).unlink(missing_ok=True)
-        else:
-            logger.warning(
-                "%s: pid %s is still running %.0f s after SIGTERM",
-                config.name,
-                pid,
-                _STOP_GRACE_S,
-            )
-        return True
+            return True
+        logger.warning(
+            "%s: pid %s is still running %.0f s after SIGTERM",
+            config.name,
+            pid,
+            self.stop_grace_s,
+        )
+        return False
 
     def wait_for_teardown(
         self, config: AgentConfig, timeout_s: float = TEARDOWN_WAIT_S

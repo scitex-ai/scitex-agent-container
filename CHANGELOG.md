@@ -181,6 +181,10 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A forced start (`sac agents start NAME --force`, also used when an agent restarts itself)
+  never runs a second container beside the first. A headless agent that ignored the stop
+  kept running, and both used the same conversation. Now the start waits, then ends the
+  old process, and starts nothing if that fails.
 - A pid file counts only for the process it was written for. After a reboot the number can
   belong to another program: a headless agent then looked alive and did not start, and
   stopping an agent, its turn bridge or its A2A server could end that other program.

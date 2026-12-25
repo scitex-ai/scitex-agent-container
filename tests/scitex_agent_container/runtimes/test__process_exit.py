@@ -83,3 +83,66 @@ def test_a_process_that_keeps_running_is_reported(slow_process) -> None:
     exited = exited_within(pid, 0.3)
     # Assert
     assert exited is False
+
+
+_NO_EXIT = """
+import signal, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+print("up", flush=True)
+time.sleep(60)
+"""
+
+
+@pytest.fixture
+def agent_that_stays(tmp_path):
+    """An agent whose container ignores SIGTERM; starting it needs no image."""
+    proc = subprocess.Popen(
+        [sys.executable, "-c", _NO_EXIT], stdout=subprocess.PIPE
+    )
+    proc.stdout.readline()
+
+    class Runtime(ApptainerContainerRuntime):
+        stop_grace_s = 0.2
+        launches: list = []
+
+        @staticmethod
+        def _state_dir(config: AgentConfig) -> Path:
+            return tmp_path
+
+        def resolve_sif(self, config: AgentConfig) -> Path:
+            return tmp_path / "x.sif"
+
+        def build_run_argv(self, config, **kwargs) -> list[str]:
+            self.launches.append(config.name)
+            return ["true"]
+
+    record_pid(tmp_path / APPTAINER_PID_FILE, proc.pid)
+    yield Runtime()
+    proc.kill()
+    proc.wait()
+    proc.stdout.close()
+
+
+def test_stop_says_when_the_process_keeps_running(agent_that_stays) -> None:
+    # Arrange
+    config = AgentConfig(name="ag", runtime="headless")
+    # Act
+    stopped = agent_that_stays.stop(config)
+    # Assert
+    assert stopped is False
+
+
+def test_a_forced_start_launches_nothing_beside_a_process_that_stays(
+    agent_that_stays, tmp_path, env_save_restore
+) -> None:
+    # Arrange
+    apptainer = tmp_path / "bin" / "apptainer"
+    apptainer.parent.mkdir()
+    apptainer.write_text("#!/bin/sh\n")
+    apptainer.chmod(0o755)
+    env_save_restore.set("PATH", f"{apptainer.parent}:{os.environ['PATH']}")
+    config = AgentConfig(name="ag", runtime="headless")
+    # Act
+    started = agent_that_stays.start(config, force=True)
+    # Assert
+    assert (started, agent_that_stays.launches) == (False, [])
