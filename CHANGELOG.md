@@ -181,6 +181,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- A move to another host (`sac agents relocate`) that ended after the handover can be
+  finished: run the same command again. It refused forever before, and also blocked a move
+  to any other host.
 - A message is typed into an agent's terminal once, also when it has to be tried again. If
   the Enter key was lost, the next try only presses Enter. If the agent took the message
   but the database was away, the next try writes the result and types nothing.

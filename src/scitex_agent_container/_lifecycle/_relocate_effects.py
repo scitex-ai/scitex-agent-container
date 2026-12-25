@@ -136,6 +136,19 @@ class RelocateAdapters(
     # apart means a reader looking for "what does the handover do" finds a file
     # about the handover rather than a method in the middle of the transport.
 
+    def go_on_after_handover(self) -> None:
+        """Take over what an earlier run confirmed before the lease moved.
+
+        A phase is recorded only after its effect said yes, and the lease moves
+        only after the arrival and the handshake. The folder is asked again.
+        """
+        path, _encoded, why = self.source_transcript_dir()
+        if path is None:
+            self.log.append(f"done: the folder to retire is not known: {why}")
+            return
+        self.source_dir = path
+        self.arrival_confirmed = self.handshake_confirmed = True
+
     # -- done --------------------------------------------------------------
 
     def finish(self) -> StepResult:
