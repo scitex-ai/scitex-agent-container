@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
 from scitex_agent_container._lifecycle._relocate_checks import check_credentials
 from scitex_agent_container._lifecycle._relocate_preflight_facts import TargetFacts
+from scitex_agent_container._lifecycle._relocate_probe import gather_target_facts
 from scitex_agent_container._lifecycle._relocate_probe_adapter import (
+    build_target_probes,
     questions_from_spec,
 )
 from scitex_agent_container._lifecycle._relocate_probe_script import (
     render_probe_script,
 )
+from scitex_agent_container._lifecycle._relocate_probe_ssh import RemoteRun
 from scitex_agent_container._lifecycle._relocate_render import render_coordinator_env
 from scitex_agent_container._lifecycle._relocate_token import (
     token_patterns_from_spec,
@@ -149,3 +154,62 @@ def test_on_a_host_only_the_hub_address_can_be_missing():
     assert [n for n in text.split() if n.startswith("SAC_")] == [
         "SAC_RELOCATE_HUB_ADDR"
     ]
+
+
+def _login_check(home: Path, spec: dict):
+    """The login check of a move to a host whose home is ``home``."""
+
+    def run(host, script, **kwargs):
+        done = subprocess.run(
+            ["sh", "-c", script],
+            env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
+            capture_output=True,
+            text=True,
+        )
+        return RemoteRun(
+            stdout=done.stdout, stderr=done.stderr, exit_code=done.returncode
+        )
+
+    probes, _ = build_target_probes("target", spec, runner=run, preamble="", env={})
+    return check_credentials(gather_target_facts(probes).facts)
+
+
+def _browser_login(home: Path, folder: str, hours: float) -> None:
+    path = home / folder / ".credentials.json"
+    path.parent.mkdir(parents=True)
+    expires = int((time.time() + hours * 3600) * 1000)
+    login = {"accessToken": "x", "refreshToken": "x", "expiresAt": expires}
+    path.write_text(json.dumps({"claudeAiOauth": login}))
+
+
+@pytest.mark.parametrize(
+    ("folder", "hours", "ok"),
+    [
+        (".scitex/agent-container/accounts/work", 6, True),
+        (".scitex/agent-container/accounts/work", -6, False),
+        (".scitex/agent-container/accounts/private", 6, False),
+        (".claude", 6, False),
+    ],
+    ids=["own", "own-expired", "another-account", "of-the-host"],
+)
+def test_an_account_without_a_token_needs_its_own_browser_login(
+    tmp_path, folder, hours, ok
+):
+    # Arrange
+    _browser_login(tmp_path, folder, hours)
+    # Act
+    check = _login_check(tmp_path, _spec(account="work"))
+    # Assert
+    assert check.ok is ok
+
+
+def test_a_valid_login_of_the_host_does_not_hide_an_expired_one_of_the_account(
+    tmp_path,
+):
+    # Arrange
+    _browser_login(tmp_path, ".claude", 9)
+    _browser_login(tmp_path, ".scitex/agent-container/accounts/work", -6)
+    # Act
+    check = _login_check(tmp_path, _spec(account="work"))
+    # Assert
+    assert "expired" in check.detail

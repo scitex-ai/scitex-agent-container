@@ -149,6 +149,9 @@ versioning follows [SemVer](https://semver.org/).
   the host can write to each other (`docs/talking-to-agents.md`).
 
 ### Fixed
+- `sac agents relocate` accepts an agent with `account: NAME` when the target has the
+  renewable browser login of that account but no one-year token, as a start does. Only
+  the login of that account counts, not `~/.claude` of the target.
 - A sealed Codex agent finds its login whatever `env.model_key` names. The seal had
   dropped `CODEX_HOME`, so Codex looked in an empty folder unless the spec allowed that
   name itself.
