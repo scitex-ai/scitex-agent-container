@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import os
-import secrets
 import subprocess
 from dataclasses import dataclass
 
+from .._runners._tmux import _unscrolled
 from .._runners._tmux._target import exact_target
 from .._runners._tmux._tmux_probe import list_sessions_activity
 
@@ -114,16 +113,14 @@ class Screens:
         return self._tmux("capture-pane", "-p", "-e", "-J", "-t", pane)
 
     def press(self, screen: Screen, key: str) -> None:
-        self.press_in(screen.pane, key)
+        self._tmux("send-keys", "-t", screen.pane, key)
 
-    def press_in(self, pane: str, key: str) -> None:
-        self._tmux("send-keys", "-t", pane, key)
+    def paste_unless_scrolled(self, pane: str, text: str) -> None:
+        """One paste without Enter; raises ``NotTyped`` while somebody scrolls."""
+        _unscrolled.paste(self._tmux, pane, text)
 
-    def paste(self, pane: str, text: str) -> None:
-        """Put ``text`` into the pane as one paste, without Enter."""
-        name = f"sac-{os.getpid()}-{secrets.token_hex(4)}"
-        self._tmux("load-buffer", "-b", name, "-", given=text)
-        self._tmux("paste-buffer", "-d", "-p", "-r", "-b", name, "-t", pane)
+    def press_unless_scrolled(self, pane: str, key: str) -> None:
+        _unscrolled.press(self._tmux, pane, key)
 
 
 __all__ = ["Pane", "Screen", "ScreenUnreadable", "Screens"]

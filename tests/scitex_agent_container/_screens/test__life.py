@@ -16,6 +16,7 @@ from scitex_agent_container._screens._life import (
     agent_homes,
     entries_from_end,
     last_entry,
+    longest_stretch,
 )
 
 #: In the past: an entry is never younger than its file.
@@ -169,6 +170,59 @@ def test_a_half_written_last_line_is_skipped(tmp_path):
     at = last_entry(file)
     # Assert
     assert at == T0
+
+
+_RESULT = {"message": {"content": [{"type": "tool_result", "content": "done"}]}}
+
+
+@pytest.mark.parametrize(
+    ("entries", "seconds"),
+    [
+        ([], 0),
+        ([(10, "user", {}), (70, "assistant", {})], 60),
+        # Two short turns with a pause between them.
+        ([(10, "user", {}), (70, "assistant", {}), (900, "user", {})], 60),
+        # A command that ran for ten minutes, also when it began before.
+        ([(10, "assistant", {}), (610, "user", _RESULT)], 610),
+        # A prompt in the middle of the work does not end it.
+        ([(10, "user", {}), (300, "assistant", {}), (320, "user", {})], 310),
+    ],
+)
+def test_the_longest_work_in_one_go(tmp_path, entries, seconds):
+    # Arrange
+    before = [entry(T0 - 5000, "user"), entry(T0 - 1)]
+    after = [entry(T0 + at, kind, **more) for at, kind, more in entries]
+    file = write(tmp_path / "mine.jsonl", *before, *after)
+    # Act
+    stretch = longest_stretch(file, T0)
+    # Assert
+    assert stretch == seconds
+
+
+def test_work_of_a_subagent_counts(tmp_path, pane):
+    # Arrange
+    shell, program = pane
+    folder = tmp_path / ".claude" / "projects" / "shared"
+    note(tmp_path, program, start_of(program), "mine")
+    write(folder / "mine.jsonl", entry(T0))
+    helper = folder / "mine" / "subagents" / "agent-1.jsonl"
+    write(helper, entry(T0 + 60, "user"), entry(T0 + 660))
+    # Act
+    worked = Life(home=tmp_path).worked_since("cc-a", shell, T0 + 1)
+    # Assert
+    assert worked == 600
+
+
+def test_a_program_without_a_terminal_is_not_in_front(tmp_path):
+    # Arrange
+    alone = subprocess.Popen(["sleep", "60"], start_new_session=True)
+    note(tmp_path, alone.pid, start_of(alone.pid), "mine")
+    # Act
+    front = Life(home=tmp_path).in_front("cc-a", alone.pid)
+    alone.kill()
+    alone.wait()
+    # Assert
+    assert front is False
 
 
 def test_the_newest_of_several_status_files_counts(tmp_path):

@@ -14,6 +14,7 @@ from .._helpers.drawn_sessions import (
     IDLE,
     INPUT_BOX,
     LIMIT_MENU,
+    OTHER_QUESTION,
     PERMISSION,
     RESUME,
     WORKING,
@@ -205,10 +206,11 @@ def test_a_menu_that_comes_back_after_every_esc_is_told(watch):
 
 def test_one_alarm_for_all_with_one_line_each(watch):
     # Arrange
-    watch.drawn.add("cc-a", PERMISSION)
-    watch.drawn.add("cc-b", PERMISSION)
+    watch.drawn.add("cc-a", OTHER_QUESTION)
+    watch.drawn.add("cc-b", OTHER_QUESTION)
     # Act
-    watch.look()
+    watch.look(0)
+    watch.look(10)
     named = [[row.split(":")[0] for row in alarm.splitlines()] for alarm in watch.heard]
     # Assert
     assert named == [["cc-a", "cc-b"]]
@@ -244,10 +246,113 @@ def test_a_permission_question_is_answered_no_after_ten_minutes(watch):
     watch.look(0)
     watch.look(10)
     # Assert
-    assert (watch.keys("cc-a"), watch.heard[-1]) == (
-        ["2"],
-        "cc-a: sac answered No to a permission question after 10 min; works again\n",
+    assert watch.keys("cc-a") == ["2"]
+
+
+def test_a_permission_question_that_no_ends_is_no_alarm(watch):
+    # Arrange
+    watch.drawn.add("cc-a", PERMISSION, after=WORKING)
+    # Act
+    for minutes in (0, 5, 10, 15, 20, 25):
+        watch.look(minutes)
+    # Assert
+    assert watch.heard == []
+
+
+def test_the_output_still_names_an_open_permission_question(watch):
+    # Arrange
+    watch.drawn.add("cc-a", PERMISSION)
+    # Act
+    outcome = watch.look()
+    # Assert
+    assert outcome.sessions[0].to_dict()["state"] == "permission-question"
+
+
+def test_a_permission_question_that_stays_after_no_is_told(watch):
+    # Arrange
+    watch.drawn.add("cc-a", PERMISSION)
+    heard = []
+    # Act
+    for minutes in (0, 5, 10, 15, 20, 25):
+        watch.look(minutes)
+        heard.append("".join(watch.heard))
+    # Assert
+    assert (
+        heard
+        == [""] * 4
+        + [
+            "cc-a: asks for a permission, nothing was granted (20 min), "
+            "the key that sac sent did not help\n"
+        ]
+        * 2
     )
+
+
+def test_a_new_permission_question_right_after_no_is_told(watch):
+    # Arrange
+    watch.drawn.add("cc-a", PERMISSION, after=PERMISSION.replace("build", "dist"))
+    heard = []
+    # Act
+    for minutes in (0, 10, 15, 20):
+        watch.look(minutes)
+        heard.append(len(watch.heard))
+    # Assert
+    assert heard == [0, 0, 0, 1]
+
+
+def test_a_permission_question_that_sac_cannot_answer_is_told(watch):
+    # Arrange
+    watch.drawn.add("cc-a", PERMISSION)
+    watch.drawn.tmux("copy-mode", "-t", "=cc-a:")
+    heard = []
+    # Act
+    for minutes in (0, 10, 15, 20):
+        watch.look(minutes)
+        heard.append(len(watch.heard))
+    # Assert
+    assert (heard, watch.keys("cc-a")) == ([0, 0, 0, 1], [])
+
+
+def test_a_question_long_after_an_answered_one_is_no_alarm(watch):
+    # Arrange
+    watch.drawn.add("cc-a", PERMISSION, after=WORKING)
+    for minutes in (0, 10, 15):
+        watch.look(minutes)
+    watch.drawn.redraw("cc-a", PERMISSION)
+    # Act
+    watch.look(30)
+    # Assert
+    assert watch.heard == []
+
+
+def ask_again_and_again(watch, times) -> None:
+    """A new question at each time, gone five minutes later."""
+    for minutes in times:
+        text = PERMISSION.replace("build", f"build-{minutes}")
+        watch.drawn.redraw("cc-a", text)
+        watch.look(minutes)
+        watch.drawn.redraw("cc-a", WORKING)
+        watch.look(minutes + 5)
+
+
+def test_three_permission_questions_within_an_hour_are_one_alarm(watch):
+    # Arrange
+    watch.drawn.add("cc-a", WORKING)
+    # Act
+    ask_again_and_again(watch, (0, 20, 40, 50))
+    # Assert
+    assert watch.heard == [
+        "cc-a: asked for a permission 3 times within an hour, nothing was granted\n"
+    ]
+
+
+def test_three_permission_questions_in_a_longer_time_are_no_alarm(watch):
+    # Arrange
+    watch.drawn.add("cc-a", WORKING)
+    # Act
+    ask_again_and_again(watch, (0, 40, 80, 120))
+    # Assert
+    assert watch.heard == []
 
 
 def test_another_permission_question_starts_its_own_ten_minutes(watch):
@@ -305,25 +410,27 @@ def test_no_key_when_another_pane_shows_the_same_question(watch):
 
 def test_the_end_is_told_once(watch):
     # Arrange
-    watch.drawn.add("cc-a", PERMISSION)
+    watch.drawn.add("cc-a", OTHER_QUESTION)
     watch.look(0)
+    watch.look(10)
     watch.drawn.redraw("cc-a", WORKING)
     # Act
-    watch.look(5)
-    watch.look(10)
+    watch.look(15)
+    watch.look(20)
     # Assert
     assert watch.heard[1:] == ["cc-a: works again\n"]
 
 
 def test_a_session_that_is_gone_is_told_once(watch):
     # Arrange
-    watch.drawn.add("cc-a", PERMISSION)
+    watch.drawn.add("cc-a", OTHER_QUESTION)
     watch.drawn.add("cc-b", WORKING)
     watch.look(0)
+    watch.look(10)
     watch.drawn.tmux("kill-session", "-t", "=cc-a")
     # Act
-    watch.look(5)
-    watch.look(10)
+    watch.look(15)
+    watch.look(20)
     # Assert
     assert watch.heard[1:] == ["cc-a: its session is gone\n"]
 
@@ -360,10 +467,11 @@ def test_an_agent_of_sac_gets_time_to_answer_the_resume_question_itself(watch):
 
 def test_a_failing_alarm_command_is_tried_again(watch):
     # Arrange
-    watch.drawn.add("cc-a", PERMISSION)
+    watch.drawn.add("cc-a", OTHER_QUESTION)
+    watch.look(0)
     # Act
-    failed = watch.look(0, alarm_command="false")
-    watch.look(5)
+    failed = watch.look(10, alarm_command="false")
+    watch.look(15)
     # Assert
     assert (failed.exit_code(), len(watch.heard)) == (1, 1)
 
@@ -371,19 +479,21 @@ def test_a_failing_alarm_command_is_tried_again(watch):
 @pytest.mark.parametrize("command", ["/nonexistent/alarm", "'unbalanced"])
 def test_an_alarm_command_that_cannot_run_is_a_failure(watch, command):
     # Arrange
-    watch.drawn.add("cc-a", PERMISSION)
+    watch.drawn.add("cc-a", OTHER_QUESTION)
+    watch.look(0)
     # Act
-    outcome = watch.look(alarm_command=command)
+    outcome = watch.look(10, alarm_command=command)
     # Assert
     assert outcome.exit_code() == 1
 
 
 def test_a_damaged_memory_starts_again(watch):
     # Arrange
-    watch.drawn.add("cc-a", PERMISSION)
+    watch.drawn.add("cc-a", OTHER_QUESTION)
     (watch.tmp_path / "memory.json").write_text('{"cc-a": ')
     # Act
-    watch.look()
+    watch.look(0)
+    watch.look(10)
     # Assert
     assert len(watch.heard) == 1
 
