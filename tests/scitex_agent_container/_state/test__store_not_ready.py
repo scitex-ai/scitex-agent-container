@@ -17,7 +17,6 @@ import subprocess
 from pathlib import Path
 from typing import Iterator
 
-import psycopg
 import pytest
 from scitex_dev.store import Schema, StoreProvisionError
 
@@ -38,6 +37,12 @@ from scitex_agent_container._state.state_store_acl_policy_store import (
 )
 from scitex_agent_container.cli_pkg.lifecycle._start_bulk import run_bulk_path
 from scitex_agent_container.cli_pkg.lifecycle._start_single import run_single_targets
+from tests.scitex_agent_container._helpers.managed_database import (
+    DSN,
+    create_hidden_table,
+    policy_table_of_a_role,
+    policy_table_without_column,
+)
 from tests.scitex_agent_container._helpers.spec_authority import (
     establish_test_spec_authority,
 )
@@ -48,36 +53,11 @@ from tests.scitex_agent_container._lifecycle.test__restart_preflight_integration
     _write_spec,
 )
 
-DSN = "SCITEX_STORE_DSN"
-
 
 @pytest.fixture
 def old_database(pg_schema: str) -> Iterator[str]:
-    """The policy table without ``host_programs``; yields the owner's DSN.
-
-    ``SCITEX_STORE_DSN`` is the login of the agents meanwhile.
-    """
-    open_policy_store().close()
-    owner_dsn = os.environ[DSN]
-    role = pg_schema + "_agents"
-    with psycopg.connect(owner_dsn, autocommit=True) as conn:
-        owner = conn.execute("SELECT current_user").fetchone()[0]
-        conn.execute("ALTER TABLE node_comms_policy_rows DROP COLUMN host_programs")
-        conn.execute(f'CREATE ROLE "{role}" NOLOGIN')
-        conn.execute(f'GRANT "{role}" TO "{owner}"')
-        conn.execute(f'GRANT USAGE ON SCHEMA "{pg_schema}" TO "{role}"')
-        conn.execute(
-            "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "
-            f'"{pg_schema}" TO "{role}"'
-        )
-    os.environ[DSN] = f"{owner_dsn}%20-crole%3D{role}"
-    try:
+    with policy_table_without_column(pg_schema) as owner_dsn:
         yield owner_dsn
-    finally:
-        os.environ[DSN] = owner_dsn
-        with psycopg.connect(owner_dsn, autocommit=True) as conn:
-            conn.execute(f'DROP OWNED BY "{role}"')
-            conn.execute(f'DROP ROLE "{role}"')
 
 
 @pytest.fixture
@@ -212,6 +192,39 @@ def test_printed_command_makes_the_table_writable_again(old_database: str) -> No
     assert read_comms_policy(name="alpha")["group_name"] == "developer"
 
 
+def test_printed_command_works_with_inherited_rights_only(pg_schema: str) -> None:
+    # Arrange — a login that may not SET ROLE to the owner of the tables.
+    with policy_table_of_a_role(pg_schema, "INHERIT TRUE, SET FALSE") as login_dsn:
+        message = not_ready_message(
+            StoreProvisionError("Store 'node_comms_policy' needs PostgreSQL DDL")
+        )
+        command = re.search(r"^Run once: (.*)$", message, re.M).group(1)
+        # Act
+        finished = subprocess.run(
+            ["bash", "-c", command],
+            env={**os.environ, "SCITEX_AGENT_CONTAINER_OWNER_DSN": login_dsn},
+            capture_output=True,
+            text=True,
+        )
+        # Assert
+        assert finished.returncode == 0, finished.stdout + finished.stderr
+
+
+def test_a_hidden_table_does_not_get_the_command_that_creates_tables(
+    pg_schema: str, env_save_restore
+) -> None:
+    # Arrange
+    with policy_table_of_a_role(pg_schema, None) as login_dsn:
+        create_hidden_table("openai_sessions")
+        env_save_restore.set(DSN, login_dsn)
+        # Act
+        message = not_ready_message(
+            StoreProvisionError("Store 'openai_sessions' needs PostgreSQL DDL")
+        )
+    # Assert
+    assert "provision_store_acl" not in message
+
+
 def test_a_missing_table_gets_the_command_that_creates_tables(pg_schema: str) -> None:
     # Arrange — nothing was created in this schema.
     refusal = StoreProvisionError("Store 'node_comms_policy' needs PostgreSQL DDL")
@@ -276,7 +289,7 @@ def test_bulk_start_prints_the_command(
         preflight_runner=lambda: None,
     )
     # Assert
-    assert "scitex_dev store migrate" in capsys.readouterr().err
+    assert "_state._store_upgrade" in capsys.readouterr().err
 
 
 def test_restart_is_refused_when_the_column_is_missing(
