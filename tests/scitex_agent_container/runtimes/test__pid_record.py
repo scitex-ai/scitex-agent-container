@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import os
 import subprocess
 import sys
@@ -21,6 +22,9 @@ from scitex_agent_container.runtimes._pid_record import (
     is_recorded_process,
     record_pid,
 )
+
+# Read while the real folders are set, not inside a test: it keeps what it sees first.
+importlib.import_module("scitex_agent_container._runners._session_state")
 
 CONFIG = AgentConfig(name="ag", runtime="headless")
 
