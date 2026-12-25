@@ -148,6 +148,8 @@ versioning follows [SemVer](https://semver.org/).
   p-values. It also needs figrecipe 0.57.2, scitex-session 0.9.3, scitex-live-paper
   0.5.72 and scitex-writer 2.60.2. Before, a package index that was some minutes old
   could put an older version into the image without a word.
+- The Workspace image needs figrecipe 0.57.2 or newer, which corrects wrong values in
+  saved interactive figures, and today's versions of the other SciTeX packages.
 - When the database lacks a column or table, `sac agents start` says what is missing,
   which command adds it and who may run it, instead of printing a traceback.
 - `sac agents restart` checks the policy table before it stops the agent. Before, an
