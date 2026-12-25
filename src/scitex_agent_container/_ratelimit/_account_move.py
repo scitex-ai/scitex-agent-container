@@ -129,10 +129,19 @@ def report_one_account(config: Any, held: Decision) -> Decision | None:
     )
 
 
-def real_move(name: str) -> bool:
+class NotQuiet(Exception):
+    """The agent began to work before it was stopped; nothing was changed."""
+
+
+def real_move(
+    name: str,
+    message: str = MOVED_MESSAGE,
+    before_stop: Callable[[], None] | None = None,
+) -> bool:
     """Restart ``name`` with its conversation and tell it to go on.
 
-    ``True`` only when the message was proven to be submitted.
+    ``True`` only when the message was proven to be submitted. ``before_stop``
+    may raise :class:`NotQuiet`, which passes through.
     """
     from .._delivery._assess import assess_delivery
     from .._delivery._deliver import deliver
@@ -140,17 +149,20 @@ def real_move(name: str) -> bool:
 
     # stx-allow: fallback (reason: one agent that cannot be restarted must not end the pass for the others. The traceback goes to this module's logger on stderr (the systemd journal for a timer run), and the FAILED report of this agent to the `sac agents resume-rate-limited` stdout line and to runtime_root()/sac-events.jsonl via ._alarm.record_reports)
     try:
-        if agent_restart(name) is False:
+        if agent_restart(name, before_stop=before_stop) is False:
             return False
+    except NotQuiet:
+        raise
     except Exception:
         logger.exception("could not restart %s on another account", name)
         return False
-    return assess_delivery(deliver(name, MOVED_MESSAGE)).verdict is True
+    return assess_delivery(deliver(name, message)).verdict is True
 
 
 __all__ = [
     "MOVE",
     "MOVED_MESSAGE",
+    "NotQuiet",
     "decide_move",
     "find_free_account",
     "names_several_accounts",

@@ -154,6 +154,26 @@ def describe(state: TokenState, now: float | None = None) -> str:
     return ", ".join(parts)
 
 
+def read_states(
+    pattern: Path, *, ask: Callable[[str], TokenState] = ask_state
+) -> dict[Path, TokenState]:
+    """Ask every account that ``pattern`` names."""
+    return {p: ask(read_token_file(p)) for p in usable_token_files(pattern)}
+
+
+def best_first(states: dict[Path, TokenState]) -> Path | None:
+    """The token file a start takes: the order of :mod:`.quota_pace`.
+
+    ``None`` when every account is refused or used up.
+    """
+
+    def order(path: Path) -> tuple[int, float]:
+        return rank(states[path].used, states[path].hours_until_reset())
+
+    open_ones = [p for p, s in states.items() if s.usable is not False]
+    return min(open_ones, key=order, default=None)
+
+
 def pick_token_file(
     pattern: Path, *, ask: Callable[[str], TokenState] = ask_state
 ) -> tuple[Path, str]:
@@ -162,24 +182,21 @@ def pick_token_file(
     The order is that of :mod:`.quota_pace`. When every account is refused or
     used up, starting would only fail later, so this raises.
     """
-    states = {p: ask(read_token_file(p)) for p in usable_token_files(pattern)}
-    open_ones = [p for p, s in states.items() if s.usable is not False]
+    states = read_states(pattern, ask=ask)
+    best = best_first(states)
     summary = "; ".join(f"{p.parent.name}: {describe(s)}" for p, s in states.items())
-    if not open_ones:
+    if best is None:
         raise RuntimeError(f"no Claude account can run now. {summary}")
-
-    def order(path: Path) -> tuple[int, float]:
-        state = states[path]
-        return rank(state.used, state.hours_until_reset())
-
-    return min(open_ones, key=order), summary
+    return best, summary
 
 
 __all__ = [
     "TokenState",
     "ask_state",
+    "best_first",
     "describe",
     "pick_token_file",
+    "read_states",
     "save_token",
     "store_root",
     "stored_token_file",

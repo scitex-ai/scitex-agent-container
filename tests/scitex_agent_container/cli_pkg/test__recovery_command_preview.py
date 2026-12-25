@@ -26,6 +26,7 @@ from scitex_agent_container.cli import main
             {
                 "switch_model": False,
                 "switch_account": False,
+                "move_before_limit": False,
                 "several_accounts_only": False,
             },
         ),
@@ -131,3 +132,12 @@ def test_model_switch_preview_and_approval_remain_explicit():
     result = CliRunner().invoke(main, args)
     # Assert
     assert (result.exit_code, json.loads(result.stdout)["switch_model"]) == (0, True)
+
+
+def test_moving_before_the_limit_needs_the_account_switch():
+    # Arrange
+    args = ["agents", "resume-rate-limited", "--dry-run", "--move-before-limit"]
+    # Act
+    result = CliRunner().invoke(main, args)
+    # Assert
+    assert (result.exit_code, "--switch-account" in result.output) == (2, True)

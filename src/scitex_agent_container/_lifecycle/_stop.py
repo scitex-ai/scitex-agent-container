@@ -387,6 +387,7 @@ def agent_restart(
     drain_timeout_s: float = 0.0,
     session_override: str | None = None,
     managed_turn_probe: Optional[Callable[[AgentConfig], Any]] = None,
+    before_stop: Optional[Callable[[], None]] = None,
 ) -> bool:
     """Restart an agent by name: resolve spec → stop → settle → start.
 
@@ -475,6 +476,9 @@ def agent_restart(
         drain_timeout_s: Maximum seconds to wait for an active Hermes turn to
             finish before refusing the restart. This is distinct from the
             post-SIGTERM process-exit timeout above.
+        before_stop: Called when every check has passed, directly before the
+            agent is stopped. What it raises passes through, and the agent
+            keeps running.
 
     Raises:
         RuntimeError: When ``name`` has neither a registry row NOR a
@@ -597,6 +601,9 @@ def agent_restart(
         from ._hermes_restart_preflight import assert_prepared_source_current
 
         assert_prepared_source_current(prepared_hermes_route)
+
+    if before_stop is not None:
+        before_stop()
 
     # force=True so a missing/stale registry row never blocks the kill —
     # this is what makes restart == the manual stop+start recipe even for

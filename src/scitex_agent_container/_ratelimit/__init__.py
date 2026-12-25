@@ -26,6 +26,8 @@ Layout — the rule is separated from the doing, as in the siblings:
 * :mod:`._rule`   — the PURE decision table (no IO, no clock of its own).
 * :mod:`._resume` — the one mutation: a VERIFIED nudge, never a restart.
 * :mod:`._alarm`  — the rails, and an honest note about who reads them.
+* :mod:`._account_move` / :mod:`._early_move` — restart on another account, at
+  the limit or shortly before it (``--switch-account``, ``--move-before-limit``).
 * :mod:`._pass`   — the IO: read panes, hold what is walled, wake what is free.
 
 Driven by ``sac agents resume-rate-limited`` (read-only by default) and

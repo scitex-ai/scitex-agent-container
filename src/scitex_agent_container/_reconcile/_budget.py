@@ -234,8 +234,14 @@ def load_history(path: Path) -> dict[str, list[float]]:
     return read_history(path).history
 
 
-def save_history(path: Path, history: dict[str, list[float]], *, now: float) -> None:
-    """Write the history atomically, pruned to the rolling window.
+def save_history(
+    path: Path,
+    history: dict[str, list[float]],
+    *,
+    now: float,
+    keep_s: float = _WINDOW_S,
+) -> None:
+    """Write the history atomically, pruned to ``keep_s`` (the rolling window).
 
     Pruning at ``_WINDOW_S`` is safe because it is the LONGER of the two
     horizons this module reasons over (``DEBOUNCE_S`` is 1800s), so nothing
@@ -243,7 +249,7 @@ def save_history(path: Path, history: dict[str, list[float]], *, now: float) -> 
     cannot leave a truncated file that reads back as "no memory".
     """
     pruned = {
-        name: sorted(t for t in stamps if now - t < _WINDOW_S)
+        name: sorted(t for t in stamps if now - t < keep_s)
         for name, stamps in history.items()
     }
     pruned = {name: stamps for name, stamps in pruned.items() if stamps}

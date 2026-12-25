@@ -33,7 +33,6 @@ from __future__ import annotations
 import os
 import sys
 import time
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -41,6 +40,7 @@ from typing import Any, Callable
 from .._logging import write_stream
 from .._reconcile._budget import DEFAULT_PASS_CAP, Budget, read_history, save_history
 from ._banner import observe_pane
+from ._outcome import AgentReport, PassOutcome
 from ._resume import real_resume
 from ._rule import Verdict, decide
 
@@ -75,90 +75,6 @@ _BUDGET_VERDICTS = {
 #: A failed nudge must cost the same as a successful one, or an agent that
 #: cannot be woken is retried without limit.
 _SPENT = (Verdict.RESUMED, Verdict.FAILED)
-
-
-@dataclass(frozen=True)
-class AgentReport:
-    """One agent, one verdict, and WHY — in machine and human form."""
-
-    name: str
-    verdict: Verdict
-    reason: str
-    detail: str
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "name": self.name,
-            "verdict": self.verdict.value,
-            "reason": self.reason,
-            "detail": self.detail,
-        }
-
-
-@dataclass(frozen=True)
-class PassOutcome:
-    """Everything one pass concluded and did."""
-
-    reports: tuple[AgentReport, ...] = ()
-    alarm: Any = None
-    heartbeat_ok: bool = False
-    applied: bool = False
-
-    def of(self, *verdicts: Verdict) -> tuple[AgentReport, ...]:
-        return tuple(r for r in self.reports if r.verdict in verdicts)
-
-    def counts(self) -> dict[str, int]:
-        out = {v.value: 0 for v in Verdict}
-        for report in self.reports:
-            out[report.verdict.value] += 1
-        return {k: v for k, v in out.items() if v}
-
-    def exit_code(self) -> int:
-        """0 clean · 1 we owed a resume and did not deliver it · 2 we were blind.
-
-        WAITING IS ZERO, and that is the load-bearing line. A wall that has
-        not lifted yet is the NORMAL state during a rate limit, not a fault:
-        exiting non-zero there would put this unit into a permanent failed
-        state for hours at a time, and an alarm that is always on is an alarm
-        nobody reads. The pass is doing exactly its job when it holds.
-
-        RESET_UNKNOWN is TWO, with UNREADABLE and BUDGET_UNKNOWN, because all
-        three are unresolved readings rather than known-bad outcomes: we saw a
-        wall and cannot say when it lifts, or we could not look at all, or we
-        cannot read our own memory of what we already did. Each needs a human,
-        and none may be logged as a healthy tick.
-
-        The code is not shouted into a void: the ecosystem supervisor's
-        ``PeriodicRunner`` persists it per run as ``exit_code`` / ``ok`` in
-        ``~/.scitex/dev/runtime/periodic-executions.jsonl``, alongside a
-        record for a run it could not START at all. See :mod:`._alarm` for
-        why that log, and not this package's own event log, is the reader of
-        record.
-
-        SWITCH_UNVERIFIED joins the TWOs for the same reason RESET_UNKNOWN is
-        there: we typed three steps into an agent's pane and the pane will not
-        say whether the model changed. That is an unresolved reading, not a
-        known-bad outcome, and it is the one state of this remedy a human must
-        actually look at.
-        """
-        if self.of(
-            Verdict.UNREADABLE,
-            Verdict.RESET_UNKNOWN,
-            Verdict.BUDGET_UNKNOWN,
-            Verdict.SWITCH_UNVERIFIED,
-        ):
-            return 2
-        if self.of(
-            Verdict.FAILED,
-            Verdict.OVER_BUDGET,
-            Verdict.COOLING_DOWN,
-            Verdict.CAPPED,
-            Verdict.WOULD_RESUME,
-            Verdict.SWITCH_FAILED,
-            Verdict.WOULD_SWITCH,
-        ):
-            return 1
-        return 0
 
 
 def history_path() -> Path:
@@ -239,6 +155,8 @@ def resume_pass(
     find_account: Callable[[Any], str | None] | None = None,
     move_fn: Callable[[str], bool] | None = None,
     limit_age: Callable[[Any], Any] | None = None,
+    move_before_limit: bool = False,
+    early_seams: dict[str, Any] | None = None,
     default_tz: timezone = timezone.utc,
     err_stream: Any = None,
 ) -> PassOutcome:
@@ -274,6 +192,10 @@ def resume_pass(
         Restart a held agent on another account that has quota left
         (:mod:`._account_move`). Default ``False``. A move spends the same
         budget as a resume.
+    move_before_limit, early_seams
+        With ``switch_account``: also move an idle agent whose account is nearly
+        used up (:mod:`._early_move`). Default ``False``. The seams are the
+        keyword arguments of :class:`._early_move.EarlyMoves`.
     """
     from .._reconcile._pass import fleet_spec_paths
     from ..config import load_config
@@ -285,6 +207,7 @@ def resume_pass(
         real_move,
         report_one_account,
     )
+    from ._early_move import EarlyMoves
     from ._left_down import LeftDown
     from ._limit_age import real_limit_age
     from ._modelcap import observe_model_cap
@@ -360,6 +283,30 @@ def resume_pass(
         write_stream(
             f"[{SUBSYSTEM}] could not read the fleet's panes: {exc}",
             stream,
+        )
+
+    def remember(name: str) -> None:
+        """Record that ``name`` was touched; without a record touch no other."""
+        budget.record(name, now)
+        # stx-allow: fallback (reason: a ledger write that fails must stop this pass from waking anything else — the alternative is an unbounded loop with no memory — but must not lose the reports already earned)
+        try:
+            save_history(history_file, budget.history, now=now)
+        except OSError as exc:
+            budget.spent = budget.pass_cap
+            write_stream(
+                f"[{SUBSYSTEM}] CANNOT RECORD resumes to {history_file}: {exc} "
+                f"— capping this pass so nothing is woken without memory",
+                stream,
+            )
+
+    left_down = LeftDown(history_file.with_name("account-moves-open.json"))
+    early = None
+    if switch_account and move_before_limit:
+        early = EarlyMoves(
+            history_file.with_name("account-moves-early.json"),
+            now=now,
+            budget=budget,
+            **(early_seams or {}),
         )
 
     reports: list[AgentReport] = []
@@ -451,7 +398,6 @@ def resume_pass(
         wake = resume_fn
         if switch_account:
             woken = budget.history.get(name, []) if budget is not None else []
-            left_down = LeftDown(history_file.with_name("account-moves-open.json"))
             move = left_down.decide(name, decision, session_present) or decide_move(
                 config,
                 decision,
@@ -463,6 +409,15 @@ def resume_pass(
                 decision = move
                 if move.reason == MOVE:
                     wake = left_down.noting(move_fn or real_move)
+
+        if early is not None and decision.verdict is Verdict.NOT_LIMITED:
+            report = early.handle(
+                config, (pane1, pane2), apply=apply, noting=left_down.noting
+            )
+            if report.verdict in (Verdict.MOVED_EARLY, Verdict.FAILED):
+                remember(name)
+            reports.append(report)
+            continue
 
         if decision.verdict is not Verdict.RESUME:
             reports.append(
@@ -478,17 +433,7 @@ def resume_pass(
             resume_fn=wake,
         )
         if budget is not None and report.verdict in _SPENT:
-            budget.record(name, now)
-            # stx-allow: fallback (reason: a ledger write that fails must stop this pass from waking anything else — the alternative is an unbounded loop with no memory — but must not lose the reports already earned)
-            try:
-                save_history(history_file, budget.history, now=now)
-            except OSError as exc:
-                budget.spent = budget.pass_cap
-                write_stream(
-                    f"[{SUBSYSTEM}] CANNOT RECORD resumes to {history_file}: {exc} "
-                    f"— capping this pass so nothing is woken without memory",
-                    stream,
-                )
+            remember(name)
         reports.append(report)
 
     outcome = PassOutcome(reports=tuple(reports), applied=apply)

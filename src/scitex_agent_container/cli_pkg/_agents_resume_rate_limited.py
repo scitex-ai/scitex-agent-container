@@ -36,10 +36,12 @@ from ._recovery_command_preview import emit_preview
 _STYLE = {
     Verdict.RESUMED: ("green", "RESUMED"),
     Verdict.SWITCHED: ("green", "SWITCHED"),
+    Verdict.MOVED_EARLY: ("green", "MOVED-EARLY"),
     Verdict.WAITING: ("cyan", "WAITING"),
     Verdict.ALREADY_ON_TARGET: ("cyan", "ALREADY-ON-TARGET"),
     Verdict.WOULD_RESUME: ("yellow", "WOULD-RESUME"),
     Verdict.WOULD_SWITCH: ("yellow", "WOULD-SWITCH"),
+    Verdict.WOULD_MOVE: ("yellow", "WOULD-MOVE"),
     Verdict.COOLING_DOWN: ("yellow", "COOLING-DOWN"),
     Verdict.CAPPED: ("yellow", "CAPPED"),
     Verdict.OVER_BUDGET: ("red", "OVER-BUDGET"),
@@ -120,6 +122,15 @@ def _print_report(report) -> None:
     "needs --apply/--yes to restart anything.",
 )
 @click.option(
+    "--move-before-limit",
+    "move_before_limit",
+    is_flag=True,
+    default=False,
+    help="Also move an idle Claude Code agent whose account has less than 10% of "
+    "its quota left, when another account has clearly more. OFF by default; "
+    "needs --switch-account.",
+)
+@click.option(
     "--several-accounts-only",
     "several_accounts_only",
     is_flag=True,
@@ -150,6 +161,7 @@ def resume_rate_limited(
     interval: float,
     switch_model: bool,
     switch_account: bool,
+    move_before_limit: bool,
     several_accounts_only: bool,
     alarm_command: str,
     as_json: bool,
@@ -212,7 +224,17 @@ def resume_rate_limited(
       $ sac agents resume-rate-limited --apply --switch-account \\
             --alarm-command /path/to/tell-me
 
-    Without these two switches the agent is CONTINUED, never restarted: its session, context and
+    \b
+    BEFORE THE LIMIT (--move-before-limit, OFF by default):
+      $ sac agents resume-rate-limited --switch-account --move-before-limit
+      $ sac agents resume-rate-limited --apply --switch-account --move-before-limit
+
+    The first line changes nothing and names for every agent why it would or
+    would not move. An agent moves only while it is idle: no turn, no unsent
+    text, no background shell or subagent. It moves early at most once in three
+    hours, and at most one agent per pass goes to the same account.
+
+    Without these switches the agent is CONTINUED, never restarted: its session, context and
     conversation all survived the wall. Rate-limited exactly like its siblings
     (30-min/agent debounce, <=2/agent/hour, --limit per pass); an agent that
     cannot be woken is RECORDED as degraded rather than nudged forever.
@@ -230,6 +252,9 @@ def resume_rate_limited(
             "arguments only, or --apply/--yes to request guarded recovery."
         )
 
+    if move_before_limit and not switch_account:
+        raise click.UsageError("--move-before-limit needs --switch-account")
+
     if dry_run:
         emit_preview(
             "resume-rate-limited",
@@ -237,6 +262,7 @@ def resume_rate_limited(
             interval=interval,
             switch_model=switch_model,
             switch_account=switch_account,
+            move_before_limit=move_before_limit,
             several_accounts_only=several_accounts_only,
             **({"alarm_command": alarm_command} if alarm_command else {}),
         )
@@ -248,6 +274,7 @@ def resume_rate_limited(
         interval=interval,
         switch_model=switch_model,
         switch_account=switch_account,
+        move_before_limit=move_before_limit,
         several_accounts_only=several_accounts_only,
     )
     code = outcome.exit_code()
@@ -263,6 +290,7 @@ def resume_rate_limited(
                     "mode": "apply" if apply else "check",
                     "switch_model": switch_model,
                     "switch_account": switch_account,
+                    "move_before_limit": move_before_limit,
                     "several_accounts_only": several_accounts_only,
                     "exit_code": code,
                     "counts": outcome.counts(),
@@ -275,10 +303,13 @@ def resume_rate_limited(
         raise SystemExit(code)
 
     mode = "apply" if apply else "check (records pass state)"
-    shown = outcome.of(*_ALWAYS_SHOWN)
+    # A check of early moves names the reason for every agent. A timer does not:
+    # that would be the same lines every five minutes.
+    every = move_before_limit and not apply
+    shown = outcome.reports if every else outcome.of(*_ALWAYS_SHOWN)
     render_rich(
         f"[bold]sac agents resume-rate-limited[/bold]  {mode} — "
-        f"{len(shown)} agent(s) behind a rate wall, "
+        f"{len(shown)} agent(s) to report, "
         f"{len(outcome.reports) - len(shown)} with nothing to report\n",
         __name__,
     )

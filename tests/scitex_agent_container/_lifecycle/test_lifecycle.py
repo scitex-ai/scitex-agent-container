@@ -21,6 +21,7 @@ fixture which is what ``Path.home()`` reads on POSIX.
 from __future__ import annotations
 
 import importlib
+import contextlib
 import os
 from pathlib import Path
 from typing import Any, Iterator
@@ -1508,6 +1509,31 @@ def test_agent_restart_calls_runtime_stop_then_start(
     )
     # Assert
     assert ok is True and len(runtime.stop_calls) == 1 and len(runtime.start_calls) == 1
+
+
+def test_agent_restart_leaves_the_agent_running_when_before_stop_raises(
+    pg_schema: str, tmp_path: Path, registry: Registry
+) -> None:
+    # Arrange
+    registry.add("alpha", str(_write_spec(tmp_path)), "cld-alpha")
+    runtime = FakeRuntime(start_result=True)
+
+    def before_stop() -> None:
+        raise InterruptedError("it began to work")
+
+    # Act
+    with contextlib.suppress(InterruptedError):
+        lc.agent_restart(
+            "alpha",
+            registry=registry,
+            runtime_factory=lambda _c: runtime,
+            sleep_fn=_no_sleep,
+            handover_mod=FakeHandover(),
+            thread_factory=FakeThread,
+            before_stop=before_stop,
+        )
+    # Assert
+    assert (runtime.stop_calls, runtime.start_calls) == ([], [])
 
 
 def test_agent_restart_preserves_session_marker_and_resolves_continue(
