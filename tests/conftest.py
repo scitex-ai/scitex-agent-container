@@ -11,8 +11,12 @@ changes a COVERAGE_* variable, which belong to the caller.
 
 from __future__ import annotations
 
+import atexit
 import itertools
 import os
+import re
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Iterator
 
@@ -28,6 +32,58 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # behavior is exercised in CHILD interpreters with a curated env — see
 # tests/scitex_agent_container/test__build_priority.py.
 os.environ.setdefault("SAC_BUILD_NO_NICE", "1")
+
+# --- the suite never sees a real key ----------------------------------------
+# pytest prints the difference of a failed comparison, so nothing key-like of
+# the caller may be in the environment. Tests set the fake ones they need.
+_KEY_LIKE = re.compile(r"(API_?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)", re.I)
+for _name in [n for n in os.environ if _KEY_LIKE.search(n)]:
+    del os.environ[_name]
+# An empty pool instead of the secret files below the real home.
+os.environ["SAC_SECRETS_ENVRC"] = os.devnull
+
+# --- no test reaches another machine ----------------------------------------
+# First on PATH lies a stand-in for every program that opens a session elsewhere.
+# It notes the call and refuses. rsync and git start `ssh` by name, so they meet
+# it too. A test that wants an answer puts its own stand-in in front.
+_NO_REMOTE_DIR = Path(tempfile.mkdtemp(prefix="sac-no-remote-"))
+_NO_REMOTE_CALLS = _NO_REMOTE_DIR / "calls"
+for _name in ("ssh", "scp", "sftp", "sbatch", "srun"):
+    _stand_in = _NO_REMOTE_DIR / _name
+    _stand_in.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "{_name} $*" >> "{_NO_REMOTE_CALLS}"\n'
+        f'echo "refused: a test called {_name} $*" >&2\n'
+        "exit 255\n"
+    )
+    _stand_in.chmod(0o755)
+os.environ["PATH"] = f"{_NO_REMOTE_DIR}{os.pathsep}{os.environ.get('PATH', '')}"
+atexit.register(shutil.rmtree, _NO_REMOTE_DIR, ignore_errors=True)
+
+
+@pytest.fixture
+def ssh_finds_nobody(tmp_path, env_save_restore):
+    """An `ssh` of the test's own that answers like an unreachable machine."""
+    folder = tmp_path / "ssh-finds-nobody"
+    folder.mkdir()
+    program = folder / "ssh"
+    program.write_text(
+        "#!/bin/sh\necho 'ssh: Could not resolve hostname' >&2\nexit 255\n"
+    )
+    program.chmod(0o755)
+    env_save_restore.set("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+
+
+@pytest.fixture(autouse=True)
+def no_test_reaches_another_machine():
+    """Fail the test that called a remote program without its own stand-in."""
+    _NO_REMOTE_CALLS.unlink(missing_ok=True)
+    yield _NO_REMOTE_CALLS
+    if _NO_REMOTE_CALLS.exists():
+        calls = _NO_REMOTE_CALLS.read_text().strip()
+        _NO_REMOTE_CALLS.unlink()
+        pytest.fail(f"the test reached for another machine: {calls[:400]}")
+
 
 # --- the suite must not inherit the CONTAINER's spec-env manifest ----------
 # `SAC_SPEC_ENV_KEYS` is injected at agent launch and names the spec-env keys
