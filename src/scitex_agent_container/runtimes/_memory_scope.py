@@ -15,6 +15,7 @@ cost the agent itself; the host is safe in both cases.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Callable
 
@@ -71,4 +72,27 @@ def memory_scope_prefix(
     ]
 
 
-__all__ = ["MemoryLimitError", "memory_scope_prefix"]
+class LaunchGuardError(RuntimeError):
+    """The launch guard of the spec cannot be run."""
+
+
+def launch_guard_prefix(config) -> list[str]:
+    """The guard's words, to stand right before the launch; none without one."""
+    guard = getattr(getattr(config, "apptainer", None), "launch_guard", "")
+    if not guard:
+        return []
+    if not (os.path.isabs(guard) and os.path.isfile(guard) and os.access(guard, os.X_OK)):
+        raise LaunchGuardError(
+            f"{config.name}: spec.apptainer.launch_guard {guard!r} is not the "
+            "absolute path of a program that can be run; the agent does not start "
+            "without it"
+        )
+    return [guard, "run"]
+
+
+__all__ = [
+    "LaunchGuardError",
+    "MemoryLimitError",
+    "launch_guard_prefix",
+    "memory_scope_prefix",
+]
