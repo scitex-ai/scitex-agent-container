@@ -19,10 +19,12 @@ jobs:
     name: ruff-on-ubuntu-latest
     uses: scitex-ai/.github/.github/workflows/organization-job.yml@main
     with:
-      runs_on: '["self-hosted","Linux","X64","scitex-org-cpu"]'
+      # The same choice as the four checks in ci.yml: GitHub's own machines for
+      # this public repository, our pool when the variable is deleted.
+      runs_on: ${{ vars.CI_CHECKS_RUNS_ON || vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
       command: |
         set -euo pipefail
         UV=/uvwork/bin/uv
         if [ ! -x "$UV" ]; then UV=uv; fi
-        "$UV" tool run --from ruff ruff check --select F401,F811 --extend-per-file-ignores '**/__init__.py:F401' src/ tests/
-        "$UV" tool run --from ruff ruff check --select T201,T203 src/
+        "$UV" tool run --from ruff==0.17.6 ruff check --select F401,F811 --extend-per-file-ignores '**/__init__.py:F401' src/ tests/
+        "$UV" tool run --from ruff==0.17.6 ruff check --select T201,T203 src/

@@ -62,7 +62,7 @@ atexit.register(shutil.rmtree, _NO_REMOTE_DIR, ignore_errors=True)
 
 
 @pytest.fixture
-def ssh_finds_nobody(tmp_path, env_save_restore):
+def ssh_finds_nobody(tmp_path, env_save_restore):  # noqa: F811
     """An `ssh` of the test's own that answers like an unreachable machine."""
     folder = tmp_path / "ssh-finds-nobody"
     folder.mkdir()
