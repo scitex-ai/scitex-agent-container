@@ -19,7 +19,9 @@ jobs:
     name: ruff-on-ubuntu-latest
     uses: scitex-ai/.github/.github/workflows/organization-job.yml@main
     with:
-      runs_on: '["self-hosted","Linux","X64","scitex-org-cpu"]'
+      # Same choice as in ci.yml: public repositories run their checks on GitHub's
+      # own machines. Fixed on our pool, this job waited for ever when the pool was off.
+      runs_on: ${{ vars.CI_CHECKS_RUNS_ON || vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
       command: |
         set -euo pipefail
         UV=/uvwork/bin/uv
