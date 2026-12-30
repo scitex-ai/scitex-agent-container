@@ -16,6 +16,7 @@ import itertools
 import os
 import re
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from typing import Iterator
@@ -42,6 +43,25 @@ for _name in [n for n in os.environ if _KEY_LIKE.search(n)]:
 # An empty pool instead of the secret files below the real home.
 os.environ["SAC_SECRETS_ENVRC"] = os.devnull
 
+# --- nor the caller's home, nor a running key agent -------------------------
+# A child process inherits the environment: with the caller's HOME it reads the
+# caller's ~/.netrc or the login of gh or Claude, and with the address of a
+# running ssh or gpg agent it signs as the caller. So every process of this
+# suite gets an empty HOME of its own, and no such address.
+_CALLERS_OWN = re.compile(
+    r"^(SSH_(AUTH_SOCK|AGENT_PID|ASKPASS|CONNECTION|CLIENT|TTY)|GIT_ASKPASS"
+    r"|GIT_SSH(_COMMAND)?|GIT_CONFIG_GLOBAL|GPG_AGENT_INFO|GNUPGHOME|NETRC"
+    r"|DBUS_SESSION_BUS_ADDRESS|XDG_(RUNTIME_DIR|(CONFIG|DATA|STATE|CACHE)_HOME)"
+    r"|GH_CONFIG_DIR|CLAUDE_CONFIG_DIR|CODEX_HOME|HERMES_HOME|DOCKER_(CONFIG|HOST)"
+    r"|KUBECONFIG|PGPASSFILE|PGSERVICEFILE"
+    r"|AWS_(PROFILE|CONFIG_FILE)|CLOUDSDK_CONFIG)$"
+)
+for _name in [n for n in os.environ if _CALLERS_OWN.match(n)]:
+    del os.environ[_name]
+_EMPTY_HOME = Path(tempfile.mkdtemp(prefix="sac-test-home-"))
+os.environ["HOME"] = str(_EMPTY_HOME)
+atexit.register(shutil.rmtree, _EMPTY_HOME, ignore_errors=True)
+
 # --- no test reaches another machine ----------------------------------------
 # First on PATH lies a stand-in for every program that opens a session elsewhere.
 # It notes the call and refuses. rsync and git start `ssh` by name, so they meet
@@ -51,12 +71,10 @@ os.environ["SAC_SECRETS_ENVRC"] = os.devnull
 # - a program called by its absolute path (/usr/bin/ssh), or with another PATH;
 # - every other program that talks to the network (curl, gh, git over https, psql)
 #   and every connection that a process opens itself (socket, httpx, paramiko);
-# - other ways to a key: files under $HOME (~/.ssh, ~/.netrc, logins of gh or
-#   Claude), a running ssh or gpg agent, and variables whose name does not look
-#   like a key. Whoever needs that closed starts the suite with an emptied
-#   environment and an empty HOME;
-# - a call after the last test, when a module or session fixture is torn down: it
-#   is refused, but nothing reports it.
+# - a key in a variable whose name is in neither list above, and files of the
+#   caller that a program opens by their full path or by asking the system for
+#   the home of the user. Whoever needs that closed starts the suite as another
+#   user or in a closed box.
 _NO_REMOTE_DIR = Path(tempfile.mkdtemp(prefix="sac-no-remote-"))
 _NO_REMOTE_CALLS = _NO_REMOTE_DIR / "calls"
 for _name in ("ssh", "scp", "sftp", "sbatch", "srun"):
@@ -115,6 +133,41 @@ def no_test_reaches_another_machine():
     yield _NO_REMOTE_CALLS
     if calls := _take_remote_calls():
         pytest.fail(f"the test reached for another machine: {calls}")
+
+
+# A module or session fixture is torn down after the last look of the fixture
+# above. What it called is found here, before pytest settles its exit status. A
+# worker of xdist cannot fail the run itself: it hands its calls to the controller.
+_LATE_CALLS: list[str] = []
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node, error):
+    """Take over what a worker found after its last test."""
+    if calls := getattr(node, "workeroutput", {}).get("late_remote_calls"):
+        _LATE_CALLS.append(calls)
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_sessionfinish(session):
+    """Fail the run when something called a remote program after the last test."""
+    if calls := _take_remote_calls():
+        _LATE_CALLS.append(calls)
+    if not _LATE_CALLS:
+        return
+    told = "; ".join(_LATE_CALLS)
+    if hasattr(session.config, "workeroutput"):
+        session.config.workeroutput["late_remote_calls"] = told
+        return
+    if session.exitstatus in (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED):
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+    line = f"after the last test, something reached for another machine: {told}"
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if reporter is None:
+        print(line, file=sys.stderr)
+    else:
+        reporter.ensure_newline()
+        reporter.write_line(line, red=True)
 
 
 # --- the suite must not inherit the CONTAINER's spec-env manifest ----------
