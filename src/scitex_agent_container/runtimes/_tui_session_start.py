@@ -178,9 +178,9 @@ class TuiSessionStartMixin:
                 config, argv, state_dir=state_dir_for_config(config), image=str(image)
             )
         command = " ".join(shlex.quote(a) for a in launch_argv)
-        from ._memory_scope import memory_scope_prefix
+        from ._memory_scope import launch_guard_prefix, memory_scope_prefix
 
-        scope = memory_scope_prefix(config)
+        scope = memory_scope_prefix(config) + launch_guard_prefix(config)
         limited = {"launch_prefix": shlex.join(scope)} if scope else {}
         started = bool(
             self._mux.start(

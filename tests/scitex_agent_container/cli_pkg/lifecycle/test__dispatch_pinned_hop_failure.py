@@ -101,7 +101,7 @@ def string_pin_output(capsys) -> str:
 
 
 @pytest.fixture
-def list_pin_output(capsys) -> str:
+def list_pin_output(capsys, ssh_finds_nobody) -> str:
     """Output of a LIST-pinned dispatch whose hop failed."""
     with contextlib.suppress(RuntimeError):
         _dispatch([_RETIRED], _raises_like_the_incident)

@@ -319,6 +319,10 @@ def validate_raw(raw: dict, path: str) -> list[str]:
                 "--pwd. The spec's binds are the single source of truth."
             )
 
+        from ._launch_limits import launch_limit_errors
+
+        errors.extend(launch_limit_errors(spec, kind))
+
         # spec.image — moved to spec.apptainer.image in v3 (handled by the
         # relocation rejection above). Type-check the new home instead.
         ap_block = spec.get("apptainer", {}) or {}

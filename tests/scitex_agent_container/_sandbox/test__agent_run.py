@@ -129,6 +129,18 @@ def test_an_agent_that_is_not_sealed_is_refused(folder):
         _task(folder, config)
 
 
+@pytest.mark.parametrize(
+    "limit", [{"launch_guard": "/opt/guard"}, {"memory_max": "2G"}]
+)
+def test_a_limit_that_one_task_does_not_apply_is_refused(folder, limit):
+    # Arrange
+    config = _config(apptainer=SimpleNamespace(binds=[], **limit))
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="would run without it"):
+        _task(folder, config)
+
+
 def test_another_harness_is_refused(folder):
     # Arrange
     config = _config(harness="hermes")

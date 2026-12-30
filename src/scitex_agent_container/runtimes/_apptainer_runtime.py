@@ -184,6 +184,16 @@ class ApptainerContainerRuntime(RuntimeBase):
         one_shot: bool = False,
     ) -> bool:
         del no_preflight
+        from ._memory_scope import stated_limits
+
+        # The definition is refused when it is loaded; this holds for a harness
+        # that was chosen after that.
+        for limit in stated_limits(config):
+            raise RuntimeError(
+                f"{config.name}: spec.apptainer.{limit} is applied only by the "
+                "interactive runtime (runtime: tui); this agent would start "
+                "without it"
+            )
         self._one_shot = one_shot
         if shutil.which("apptainer") is None and not dry_run:
             # Fail loud (clew handoff 2026-05-31 P1): the silent
