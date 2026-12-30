@@ -153,15 +153,15 @@ class ApptainerSpec:
     memory_max: str = ""
     """Most memory the agent and everything it starts may use, e.g. ``"16G"``.
     Beyond it the kernel ends the largest process of the agent, not the agent as
-    a whole and nothing of others. Empty = no limit. TUI runtime only; needs
-    systemd for the user. See ``runtimes/_memory_scope.py``."""
+    a whole and nothing of others. Empty = no limit. TUI runtime only, others
+    are refused; needs systemd for the user. See ``runtimes/_memory_scope.py``."""
 
     launch_guard: str = ""
     """Absolute path of a program that starts the agent: it is called with
     ``run`` and the launch command, checks what this host demands and then
     becomes that command. When it refuses, nothing starts. Unlike a
     ``pre_start`` hook, whose failure is only logged, no agent runs without it.
-    Empty = no guard. TUI runtime only."""
+    Empty = no guard. TUI runtime only, others are refused."""
 
 
 __all__ = ["ApptainerSpec"]

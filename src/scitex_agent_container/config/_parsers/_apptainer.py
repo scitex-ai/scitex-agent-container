@@ -21,6 +21,7 @@ def parse_apptainer(spec: dict):
 
     Empty / missing block → default ApptainerSpec (no extension).
     """
+    from .._launch_limits import launch_guard_of, memory_max_of
     from .._types import ApptainerSpec
 
     raw = spec.get("apptainer", {}) or {}
@@ -129,8 +130,8 @@ def parse_apptainer(spec: dict):
         tmpfs_size=(str(raw["tmpfs_size"]) if raw.get("tmpfs_size") is not None else "")
         if "tmpfs_size" in raw
         else "2G",
-        memory_max=str(raw.get("memory_max", "") or ""),
-        launch_guard=str(raw.get("launch_guard", "") or ""),
+        memory_max=memory_max_of(raw),
+        launch_guard=launch_guard_of(raw),
         relaxed=bool(raw.get("relaxed", False)),
         # JAILED-capsule mount-boundary opt-in (security guardrail — see
         # runtimes/_apptainer_jail.py). Solver-group specs are jailed

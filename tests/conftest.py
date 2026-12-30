@@ -46,6 +46,17 @@ os.environ["SAC_SECRETS_ENVRC"] = os.devnull
 # First on PATH lies a stand-in for every program that opens a session elsewhere.
 # It notes the call and refuses. rsync and git start `ssh` by name, so they meet
 # it too. A test that wants an answer puts its own stand-in in front.
+#
+# This is a guard against mistakes, not a wall. NOT covered:
+# - a program called by its absolute path (/usr/bin/ssh), or with another PATH;
+# - every other program that talks to the network (curl, gh, git over https, psql)
+#   and every connection that a process opens itself (socket, httpx, paramiko);
+# - other ways to a key: files under $HOME (~/.ssh, ~/.netrc, logins of gh or
+#   Claude), a running ssh or gpg agent, and variables whose name does not look
+#   like a key. Whoever needs that closed starts the suite with an emptied
+#   environment and an empty HOME;
+# - a call after the last test, when a module or session fixture is torn down: it
+#   is refused, but nothing reports it.
 _NO_REMOTE_DIR = Path(tempfile.mkdtemp(prefix="sac-no-remote-"))
 _NO_REMOTE_CALLS = _NO_REMOTE_DIR / "calls"
 for _name in ("ssh", "scp", "sftp", "sbatch", "srun"):
@@ -74,15 +85,36 @@ def ssh_finds_nobody(tmp_path, env_save_restore):  # noqa: F811
     env_save_restore.set("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
 
 
+def _take_remote_calls() -> str:
+    """The refused calls noted since the last look; they are reported once."""
+    if not _NO_REMOTE_CALLS.exists():
+        return ""
+    calls = _NO_REMOTE_CALLS.read_text().strip()
+    _NO_REMOTE_CALLS.unlink()
+    return calls[:400]
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(collector):
+    """Fail the collection of the file that called a remote program on import."""
+    report = yield
+    if calls := _take_remote_calls():
+        report.outcome = "failed"
+        report.result = []
+        report.longrepr = (
+            f"collecting {collector.nodeid} reached for another machine: {calls}"
+        )
+    return report
+
+
 @pytest.fixture(autouse=True)
 def no_test_reaches_another_machine():
     """Fail the test that called a remote program without its own stand-in."""
-    _NO_REMOTE_CALLS.unlink(missing_ok=True)
+    if calls := _take_remote_calls():
+        pytest.fail(f"before this test, something reached for another machine: {calls}")
     yield _NO_REMOTE_CALLS
-    if _NO_REMOTE_CALLS.exists():
-        calls = _NO_REMOTE_CALLS.read_text().strip()
-        _NO_REMOTE_CALLS.unlink()
-        pytest.fail(f"the test reached for another machine: {calls[:400]}")
+    if calls := _take_remote_calls():
+        pytest.fail(f"the test reached for another machine: {calls}")
 
 
 # --- the suite must not inherit the CONTAINER's spec-env manifest ----------

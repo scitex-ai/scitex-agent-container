@@ -13,6 +13,10 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- `spec.apptainer.memory_max: false`, `0`, `[]` or `{}` no longer means "no limit"
+  without a word, and a headless agent or `sac sandbox exec-agent` no longer starts
+  without the limit its definition states. Such a definition is refused with the name
+  of the field. The same holds for `spec.apptainer.launch_guard`.
 - `sac agents list --no-fanout` and `sac agents list-activity` no longer sign in to the
   host of every agent that was started elsewhere. A listing of this host asks this host
   only; such an agent is listed with its host and the status `unknown`.

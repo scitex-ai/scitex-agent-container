@@ -10,6 +10,7 @@ from pathlib import Path
 from scitex_agent_container.runtimes._operator_secret_env import operator_secret_env
 
 ROOT = Path(__file__).resolve().parents[2]
+INVENTED = ("INVENTED_API_KEY", "INVENTED_TOKEN", "invented_password")
 
 
 def test_no_key_is_reachable_from_a_test():
@@ -21,12 +22,21 @@ def test_no_key_is_reachable_from_a_test():
     assert names == []
 
 
+def test_no_invented_key_is_in_the_environment():
+    """Proves something only in the child run below, whose caller exports them."""
+    # Arrange
+    names = INVENTED
+    # Act: the environment itself, because the pool ignores what is only exported
+    left = [name for name in names if name in os.environ]
+    # Assert
+    assert left == []
+
+
 def test_a_key_exported_by_the_caller_is_dropped_before_the_tests():
     # Arrange
-    env = {**os.environ, "BRAVE_API_KEY": "fake-key-of-the-caller"}
+    env = {**os.environ, **dict.fromkeys(INVENTED, "fake-key-of-the-caller")}
     env["PYTHONPATH"] = str(ROOT / "src")
-    env.pop("SAC_SECRETS_ENVRC", None)
-    one = f"{__file__}::test_no_key_is_reachable_from_a_test"
+    one = f"{__file__}::test_no_invented_key_is_in_the_environment"
     # Act
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", one],

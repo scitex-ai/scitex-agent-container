@@ -90,9 +90,16 @@ def launch_guard_prefix(config) -> list[str]:
     return [guard, "run"]
 
 
+def stated_limits(config) -> list[str]:
+    """Which of the two are set, for a launch that would apply neither."""
+    block = getattr(config, "apptainer", None)
+    return [n for n in ("launch_guard", "memory_max") if getattr(block, n, "")]
+
+
 __all__ = [
     "LaunchGuardError",
     "MemoryLimitError",
     "launch_guard_prefix",
     "memory_scope_prefix",
+    "stated_limits",
 ]

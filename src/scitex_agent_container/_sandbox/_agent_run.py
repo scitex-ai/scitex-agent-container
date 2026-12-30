@@ -150,6 +150,13 @@ def build_task(
             f"{name} uses {harness_of(config)!r}; only Claude Code and Codex agents "
             "can run one task"
         )
+    from ..runtimes._memory_scope import stated_limits
+
+    for limit in stated_limits(config):
+        raise _bad(
+            f"{name} sets spec.apptainer.{limit}, which is applied only by "
+            "`sac agents start`; the task would run without it"
+        )
     source = Path(input_dir).expanduser().resolve()
     if not source.is_dir():
         raise _bad(f"--input {str(input_dir)!r} is not a folder")

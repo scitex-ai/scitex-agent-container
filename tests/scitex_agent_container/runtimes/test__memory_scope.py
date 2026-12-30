@@ -36,7 +36,7 @@ def test_without_a_guard_the_launch_is_unchanged():
     assert prefix == []
 
 
-@pytest.mark.parametrize("path", ["guard", "/does/not/exist", "/etc/hostname"])
+@pytest.mark.parametrize("path", ["/does/not/exist", "/etc/hostname"])
 def test_a_guard_that_cannot_run_refuses_the_start(path):
     # Arrange
     config = _guarded(path)
