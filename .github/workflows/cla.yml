@@ -60,8 +60,10 @@ name: cla
 # become unnecessary. That entry is the security argument, not bookkeeping.
 # Unresolvable is not unhosted.
 #
-# The reusable workflow declares GH_PERSONAL_ACCESS_TOKEN. Pass the repository's
-# canonical secret of the same name so the CLA action receives a non-empty PAT.
+# The signature ledger is opened with a short-lived token of the organization's
+# GitHub App, the same way as the required check scitex-ai/.github
+# cla-required.yml. The personal token used before (GH_PERSONAL_ACCESS_TOKEN)
+# expired on 2026-12-29 and failed every pull request with 401.
 # GITHUB_TOKEN is GitHub-provided and is forwarded automatically.
 #
 # TRIGGERS ARE UNCHANGED ON PURPOSE. The org reusable also has an owner
@@ -84,12 +86,13 @@ permissions:
 
 jobs:
   CLAssistant:
-    uses: scitex-ai/.github/.github/workflows/cla.yml@8c646081e9f1352077d3d8674052cce7ec75a1b7
+    uses: scitex-ai/.github/.github/workflows/cla.yml@d743699bed7ae67977fc878c95f80e65004f5b73
     with:
       # MUST be a JSON ARRAY STRING — the reusable feeds it to fromJSON. A YAML
       # list decodes to something fromJSON rejects, and the resulting label
       # mismatch makes the job QUEUE FOREVER rather than fail, which is
       # indistinguishable from "still waiting" in the run list.
       runs_on: '["ubuntu-latest"]'
+      ledger_app_id: "6165505"  # SciTeX CLA Ledger GitHub App (public App ID)
     secrets:
-      GH_PERSONAL_ACCESS_TOKEN: ${{ secrets.GH_PERSONAL_ACCESS_TOKEN }}
+      CLA_LEDGER_APP_PRIVATE_KEY: ${{ secrets.CLA_LEDGER_APP_PRIVATE_KEY }}
