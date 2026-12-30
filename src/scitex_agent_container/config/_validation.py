@@ -47,7 +47,6 @@ from ._harness_types import (
     list_harnesses,
 )
 from ._labels_validation import validate_labels
-from ._launch_limits import launch_limit_errors
 from ._placement_validation import validate_placement
 from ._reserved_names import reserved_spec_path_errors
 from ._residency_types import residency_coupling_error, residency_value_error
@@ -319,6 +318,8 @@ def validate_raw(raw: dict, path: str) -> list[str]:
                 "`- <host-src>:/work:rw`) and set `workdir: /work` as the "
                 "--pwd. The spec's binds are the single source of truth."
             )
+
+        from ._launch_limits import launch_limit_errors
 
         errors.extend(launch_limit_errors(spec, kind))
 

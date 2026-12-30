@@ -102,7 +102,7 @@ def pytest_make_collect_report(collector):
         report.outcome = "failed"
         report.result = []
         report.longrepr = (
-            f"collecting {collector.nodeid} reached for another machine: {calls}"
+            f"collecting {collector.path} reached for another machine: {calls}"
         )
     return report
 
