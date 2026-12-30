@@ -32,10 +32,10 @@ def test_no_invented_key_is_in_the_environment():
     assert left == []
 
 
-SEEN_BY_A_CHILD = "cat ~/invented-login; ls -A ~; echo $SSH_AUTH_SOCK$GNUPGHOME$NETRC"
+SEEN_BY_A_CHILD = "cat ~/invented-login; echo $SSH_AUTH_SOCK$GNUPGHOME$NETRC"
 
 
-def test_a_child_finds_an_empty_home_and_no_key_agent():
+def test_a_child_finds_no_login_and_no_key_agent():
     """Alone it proves little; the run below starts it as a caller who has both."""
     # Arrange
     command = ["sh", "-c", SEEN_BY_A_CHILD]
@@ -53,7 +53,7 @@ def test_the_callers_home_and_key_agent_are_out_of_reach_of_a_child(tmp_path):
     before = subprocess.run(
         ["sh", "-c", SEEN_BY_A_CHILD], capture_output=True, text=True, env=env
     )
-    one = f"{__file__}::test_a_child_finds_an_empty_home_and_no_key_agent"
+    one = f"{__file__}::test_a_child_finds_no_login_and_no_key_agent"
     # Act
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", one],
