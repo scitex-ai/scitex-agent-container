@@ -386,3 +386,55 @@ def test_display_prints_the_rendered_line_for_a_real_payload(named_agent, capsys
     sl_mod._display(payload)
     # Assert
     assert "ctx:47%" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# The effort: mail signatures read it from this line.
+# ---------------------------------------------------------------------------
+
+
+def test_the_effort_stands_right_after_the_model(env_save_restore):
+    # Arrange
+    env_save_restore.set("SAC_AGENT", "agent")
+    payload = {**_LIVE, "effort": {"level": "high"}}
+    # Act
+    line = _render(payload)
+    # Assert
+    assert "Opus 5 1M | effort: high | " in line
+
+
+@pytest.mark.parametrize("effort", [None, {}, {"level": None}])
+def test_no_effort_is_shown_when_the_payload_names_none(named_agent, effort):
+    # Arrange
+    payload = {**_LIVE, "effort": effort}
+    # Act
+    line = _render(payload)
+    # Assert
+    assert "effort" not in line
+
+
+def test_the_workdir_goes_before_the_effort(env_save_restore):
+    # Arrange
+    env_save_restore.set("SAC_AGENT", "agent")
+    payload = {
+        **_LIVE,
+        "workspace": {"current_dir": "/work/" + "w" * 40},
+        "effort": {"level": "low"},
+    }
+    # Act
+    line = _render(payload)
+    # Assert
+    assert ("www" in line, "effort: low" in line) == (False, True)
+
+
+def test_the_effort_goes_before_the_model(env_save_restore):
+    # Arrange: a model name that fills the line exactly, without the effort.
+    env_save_restore.set("SAC_AGENT", "agent")
+    payload = {**_LIVE, "workspace": {"current_dir": "/work/agent"}}
+    without_model = _render({**payload, "model": {}})
+    model = "M" * (STATUSLINE_MAX_WIDTH - len(without_model) - len(" | "))
+    payload.update(model={"display_name": model}, effort={"level": "medium"})
+    # Act
+    line = _render(payload)
+    # Assert
+    assert (model in line, "effort" in line) == (True, False)
