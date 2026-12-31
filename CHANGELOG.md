@@ -22,9 +22,18 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Changed
 
-- Importing a small part of
+- The two helpers that stand idle beside every agent hold far less memory. `sac mcp start`
+  (stdio) greets its client with kept answers of the real server and loads FastMCP at the
+  first tool call: about 20 MB instead of 70 until then. The answers lie under
+  `~/.scitex/agent-container/runtime/mcp-greeting/`. The first start after a change of
+  the code, a library version or the client's offer is the full server and makes them
+  anew. When the code has changed before the first call, the new server answers.
+  Importing a small part of
   `scitex_agent_container.a2a` no longer loads the A2A SDK, which saves about 30 MB in
   every process that only builds an agent card.
+- `sac mcp channel --send-only`, which every managed agent keeps open, greets the same
+  way and loads the `mcp` library at the first `a2a_*` call. A channel that receives
+  messages itself works as before.
 
 ### Fixed
 
