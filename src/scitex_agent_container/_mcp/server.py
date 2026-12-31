@@ -12,6 +12,8 @@ Usage::
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import scitex_logging as slogging
 
 # NOTE: ``register_all_tools`` is deliberately NOT imported at module top
@@ -93,14 +95,19 @@ def run_server(
         return
     # One of these stands idle beside every agent, so FastMCP waits for the
     # first request that needs it.
-    from ._stdio_front import serve_stdio
+    from ._stdio_front import RealServer, serve_stdio
 
-    serve_stdio(run_full_stdio)
+    serve_stdio(RealServer(__name__, "load_full_stdio"))
+
+
+def load_full_stdio() -> Callable[[], None]:
+    """Build the real FastMCP server; the result runs it on stdio."""
+    return get_server().run
 
 
 def run_full_stdio() -> None:
     """Run the real FastMCP server on stdio."""
-    get_server().run()
+    load_full_stdio()()
 
 
-__all__ = ["get_server", "mcp", "run_full_stdio", "run_server"]
+__all__ = ["get_server", "load_full_stdio", "mcp", "run_full_stdio", "run_server"]

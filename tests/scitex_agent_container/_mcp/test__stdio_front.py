@@ -7,8 +7,12 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import stat
 import subprocess
 import sys
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -53,26 +57,42 @@ _CALL = {
 }
 
 
-def _talk(code: str, messages: list[dict], root: Path) -> tuple[list[dict], list[str]]:
-    """The replies in order, and the heavy modules loaded at the end."""
+@contextmanager
+def _server(code: str, root: Path, **env: str):
+    """A real server process, and ``say`` that sends lines and reads replies."""
     code += f"\nimport sys; sys.stderr.write('\\nHEAVY ' + ' '.join(m for m in {_HEAVY} if m in sys.modules) + '\\n')"
-    server = subprocess.Popen(
+    process = subprocess.Popen(
         [sys.executable, "-c", code],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
-        env={**os.environ, "SCITEX_DIR": str(root)},
+        env={**os.environ, "SCITEX_DIR": str(root), **env},
     )
-    replies = []
-    for message in messages:
-        server.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
-        server.stdin.flush()
-        if "id" in message:
-            replies.append(json.loads(server.stdout.readline()))
-    rest, errors = server.communicate(timeout=60)
+
+    def say(*messages: dict | bytes, replies: int | None = None) -> list[dict]:
+        for message in messages:
+            if isinstance(message, dict):
+                message = json.dumps({"jsonrpc": "2.0", **message}).encode()
+            process.stdin.write(message + b"\n")
+            process.stdin.flush()
+        if replies is None:
+            replies = sum("id" in message for message in messages)
+        return [json.loads(process.stdout.readline()) for _ in range(replies)]
+
+    try:
+        yield process, say
+    finally:
+        process.kill()
+        process.communicate()
+
+
+def _talk(code: str, messages: list[dict], root: Path) -> tuple[list[dict], list[str]]:
+    """The replies in order, and the heavy modules loaded at the end."""
+    with _server(code, root) as (process, say):
+        replies = [reply for message in messages for reply in say(message)]
+        rest, errors = process.communicate(timeout=60)
     replies += [json.loads(line) for line in rest.splitlines()]
-    heavy = [li for li in errors.splitlines() if li.startswith("HEAVY")][-1]
+    heavy = [li for li in errors.decode().splitlines() if li.startswith("HEAVY")][-1]
     return replies, heavy.split()[1:]
 
 
@@ -85,13 +105,23 @@ def full(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def front(tmp_path_factory):
-    """A folder for the kept greeting, and what the first greeting gave."""
+    """A folder with the kept greeting, and what a start that finds it gives."""
     root = tmp_path_factory.mktemp("front")
+    _keep_greeting(root)
     return root, _talk(_FRONT, _GREETING, root)
 
 
 def _kept(root: Path) -> list[Path]:
-    return list((root / "agent-container" / "runtime" / "mcp-greeting").iterdir())
+    return list((root / "agent-container" / "runtime" / "mcp-greeting").glob("*.json"))
+
+
+def _keep_greeting(root: Path, **env: str) -> None:
+    """A first start; the kept files are those of its two openings."""
+    with _server(_FRONT, root, **env) as (_process, say):
+        say(*_GREETING)
+        until = time.monotonic() + 20
+        while len(_kept(root)) < 2 and time.monotonic() < until:
+            time.sleep(0.05)
 
 
 def test_the_greeting_loads_no_heavy_library(front):
@@ -146,17 +176,72 @@ def test_a_second_start_repeats_the_kept_greeting(front, tmp_path):
     assert replies[0]["result"]["instructions"] == "read from the kept file"
 
 
-def test_a_broken_kept_file_is_recorded_again(front, full, tmp_path):
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda kept: "{half a fi",
+        lambda kept: "[]",
+        lambda kept: json.dumps({**kept, "tools/list": None}),
+        lambda kept: json.dumps({**kept, "tools/list": {"result": {"tools": None}}}),
+        lambda kept: json.dumps({**kept, "initialize": {}}),
+        lambda kept: json.dumps({"initialize": kept["initialize"]}),
+    ],
+)
+def test_a_damaged_kept_file_is_not_believed(front, full, tmp_path, damage):
     # Arrange
     root, _first = front
     kept = next(p for p in _kept(root) if "instructions" in p.read_text())
     folder = tmp_path / kept.parent.relative_to(root)
     folder.mkdir(parents=True)
-    (folder / kept.name).write_text("{half a fi", encoding="utf-8")
+    damaged = damage(json.loads(kept.read_text(encoding="utf-8")))
+    (folder / kept.name).write_text(damaged, encoding="utf-8")
     # Act
-    replies, _heavy = _talk(_FRONT, _GREETING[1:2], tmp_path)
+    replies, _heavy = _talk(_FRONT, _GREETING[1:4], tmp_path)
     # Assert
-    assert replies == full[1:2]
+    assert replies == full[1:3]
+
+
+def test_a_damaged_kept_file_is_made_anew(front, tmp_path):
+    # Arrange
+    root, _first = front
+    shutil.copytree(root / "agent-container", tmp_path / "agent-container")
+    for kept in _kept(tmp_path):
+        kept.write_text("{}", encoding="utf-8")
+    # Act
+    _talk(_FRONT, _GREETING, tmp_path)
+    # Assert
+    assert _talk(_FRONT, _GREETING, tmp_path)[1] == []
+
+
+def test_the_kept_files_are_private(front):
+    # Arrange
+    root, _first = front
+    kept = _kept(root)
+    # Act
+    modes = {stat.S_IMODE(p.stat().st_mode) for p in (kept[0].parent, *kept)}
+    # Assert
+    assert modes == {0o700, 0o600}
+
+
+def test_a_first_start_needs_no_other_process(full, tmp_path):
+    # Arrange
+    code = "import sys; sys.executable = '/does/not/exist'\n" + _FRONT
+    # Act
+    replies, _heavy = _talk(code, _GREETING, tmp_path)
+    # Assert
+    assert replies == full[: len(replies)]
+
+
+def test_a_very_slow_first_start_makes_the_next_one_fast(tmp_path):
+    # Arrange: any other python would need a minute.
+    slow = tmp_path / "python"
+    slow.write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8")
+    slow.chmod(0o755)
+    code = f"import sys; sys.executable = {str(slow)!r}\n" + _FRONT
+    # Act
+    _talk(code, _GREETING, tmp_path)
+    # Assert
+    assert _talk(code, _GREETING, tmp_path)[1] == []
 
 
 def test_without_a_place_to_keep_it_the_greeting_still_comes(full, tmp_path):
@@ -167,19 +252,6 @@ def test_without_a_place_to_keep_it_the_greeting_still_comes(full, tmp_path):
     replies, _heavy = _talk(_FRONT, _GREETING, tmp_path)
     # Assert
     assert replies == full[: len(replies)]
-
-
-def test_when_the_greeting_cannot_be_recorded_the_real_server_answers(full, tmp_path):
-    # Arrange
-    code = (
-        "from scitex_agent_container._mcp._stdio_front import serve_stdio\n"
-        "from scitex_agent_container._mcp.server import run_full_stdio\n"
-        "serve_stdio(run_full_stdio, greeting=lambda method, params: None)"
-    )
-    # Act
-    replies, _heavy = _talk(code, [*_GREETING, _CALL], tmp_path)
-    # Assert
-    assert replies == full
 
 
 def test_a_new_client_version_uses_the_same_kept_greeting(front):
@@ -200,3 +272,121 @@ def test_a_call_without_any_greeting_reaches_the_real_server(tmp_path):
     replies, _heavy = _talk(_FRONT, [_CALL], tmp_path)
     # Assert
     assert replies == expected
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        b'{"jsonrpc":"2.0","id":20,"method":["a"]}',
+        b'{"jsonrpc":"2.0","id":"\\ud800","method":"ping"}',
+        b'{"jsonrpc":"2.0","id":21,"method":"ping","params":'
+        + b'{"a":' * 100_000
+        + b"1"
+        + b"}" * 100_000
+        + b"}",
+        b"\xff\xfe not JSON",
+        b"",
+    ],
+    ids=["method", "surrogate", "deep", "bytes", "empty"],
+)
+def test_a_malformed_line_does_not_end_the_server(front, full, line):
+    # Arrange
+    root, _first = front
+    with _server(_FRONT, root) as (_process, say):
+        say(*_GREETING)
+        # Act
+        say(line, _CALL, replies=0)
+        replies = []
+        while not replies or replies[-1].get("id") != _CALL["id"]:
+            replies += say(replies=1)
+    # Assert
+    assert replies[-1] == full[-1]
+
+
+@pytest.fixture
+def package(tmp_path):
+    """A copy of the package that a test may change, as an update does."""
+    copy = tmp_path / "src" / "scitex_agent_container"
+    source = Path(__file__).parents[3] / "src" / "scitex_agent_container"
+    shutil.copytree(source, copy, ignore=shutil.ignore_patterns("__pycache__"))
+    _keep_greeting(tmp_path, PYTHONPATH=str(copy.parent))
+    return copy
+
+
+def _rename_the_tool(package: Path) -> None:
+    file = package / "_mcp" / "_tools" / "_skills.py"
+    text = file.read_text(encoding="utf-8").replace("skills_list", "skills_all")
+    file.write_text(text, encoding="utf-8")
+
+
+def test_a_call_after_an_update_reaches_the_new_server(package, tmp_path):
+    # Arrange
+    new = {**_CALL, "params": {"name": "skills_all", "arguments": {}}}
+    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say):
+        say(*_GREETING)
+        _rename_the_tool(package)
+        # Act
+        replies = say(new, replies=2)
+    # Assert
+    assert next(r for r in replies if "id" in r)["result"].get("isError") is not True
+
+
+def test_the_client_hears_that_the_tools_have_changed(package, tmp_path):
+    # Arrange
+    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say):
+        say(*_GREETING)
+        _rename_the_tool(package)
+        # Act
+        replies = say(_CALL, replies=2)
+    # Assert
+    assert [r["method"] for r in replies if "method" in r] == [
+        "notifications/tools/list_changed"
+    ]
+
+
+def test_an_update_without_other_tools_is_not_told(package, tmp_path):
+    # Arrange
+    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say):
+        say(*_GREETING)
+        (package / "_mcp" / "_new.py").write_text("", encoding="utf-8")
+        # Act
+        replies = say(_CALL) + say({"id": 9, "method": "ping"})
+    # Assert
+    assert [r.get("id") for r in replies] == [_CALL["id"], 9]
+
+
+def test_a_list_asked_after_an_update_is_the_new_one(package, tmp_path):
+    # Arrange
+    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say):
+        say(*_GREETING)
+        _rename_the_tool(package)
+        # Act
+        replies = say({"id": 9, "method": "tools/list"}, replies=2)
+    # Assert
+    listed = next(r for r in replies if r.get("id") == 9)["result"]["tools"]
+    assert "skills_all" in {tool["name"] for tool in listed}
+
+
+def test_a_call_after_the_package_has_gone_gets_an_error(package, tmp_path):
+    # Arrange
+    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say):
+        say(*_GREETING)
+        (package / "_mcp" / "server.py").write_text("import gone_for_good\n")
+        # Act
+        replies = say(_CALL)
+    # Assert
+    assert "gone_for_good" in replies[0]["error"]["message"]
+
+
+def test_a_call_after_the_package_has_come_back_is_answered(package, tmp_path):
+    # Arrange
+    away = package.with_name("away")
+    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say):
+        say(*_GREETING)
+        package.rename(away)
+        say(_CALL)
+        away.rename(package)
+        # Act
+        replies = say(_CALL)
+    # Assert
+    assert replies[0]["result"]["structuredContent"]["count"] > 0
