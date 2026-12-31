@@ -133,7 +133,7 @@ class Registry:
                 with open(path) as f:
                     entries.append(json.load(f))
             except (
-                json.JSONDecodeError,
+                ValueError,  # not JSON, or not UTF-8
                 OSError,
             ):  # stx-allow: fallback (reason: malformed JSON tolerated)
                 continue

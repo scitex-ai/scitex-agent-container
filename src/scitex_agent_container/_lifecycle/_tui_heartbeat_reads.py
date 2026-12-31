@@ -10,12 +10,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import scitex_logging as slogging
+
 from ..runtimes._codex_activity_follow import (
     CodexActivityFollower,
     CodexActivityUnfinished,
 )
 
 __all__ = ["FleetReads"]
+
+logger = slogging.getLogger(__name__)
 
 
 class FleetReads:
@@ -27,6 +31,7 @@ class FleetReads:
         self._births: dict[str, dict | None] = {}
         self._births_error: Exception | None = None
         self._stopped_at: tuple[str, bool] | None = None
+        self._unreadable: set[str] = set()
 
     def start_tick(self, agents: list[dict], snapshot: dict[str, int]) -> list[dict]:
         """Read for all agents; returns them in the order to ask for.
@@ -50,9 +55,19 @@ class FleetReads:
             if live and state_dir is not None and agent.get("config") is not None:
                 try:
                     ids.append(read_instance_id(Path(state_dir)))
-                except ValueError:  # its own beat fails on it, not this tick
-                    continue
-        ids = [i for i in ids if i]
+                except Exception as exc:  # stx-allow: fallback (reason: its own beat fails on it; no agent's fault may reach another)
+                    if name not in self._unreadable:
+                        self._unreadable.add(name)
+                        logger.warning(
+                            "tui_heartbeat: no beat for %r, its state folder "
+                            "cannot be read (said once): %s",
+                            name,
+                            exc,
+                        )
+                else:
+                    self._unreadable.discard(name)
+        # A damaged id would fail the one query for all; ``birth`` asks for it alone.
+        ids = [i for i in ids if i and i.isprintable()]
         if not ids:
             return agents
         from .._state.state_store_incarnations import get_incarnations

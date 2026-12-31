@@ -174,9 +174,9 @@ def list_tui_agents() -> list[dict]:
 
     try:
         for row in Registry().list_all():
-            if not isinstance(row, dict):
+            if not isinstance(row, dict) or not isinstance(row.get("name"), str):
                 continue
-            _consider(row.get("name", ""), row.get("config"))
+            _consider(row["name"], row.get("config"))
     except Exception as exc:  # stx-allow: fallback (registry read failure must not blank the on-disk specs below)
         logger.debug("list_tui_agents: registry enumeration failed: %s", exc)
 

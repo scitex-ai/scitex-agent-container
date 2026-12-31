@@ -163,7 +163,7 @@ def promote_codex_activity(
     see ``bind_codex_runtime`` and ``CodexActivityFollower``.
     """
     from .._runners._session_state import read_heartbeat, read_instance_id
-    from .._runners._tmux._process_group import renewed_processes
+    from .._runners._tmux._process_group import has_new_parents, renewed_processes
     from .._state.authoritative_heartbeat import read_card_lease
 
     if instance_reader is None:
@@ -251,16 +251,23 @@ def promote_codex_activity(
     previous_bytes = heartbeat_path.read_bytes() if heartbeat_path.exists() else None
 
     def assert_sole_owner():
-        """Look for the owner again: a second Codex may have started since."""
+        """Look for the owner again: a second Codex may have started since.
+
+        When a process of the agent got another parent meanwhile, who belongs to
+        it is not sure: no beat now, the next round has a new list.
+        """
+        now = None
+        if processes is not None:
+            now = renewed_processes(processes, proc_root=proc_root)
+            if has_new_parents(binding.pane.pid, processes, now):
+                raise CodexActivityError("native owned tree changed during observation")
         again = bind_codex_runtime(
             instance_reader(instance_id) or {},
             instance_id=instance_id,
             agent_name=agent_name,
             host=host,
             proc_root=proc_root,
-            processes=None
-            if processes is None
-            else renewed_processes(processes, proc_root=proc_root),
+            processes=now,
         )
         if (again.boot_id, again.thread_id, again.rollout_identity) != (
             binding.boot_id,

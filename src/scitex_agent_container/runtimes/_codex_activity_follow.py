@@ -20,6 +20,9 @@ one, and one of the others in turn. So
   file has blocks (100 MB: 400 looks, 3.3 hours). Until then the old totals stay;
 - only a change that keeps the CRC-32 of its block is never noticed.
 
+A record that made the history unusable is part of these sums too, and the block
+where it begins is compared at every look: a mended history is read anew.
+
 Codex only appends, so none of this happens in its ordinary work.
 """
 
@@ -41,7 +44,8 @@ from ._codex_activity import (
 __all__ = ["BYTES_PER_ROUND", "CodexActivityFollower", "CodexActivityUnfinished"]
 
 #: For all files together: after a start every history is new. About 3 s of work.
-#: The comparison of what was read before comes on top, up to 512 KiB for a file.
+#: The comparison of what was read before comes on top, up to 512 KiB for a file
+#: (768 KiB for a refused one).
 BYTES_PER_ROUND = 256 * 1024 * 1024
 MAX_RECORD_BYTES = 64 * 1024 * 1024
 _BLOCK = 256 * 1024
@@ -68,6 +72,7 @@ class _Followed:
         self.turn = 0  # which full block is compared next
         self.size = self.mtime_ns = 0  # of the file at the last look
         self.refused = ""  # why no later record can make this history good
+        self.refused_block = 0  # where the record begins that says so
         self.idle = 0
 
     def is_continued_by(self, stream: BinaryIO, now: os.stat_result) -> bool:
@@ -82,8 +87,18 @@ class _Followed:
         if not self.sums:
             return True
         self.turn = (self.turn + 1) % len(self.sums)
-        block = os.pread(fd, _BLOCK, self.turn * _BLOCK)
-        return zlib.crc32(block) == self.sums[self.turn]
+        looked_at = {self.turn}
+        if self.refused and self.refused_block < len(self.sums):
+            looked_at.add(self.refused_block)
+        return all(
+            zlib.crc32(os.pread(fd, _BLOCK, block * _BLOCK)) == self.sums[block]
+            for block in looked_at
+        )
+
+    def refuse(self, line: bytes, reason: str) -> None:
+        self.refused = reason
+        self.refused_block = len(self.sums)
+        self._add_to_sums(line)
 
     def take(self, line: bytes, observed_at: float) -> None:
         try:
@@ -91,13 +106,17 @@ class _Followed:
         except CodexActivityEarly:
             raise
         except (CodexActivityError, UnicodeError) as exc:
-            self.refused = (
+            self.refuse(
+                line,
                 str(exc)
                 if isinstance(exc, CodexActivityError)
-                else "native activity source is unavailable"
+                else "native activity source is unavailable",
             )
             raise CodexActivityError(self.refused) from exc
         self.offset += len(line)
+        self._add_to_sums(line)
+
+    def _add_to_sums(self, line: bytes) -> None:
         rest = memoryview(line)
         while rest:
             part = rest[: _BLOCK - self.last_size]
@@ -180,7 +199,7 @@ class CodexActivityFollower:
                     "native activity source has an incomplete record"
                 )
             elif len(line) == MAX_RECORD_BYTES:
-                followed.refused = "native activity source has an endless record"
+                followed.refuse(line, "native activity source has an endless record")
                 raise CodexActivityError(followed.refused)
             elif self._left <= 0:
                 raise CodexActivityUnfinished(alone)

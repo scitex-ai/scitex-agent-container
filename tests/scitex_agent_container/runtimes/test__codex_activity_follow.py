@@ -251,6 +251,43 @@ def test_a_replaced_or_rewritten_file_is_read_from_its_start(followed, change):
     assert _ask(follower.read, path) == _ask(read_codex_activity, path)
 
 
+@pytest.mark.parametrize("before", [0, 150, 3000], ids=["short", "a block", "3 MB"])
+def test_a_refused_history_that_was_mended_is_read_at_the_next_look(tmp_path, before):
+    # Arrange: a damaged line, seen once, then a good one of the same length.
+    path = tmp_path / "rollout.jsonl"
+    good = _turn("task_started", timestamp=12)
+    bad = "#" * (len(good) - 1) + "\n"
+    path.write_text(_meta() + NOISE * before + bad + NOISE * 600)
+    follower = CodexActivityFollower()
+    refused = _ask(follower.read, path)
+    with path.open("r+b") as file:
+        file.seek(len(_meta() + NOISE * before))
+        file.write(good.encode())
+    _append(path, _tool("function_call", timestamp=13))
+    # Act
+    seen = _ask(follower.read, path)
+    # Assert
+    assert "malformed" in refused and seen == _ask(read_codex_activity, path)
+
+
+def test_a_mended_long_record_is_read_anew_in_the_end(tmp_path):
+    # Arrange: 2 MB in one line, mended in its middle: no block seen at every look.
+    path = tmp_path / "rollout.jsonl"
+    line = _row("response_item", {"type": "message", "content": "x" * 2_000_000})
+    path.write_text(_meta() + line[:1_000_000] + '"' + line[1_000_001:])
+    follower = CodexActivityFollower()
+    refused = _ask(follower.read, path)
+    with path.open("r+b") as file:
+        file.seek(len(_meta()) + 1_000_000)
+        file.write(b"x")
+    # Act
+    for _ in range(path.stat().st_size // (COMPARED // 2) + 1):
+        _append(path, NOISE)
+        seen = _ask(follower.read, path)
+    # Assert
+    assert "malformed" in refused and seen == _ask(read_codex_activity, path)
+
+
 @pytest.fixture
 def small(tmp_path):
     """400 KB with a tool call in its middle, read once."""
@@ -367,7 +404,7 @@ def test_a_record_without_an_end_is_refused_and_not_read_for_ever(followed):
     # Act
     count = _bytes_read_by(lambda: _ask(follower.read, path))
     # Assert
-    assert count <= COMPARED
+    assert count <= COMPARED * 3 // 2  # and the block where the record begins
 
 
 def test_what_nobody_asks_for_is_forgotten(followed):

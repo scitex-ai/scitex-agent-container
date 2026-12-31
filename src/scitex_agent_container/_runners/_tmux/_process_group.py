@@ -97,31 +97,59 @@ def own_processes(*, proc_root: Path = Path("/proc")) -> tuple[ProcessIdentity, 
     )
 
 
+def _has_ended(pid: int, start_time: int | None, proc_root: Path) -> bool:
+    try:
+        with open(f"{proc_root}/{pid}/stat", "rb") as file:
+            fields = file.read().rpartition(b")")[2].split()
+        return fields[0] in b"ZX" or start_time not in (None, int(fields[19]))
+    except (OSError, ValueError, IndexError):
+        return True
+
+
 def renewed_processes(
     processes: tuple[ProcessIdentity, ...], *, proc_root: Path = Path("/proc")
 ) -> tuple[ProcessIdentity, ...]:
-    """``processes`` without those that ended and with those that started since.
+    """``processes`` as they are now, also with those that started since.
 
-    Only the numbers are listed again, and only new ones of this user are read. A
-    new process under the number of one that ended since then is not told apart;
+    A process gets another parent when its parent ends, and only then. So each
+    parent is looked at, and whose parent ended is read again. Not told apart is a
+    new process under the number of one that ended since then and was no parent;
     that takes a full turn of the kernel's process numbers within the time.
     """
     known = {item.pid: item for item in processes}
+    ended = {
+        pid
+        for pid in {item.parent_pid for item in processes if item.parent_pid}
+        if _has_ended(pid, known[pid].start_time if pid in known else None, proc_root)
+    }
     renewed = []
     for name in os.listdir(proc_root):
         if not name.isdigit():
             continue
         item = known.get(int(name))
-        if item is None:
-            try:
-                if os.stat(f"{proc_root}/{name}").st_uid != os.getuid():
-                    continue
-            except OSError:  # ended
+        try:
+            if item is None and os.stat(f"{proc_root}/{name}").st_uid != os.getuid():
                 continue
+        except OSError:  # ended
+            continue
+        if item is None or item.pid in ended or item.parent_pid in ended:
             item = _identity(int(name), proc_root=proc_root)
-        if item is not None:
+        if item is not None and item.uid == os.getuid():
             renewed.append(item)
     return tuple(renewed)
+
+
+def has_new_parents(
+    pane_pid: int,
+    before: tuple[ProcessIdentity, ...],
+    now: tuple[ProcessIdentity, ...],
+) -> bool:
+    """Whether a process below the pane in ``before`` has another parent ``now``."""
+    parents = {(item.pid, item.start_time): item.parent_pid for item in now}
+    return any(
+        parents.get((item.pid, item.start_time), item.parent_pid) != item.parent_pid
+        for item in _with_descendants(pane_pid, before)
+    )
 
 
 def _with_descendants(
@@ -500,6 +528,7 @@ __all__ = [
     "capture_owned_process_group",
     "capture_owned_process_tree",
     "is_in_owned_tree",
+    "has_new_parents",
     "own_processes",
     "renewed_processes",
     "terminate_owned_process_group",

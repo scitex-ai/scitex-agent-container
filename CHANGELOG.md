@@ -37,6 +37,8 @@ versioning follows [SemVer](https://semver.org/).
   Claude Code does, no longer keeps its agent without a heartbeat. The end of an unknown
   turn after the first start is still refused. Records end at a newline only, not at the
   other separators that a text may contain.
+- One agent with an unreadable folder, a damaged registry file or a damaged instance id no
+  longer costs the other agents their heartbeat. It is named once in the log.
 - `spec.apptainer.memory_max: false`, `0`, `[]` or `{}` no longer means "no limit"
   without a word, and a headless agent or `sac sandbox exec-agent` no longer starts
   without the limit its definition states. Such a definition is refused with the name
