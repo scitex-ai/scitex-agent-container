@@ -163,6 +163,7 @@ def promote_codex_activity(
     see ``bind_codex_runtime`` and ``CodexActivityFollower``.
     """
     from .._runners._session_state import read_heartbeat, read_instance_id
+    from .._runners._tmux._process_group import renewed_processes
     from .._state.authoritative_heartbeat import read_card_lease
 
     if instance_reader is None:
@@ -249,6 +250,25 @@ def promote_codex_activity(
     heartbeat_path = state_dir / "heartbeat.json"
     previous_bytes = heartbeat_path.read_bytes() if heartbeat_path.exists() else None
 
+    def assert_sole_owner():
+        """Look for the owner again: a second Codex may have started since."""
+        again = bind_codex_runtime(
+            instance_reader(instance_id) or {},
+            instance_id=instance_id,
+            agent_name=agent_name,
+            host=host,
+            proc_root=proc_root,
+            processes=None
+            if processes is None
+            else renewed_processes(processes, proc_root=proc_root),
+        )
+        if (again.boot_id, again.thread_id, again.rollout_identity) != (
+            binding.boot_id,
+            binding.thread_id,
+            binding.rollout_identity,
+        ):
+            raise CodexActivityError("native owner changed during observation")
+
     def assert_owner():
         if read_instance_id(state_dir) != instance_id:
             raise CodexActivityError("native canonical instance marker changed")
@@ -257,7 +277,9 @@ def promote_codex_activity(
             raise CodexActivityError("native canonical instance record disappeared")
         assert_codex_binding_current(binding, current_record)
 
-    assert_owner()
+    if read_instance_id(state_dir) != instance_id:
+        raise CodexActivityError("native canonical instance marker changed")
+    assert_sole_owner()
     try:
         write_fn(
             state_dir,

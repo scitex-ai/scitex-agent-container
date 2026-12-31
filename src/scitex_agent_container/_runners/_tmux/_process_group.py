@@ -97,6 +97,49 @@ def own_processes(*, proc_root: Path = Path("/proc")) -> tuple[ProcessIdentity, 
     )
 
 
+def renewed_processes(
+    processes: tuple[ProcessIdentity, ...], *, proc_root: Path = Path("/proc")
+) -> tuple[ProcessIdentity, ...]:
+    """``processes`` without those that ended and with those that started since.
+
+    Only the numbers are listed again, and only new ones of this user are read. A
+    new process under the number of one that ended since then is not told apart;
+    that takes a full turn of the kernel's process numbers within the time.
+    """
+    known = {item.pid: item for item in processes}
+    renewed = []
+    for name in os.listdir(proc_root):
+        if not name.isdigit():
+            continue
+        item = known.get(int(name))
+        if item is None:
+            try:
+                if os.stat(f"{proc_root}/{name}").st_uid != os.getuid():
+                    continue
+            except OSError:  # ended
+                continue
+            item = _identity(int(name), proc_root=proc_root)
+        if item is not None:
+            renewed.append(item)
+    return tuple(renewed)
+
+
+def _with_descendants(
+    pane_pid: int, processes: tuple[ProcessIdentity, ...]
+) -> tuple[ProcessIdentity, ...]:
+    owned = {pane_pid}
+    changed = True
+    while changed:
+        before = len(owned)
+        owned.update(item.pid for item in processes if item.parent_pid in owned)
+        changed = len(owned) != before
+    return tuple(
+        sorted(
+            (item for item in processes if item.pid in owned), key=lambda item: item.pid
+        )
+    )
+
+
 def is_in_owned_tree(
     process: ProcessIdentity, pane_pid: int, *, proc_root: Path = Path("/proc")
 ) -> bool:
@@ -134,24 +177,15 @@ def capture_owned_process_tree(
     listed = processes is not None
     if processes is None:
         processes = own_processes(proc_root=proc_root)
-    owned = {pane.pid}
-    changed = True
-    while changed:
-        before = len(owned)
-        owned.update(item.pid for item in processes if item.parent_pid in owned)
-        changed = len(owned) != before
-    snapshot = tuple(
-        sorted(
-            (item for item in processes if item.pid in owned), key=lambda item: item.pid
-        )
-    )
+    snapshot = _with_descendants(pane.pid, processes)
     if listed:
         now = [_identity(item.pid, proc_root=proc_root) for item in snapshot]
-        snapshot = tuple(
+        still = tuple(
             new
             for new, item in zip(now, snapshot)
             if new is not None and new.start_time == item.start_time
         )
+        snapshot = _with_descendants(pane.pid, still)
     if any(
         item.process_group <= 1 or item.process_group == os.getpgrp()
         for item in snapshot
@@ -467,6 +501,7 @@ __all__ = [
     "capture_owned_process_tree",
     "is_in_owned_tree",
     "own_processes",
+    "renewed_processes",
     "terminate_owned_process_group",
     "terminate_owned_process_tree",
     "why_process_group_survives",

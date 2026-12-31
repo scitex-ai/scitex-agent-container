@@ -5,15 +5,24 @@ every agent that is most of the work of ``sac listen``, for an answer that a few
 new lines decide. :class:`CodexActivityFollower` keeps the reduction of each file
 and the place it has reached, and gives the answer the full replay would give.
 
-What is behind that place is read again from the start when the file is another
-one, is shorter, has changed without growing, or does not end there as it did.
-A change in the middle of a file that has also grown is not noticed; Codex only
-appends.
+A file is read again from its start when it is another one, is shorter, has changed
+without growing, or when what was read of it is no longer what it was. For the last
+a sum of each block is kept. Every look compares two of them: the unfinished last
+one, and one of the others in turn. So
+
+- a change that moves what follows it is noticed at the next look;
+- a change of the same length is noticed at the next look in the last block, and in
+  a file of up to two blocks (512 KiB); elsewhere after at most as many looks as the
+  file has blocks (100 MB: 400 looks, 3.3 hours). Until then the old totals stay;
+- only a change that keeps the CRC-32 of its block is never noticed.
+
+Codex only appends, so none of this happens in its ordinary work.
 """
 
 from __future__ import annotations
 
 import os
+import zlib
 from pathlib import Path
 from typing import BinaryIO
 
@@ -26,20 +35,32 @@ from ._codex_activity import (
     _Reduction,
 )
 
-__all__ = ["BYTES_PER_ROUND", "CodexActivityFollower"]
+__all__ = ["BYTES_PER_ROUND", "CodexActivityFollower", "CodexActivityUnfinished"]
 
 #: For all files together: after a start every history is new. About 3 s of work.
 BYTES_PER_ROUND = 256 * 1024 * 1024
-_TAIL = 4096
+_BLOCK = 256 * 1024
 _BUFFER = 256 * 1024
 _IDLE_ROUNDS = 10
+
+
+class CodexActivityUnfinished(CodexActivityError):
+    """The bound of this round was reached. ``alone``: by this file alone."""
+
+    def __init__(self, alone: bool) -> None:
+        super().__init__(
+            "native activity source is still being read; the next round goes on"
+        )
+        self.alone = alone
 
 
 class _Followed:
     def __init__(self, thread_id: str) -> None:
         self.reduction = _Reduction(thread_id)
         self.offset = 0  # after the last complete record that was taken in
-        self.tail = b""  # what stands before ``offset``
+        self.sums: list[int] = []  # of the full blocks before ``offset``
+        self.last_sum = self.last_size = 0  # of the unfinished block after them
+        self.turn = 0  # which full block is compared next
         self.size = self.mtime_ns = 0  # of the file at the last look
         self.refused = ""  # why no later record can make this history good
         self.idle = 0
@@ -49,8 +70,15 @@ class _Followed:
             return False
         if now.st_size == self.size and now.st_mtime_ns != self.mtime_ns:
             return False
-        start = self.offset - len(self.tail)
-        return os.pread(stream.fileno(), len(self.tail), start) == self.tail
+        fd = stream.fileno()
+        last = os.pread(fd, self.last_size, len(self.sums) * _BLOCK)
+        if len(last) != self.last_size or zlib.crc32(last) != self.last_sum:
+            return False
+        if not self.sums:
+            return True
+        self.turn = (self.turn + 1) % len(self.sums)
+        block = os.pread(fd, _BLOCK, self.turn * _BLOCK)
+        return zlib.crc32(block) == self.sums[self.turn]
 
     def take(self, line: bytes, observed_at: float) -> None:
         try:
@@ -66,7 +94,15 @@ class _Followed:
             )
             raise CodexActivityError(self.refused) from exc
         self.offset += len(line)
-        self.tail = (self.tail + line[-_TAIL:])[-_TAIL:]
+        rest = memoryview(line)
+        while rest:
+            part = rest[: _BLOCK - self.last_size]
+            rest = rest[len(part) :]
+            self.last_sum = zlib.crc32(part, self.last_sum)
+            self.last_size += len(part)
+            if self.last_size == _BLOCK:
+                self.sums.append(self.last_sum)
+                self.last_sum = self.last_size = 0
 
 
 class CodexActivityFollower:
@@ -132,6 +168,7 @@ class CodexActivityFollower:
         """Take in the new records, up to the size of the last look."""
         if followed.refused:
             raise CodexActivityError(followed.refused)
+        alone = self._left == self._bytes_per_round
         stream.seek(followed.offset)
         while followed.offset < followed.size:
             rest = followed.size - followed.offset
@@ -144,8 +181,6 @@ class CodexActivityFollower:
                     "native activity source has an incomplete record"
                 )
             elif self._left <= 0:
-                raise CodexActivityError(
-                    "native activity source is still being read; the next round goes on"
-                )
+                raise CodexActivityUnfinished(alone)
             else:
                 raise CodexActivityError("native activity source changed during read")

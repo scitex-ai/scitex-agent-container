@@ -18,6 +18,8 @@ from scitex_agent_container.runtimes._codex_activity_follow import (
 
 from .test__codex_activity import CHILD, THREAD, _meta, _row, _tool, _turn
 
+#: The most that one look reads again: two blocks.
+COMPARED = 2 * 256 * 1024
 NOISE = _row("response_item", {"type": "message", "content": "x" * 1000})
 
 
@@ -137,8 +139,8 @@ def test_a_second_look_reads_only_what_is_new(followed):
     _append(path, _tool("function_call_output", timestamp=13))
     # Act
     count = _bytes_read_by(lambda: _ask(follower.read, path))
-    # Assert: the new record and the 4 KiB that prove the place, of 2 MB.
-    assert 0 < count < 5000
+    # Assert: the new record and the two blocks that are compared, of 2 MB.
+    assert 0 < count < COMPARED + 1000
 
 
 def test_a_look_at_an_unchanged_file_reads_almost_nothing(followed):
@@ -147,7 +149,7 @@ def test_a_look_at_an_unchanged_file_reads_almost_nothing(followed):
     # Act
     count = _bytes_read_by(lambda: [_ask(follower.read, path) for _ in range(10)])
     # Assert
-    assert count <= 10 * 4096
+    assert count <= 10 * COMPARED
 
 
 def test_a_round_reads_no_more_than_its_bound(tmp_path):
@@ -200,6 +202,25 @@ def _emptied_and_longer(path):
     path.write_text(_meta() + _tool("function_call", "call-9") + NOISE * 3000)
 
 
+def _another_kind(path):
+    """The one tool call becomes something else of the same length."""
+    data = path.read_bytes()
+    with path.open("r+b") as file:
+        file.seek(data.rindex(b'"function_call"'))
+        file.write(b'"function_kall"')
+
+
+def _middle_and_longer(path):
+    _another_kind(path)
+    _append(path, NOISE)
+
+
+def _middle_moved_and_longer(path):
+    text = path.read_text()
+    text = text.replace(NOISE, _turn("task_started", "turn-9") + NOISE, 1)
+    path.write_text(text + NOISE)
+
+
 def _other_text_of_the_same_size(path):
     text = path.read_text().replace('"function_call"', '"function_kall"')
     was = path.stat()
@@ -209,7 +230,13 @@ def _other_text_of_the_same_size(path):
 
 @pytest.mark.parametrize(
     "change",
-    [_another_file, _emptied, _emptied_and_longer, _other_text_of_the_same_size],
+    [
+        _another_file,
+        _emptied,
+        _emptied_and_longer,
+        _other_text_of_the_same_size,
+        _middle_moved_and_longer,
+    ],
 )
 def test_a_replaced_or_rewritten_file_is_read_from_its_start(followed, change):
     # Arrange
@@ -218,6 +245,40 @@ def test_a_replaced_or_rewritten_file_is_read_from_its_start(followed, change):
     change(path)
     # Assert
     assert _ask(follower.read, path) == _ask(read_codex_activity, path)
+
+
+@pytest.fixture
+def small(tmp_path):
+    """400 KB with a tool call in its middle, read once."""
+    path = tmp_path / "small.jsonl"
+    path.write_text(_meta() + NOISE * 150 + _tool("function_call") + NOISE * 150)
+    follower = CodexActivityFollower()
+    _ask(follower.read, path)
+    return path, follower
+
+
+def test_a_small_file_rewritten_in_its_middle_and_longer_is_read_anew(small):
+    # Arrange
+    path, follower = small
+    # Act
+    _middle_and_longer(path)
+    # Assert
+    assert _ask(follower.read, path) == _ask(read_codex_activity, path)
+
+
+def test_a_change_in_any_block_is_noticed_after_as_many_looks_as_blocks(tmp_path):
+    # Arrange: 4 MB, the change in the second MB, and it grows at every look.
+    path = tmp_path / "rollout.jsonl"
+    path.write_text(_meta() + NOISE * 1000 + _tool("function_call") + NOISE * 3000)
+    follower = CodexActivityFollower()
+    _ask(follower.read, path)
+    _another_kind(path)
+    # Act
+    for _ in range(path.stat().st_size // (COMPARED // 2) + 1):
+        _append(path, NOISE)
+        seen = _ask(follower.read, path)
+    # Assert
+    assert seen == _ask(read_codex_activity, path)
 
 
 def test_a_new_follower_gives_the_same_after_a_restart(followed):
@@ -249,7 +310,7 @@ def test_a_history_that_is_refused_for_good_is_not_read_again(followed):
     # Act
     count = _bytes_read_by(lambda: _ask(follower.read, path))
     # Assert
-    assert count <= 4096
+    assert count <= COMPARED
 
 
 def test_a_file_beyond_the_limit_is_refused_as_before(followed):

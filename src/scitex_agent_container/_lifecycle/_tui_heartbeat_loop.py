@@ -428,8 +428,7 @@ async def tui_heartbeat_loop(
                 )
                 return
             agents = list(lister())
-            reads.start_tick(agents, snapshot)
-            for agent in agents:
+            for agent in reads.start_tick(agents, snapshot):
                 _beat_one(
                     agent,
                     snapshot=snapshot,

@@ -15,10 +15,19 @@ from scitex_agent_container._runners._tmux._process_group import (
     is_in_owned_tree,
     own_processes,
 )
+from scitex_agent_container.runtimes._codex_activity import (
+    CodexActivityError,
+    read_codex_activity,
+)
+from scitex_agent_container.runtimes._codex_activity_follow import (
+    CodexActivityFollower,
+    CodexActivityUnfinished,
+)
 from scitex_agent_container.runtimes._codex_activity_projection import (
     promote_codex_activity,
 )
 
+from ..runtimes.test__codex_activity import CHILD, _meta, _row
 from ..runtimes.test__codex_activity_binding import (
     AGENT,
     HOST,
@@ -151,6 +160,129 @@ def test_a_helper_that_ended_after_the_list_costs_no_beat(tmp_path):
     )
     # Assert
     assert len(beats) == 1
+
+
+def _second_codex(layout):
+    """Another Codex on the same terminal, with a session of its own."""
+    other = layout["rollout"].with_name(f"rollout-second-{CHILD}.jsonl")
+    other.write_text(_meta(CHILD, CHILD))
+    process = _process(layout["proc"], 4010, 4002, 110)
+    (process / "fd" / "3").symlink_to(other)
+
+
+def test_a_second_codex_that_started_after_the_list_is_noticed(tmp_path):
+    # Arrange
+    layout = _layout(tmp_path)
+    processes = own_processes(proc_root=layout["proc"])
+    _second_codex(layout)
+    beats = []
+    # Act
+    with pytest.raises(CodexActivityError):
+        _promote(
+            layout,
+            lambda *a, **k: promote_codex_activity(*a, processes=processes, **k),
+            lambda *a, **k: beats.append(k),
+        )
+    # Assert
+    assert beats == []
+
+
+@pytest.mark.parametrize("listed", [True, False])
+def test_a_second_codex_that_started_during_the_reading_is_noticed(tmp_path, listed):
+    # Arrange
+    layout = _layout(tmp_path)
+    processes = own_processes(proc_root=layout["proc"]) if listed else None
+    beats = []
+
+    def read(*args, **kwargs):
+        _second_codex(layout)
+        return read_codex_activity(*args, **kwargs)
+
+    # Act
+    with pytest.raises(CodexActivityError):
+        _promote(
+            layout,
+            lambda *a, **k: promote_codex_activity(
+                *a, processes=processes, activity_reader=read, **k
+            ),
+            lambda *a, **k: beats.append(k),
+        )
+    # Assert
+    assert beats == []
+
+
+class _Fleet:
+    """Agents with an own ``/proc`` each, asked as the tick asks them."""
+
+    def __init__(self, folder, count, size, bound):
+        self.layouts = {}
+        for n in range(count):
+            (folder / f"{n}").mkdir()
+            layout = self.layouts[f"agent-{n}"] = _layout(folder / f"{n}")
+            self.renew(layout, size)
+        self.reads = FleetReads(CodexActivityFollower(bound))
+        self.agents = [{"name": name} for name in self.layouts]
+
+    def renew(self, layout, size):
+        """Another history of ``size``: all of it is new again."""
+        noise = _row("response_item", {"type": "message", "content": "x" * 10_000})
+        layout["rollout"].write_text(_meta() + noise * (size // len(noise)))
+
+    def tick(self) -> set[str]:
+        """The agents that got their beat."""
+        done = set()
+        for agent in self.reads.start_tick(self.agents, {}):
+            layout = self.layouts[agent["name"]]
+            self.reads._processes = own_processes(proc_root=layout["proc"])
+            try:
+                _promote(
+                    layout,
+                    lambda state, _name, **k: self.reads.promote_codex(
+                        state, AGENT, **k
+                    ),
+                )
+            except CodexActivityUnfinished as unfinished:
+                # The fixture has one name for all; the tick knows them apart.
+                if self.reads._stopped_at == (AGENT, unfinished.alone):
+                    self.reads._stopped_at = (agent["name"], unfinished.alone)
+            else:
+                done.add(agent["name"])
+        return done
+
+
+def test_every_agent_is_reached_though_all_files_are_new_in_every_tick(tmp_path):
+    # Arrange: 12 agents of 1 MB, 3 MB for a tick, and all rewritten before each.
+    fleet = _Fleet(tmp_path, 12, 1_000_000, 3_000_000)
+    reached = set()
+    # Act
+    for _ in range(12):
+        reached |= fleet.tick()
+        for layout in fleet.layouts.values():
+            fleet.renew(layout, 1_000_000)
+    # Assert
+    assert reached == set(fleet.layouts)
+
+
+def test_one_file_beyond_the_bound_does_not_keep_the_others_waiting(tmp_path):
+    # Arrange: the first agent alone would use up every tick.
+    fleet = _Fleet(tmp_path, 4, 100_000, 1_000_000)
+    first = fleet.layouts["agent-0"]
+    reached = set()
+    # Act
+    for _ in range(4):
+        fleet.renew(first, 2_000_000)
+        reached |= fleet.tick()
+    # Assert
+    assert reached == {"agent-1", "agent-2", "agent-3"}
+
+
+def test_all_agents_are_caught_up_after_the_bytes_that_were_new(tmp_path):
+    # Arrange: 12 MB new in all, 3 MB for a tick.
+    fleet = _Fleet(tmp_path, 12, 1_000_000, 3_000_000)
+    # Act: one tick more than 12 / 3, for the records that were cut.
+    ticks = [fleet.tick() for _ in range(6)]
+    # Assert
+    assert ticks[-1] == set(fleet.layouts)
 
 
 def _agent(tmp_path, name, instance_id):
