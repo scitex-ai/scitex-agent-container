@@ -40,7 +40,9 @@ budget, and was ABANDONED — so no heartbeat was written at all, the
 registry went stale, live agents read as "stopped", and ``agent_send``
 refused to deliver to them. The batched probe makes the tick O(1)
 subprocesses (measured: 5.20s → 0.041s for 44 sessions, 125x), mirroring
-the one-query :func:`_state.port_allocator.list_claims` pattern.
+the one-query :func:`_state.port_allocator.list_claims` pattern. The same holds
+for what a Codex beat needs (:mod:`._tui_heartbeat_reads`): the process list and
+the birth records are read once per tick, a session file only where it is new.
 
 UNKNOWN IS NOT DEAD (the load-bearing correctness rule): this loop only
 ever WRITES fresh beats — it never records a "dead" verdict and never
@@ -172,9 +174,9 @@ def list_tui_agents() -> list[dict]:
 
     try:
         for row in Registry().list_all():
-            if not isinstance(row, dict):
+            if not isinstance(row, dict) or not isinstance(row.get("name"), str):
                 continue
-            _consider(row.get("name", ""), row.get("config"))
+            _consider(row["name"], row.get("config"))
     except Exception as exc:  # stx-allow: fallback (registry read failure must not blank the on-disk specs below)
         logger.debug("list_tui_agents: registry enumeration failed: %s", exc)
 
@@ -398,6 +400,10 @@ async def tui_heartbeat_loop(
     # acquire ⇒ at most ONE heartbeat tick body in flight, ever.
     tick_lock = threading.Lock()
 
+    from ._tui_heartbeat_reads import FleetReads
+
+    reads = FleetReads()
+
     def _tick_body() -> None:
         if not tick_lock.acquire(blocking=False):
             logger.warning(
@@ -422,13 +428,15 @@ async def tui_heartbeat_loop(
                 )
                 return
             agents = list(lister())
-            for agent in agents:
+            for agent in reads.start_tick(agents, snapshot):
                 _beat_one(
                     agent,
                     snapshot=snapshot,
                     write_fn=write_fn,
                     hermes_observe_fn=hermes_observe_fn,
                     hermes_connect_fn=hermes_connect_fn,
+                    codex_promote_fn=reads.promote_codex,
+                    birth_reader=reads.birth,
                 )
             # RE-ASSERT THE TURN BRIDGE (2026-08-11 incident: 14 of 15
             # host-side bridges were dead PIDs and nothing ever noticed — a
