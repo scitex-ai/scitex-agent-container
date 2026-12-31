@@ -86,19 +86,21 @@ def stand_in(kind: str, home: Path, name: str) -> Iterator[Screens]:
     program = Path(__file__).with_name("_stand_in.py")
     command = [sys.executable, "-I", str(program), kind, str(home)]
     size = ["-x", "100", "-y", "50"]
+    socket = None
     try:
         # sac's own answer when there is no tmux, and not a trace of a user's file.
         screens._tmux(
             *["-f", "/dev/null", "new-session", "-d", "-s", name, *size, "--"], *command
         )
+        socket = Path(screens._tmux("display-message", "-p", "#{socket_path}").strip())
         yield screens
     finally:
         try:
             screens._tmux("kill-server")
         except ScreenUnreadable:
             pass  # it never started, or has ended with its only window
-        place = Path(os.environ.get("TMUX_TMPDIR", "/tmp")) / f"tmux-{os.getuid()}"
-        (place / str(screens.socket_name)).unlink(missing_ok=True)
+        if socket is not None:
+            socket.unlink(missing_ok=True)
 
 
 def _way_to(kind: str, home: Path, settings: Settings) -> Iterator[Stage]:
