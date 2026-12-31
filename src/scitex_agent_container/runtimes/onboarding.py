@@ -22,6 +22,7 @@ Only the safe, non-secret fields are written:
       (and its OAuth login screen) so a bound credential is honoured
     - ``theme``: a default — Claude otherwise prompts to pick one
     - ``numStartups``: a small positive int — signals "not a first launch"
+    - ``lspRecommendationDisabled``: true — no window that suggests a plugin
 
   Per-workspace (see :data:`_ONBOARDING_SEED`):
     - ``hasCompletedProjectOnboarding``: true — suppresses the wizard
@@ -29,7 +30,7 @@ Only the safe, non-secret fields are written:
     - ``allowedTools``, ``mcpContextUris``, etc.: empty — safe defaults
 
 Every seed is idempotent: an existing value is NEVER overwritten (only an
-absent or falsy-completion gate flag is forced true). Token / credential
+absent or falsy gate flag is forced true). Token / credential
 fields are never touched by this module.
 
 See: ywatanabe1989/todo#396 ; fresh-agent boot reliability (2026-06-19).
@@ -72,21 +73,31 @@ _ONBOARDING_SEED: dict = {
 #     conventional default (it never overrides an existing choice).
 #   - ``numStartups``: Claude treats 0/absent as a first launch; a small
 #     positive int signals "already launched" without faking a large count.
+#   - ``lspRecommendationDisabled``: after an edit Claude may open a window that
+#     suggests a language-server plugin; it takes the keys meant for the input
+#     line, and nobody answers it. The key is not documented. Read in Claude
+#     Code 2.1.325 (``lspRecommendationDisabled===!0``), so only true counts;
+#     the name is also in 2.1.358.
 _TOP_LEVEL_SEED: dict = {
     "hasCompletedOnboarding": True,
     "theme": "dark",
     "numStartups": 1,
+    "lspRecommendationDisabled": True,
 }
+
+# Seeded keys that hold an agent up unless they are true: forced, not only
+# filled in.
+_FORCED_TRUE = ("hasCompletedOnboarding", "lspRecommendationDisabled")
 
 
 def _apply_top_level_seed(data: dict) -> bool:
     """Seed the GLOBAL first-run gate keys into ``data`` (idempotent).
 
     Sets each :data:`_TOP_LEVEL_SEED` key only when ABSENT, so an operator's
-    own ``theme`` / ``numStartups`` is never clobbered. ``hasCompletedOnboarding``
-    is additionally forced true when present-but-falsy (a stale ``false`` left
-    by a half-finished first run would still re-trigger the OAuth login wizard,
-    exactly the failure this guards against).
+    own ``theme`` / ``numStartups`` is never clobbered. The keys of
+    :data:`_FORCED_TRUE` are set also when present with another value (a stale
+    ``false`` left by a half-finished first run would still re-trigger the
+    OAuth login wizard, exactly the failure this guards against).
 
     Returns True iff ``data`` was mutated (so the caller knows a write is owed).
     """
@@ -95,9 +106,10 @@ def _apply_top_level_seed(data: dict) -> bool:
         if key not in data:
             data[key] = value
             changed = True
-    if not data.get("hasCompletedOnboarding"):
-        data["hasCompletedOnboarding"] = True
-        changed = True
+    for key in _FORCED_TRUE:
+        if data[key] is not True:
+            data[key] = True
+            changed = True
     return changed
 
 

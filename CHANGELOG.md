@@ -37,6 +37,8 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- Claude Code's window that suggests a language-server plugin no longer opens in front of
+  an agent's input line: a start switches it off in `~/.claude.json`, in existing files too.
 - `sac listen` no longer burns a whole core on the heartbeats of Codex agents. With 81 of
   them one round took 140 s, was given up after 30 s and began again. It takes about 1 s
   now: one instance record is asked for instead of all, `/proc` and the birth records are

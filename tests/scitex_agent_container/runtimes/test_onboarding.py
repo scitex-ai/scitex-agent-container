@@ -238,6 +238,7 @@ class TestTopLevelOnboardingGate:
         # Arrange — both layers already complete: nothing left to seed.
         key = str(workdir.resolve())
         doc = {"hasCompletedOnboarding": True, "theme": "dark", "numStartups": 5}
+        doc["lspRecommendationDisabled"] = True
         doc["projects"] = {key: {"hasCompletedProjectOnboarding": True}}
         (tmp_path / ".claude.json").write_text(json.dumps(doc))
         # Act
@@ -543,3 +544,34 @@ class TestEnsureProjectOnboardingPreservesOtherProjects:
         value = data[field]
         # Assert
         assert value == expected
+
+
+# ---------------------------------------------------------------------------
+# The window that suggests a language-server plugin
+# ---------------------------------------------------------------------------
+
+
+def test_the_plugin_suggestion_window_is_off_in_a_new_workspace(tmp_path, workdir):
+    # Arrange — no file yet.
+    home = tmp_path
+    # Act
+    ensure_project_onboarding(str(workdir), home=home)
+    # Assert — the program compares with `=== true`.
+    assert _load(home).get("lspRecommendationDisabled") is True
+
+
+@pytest.mark.parametrize(
+    "before",
+    [{}, {"lspRecommendationDisabled": False}],
+    ids=["file-without-the-key", "switched-on"],
+)
+def test_the_plugin_suggestion_window_is_switched_off(tmp_path, workdir, before):
+    # Arrange — a workspace that is complete, so only this key is missing.
+    ensure_project_onboarding(str(workdir), home=tmp_path)
+    data = _load(tmp_path)
+    data.pop("lspRecommendationDisabled", None)
+    (tmp_path / ".claude.json").write_text(json.dumps({**data, **before}))
+    # Act
+    ensure_project_onboarding(str(workdir), home=tmp_path)
+    # Assert — the program compares with `=== true`.
+    assert _load(tmp_path).get("lspRecommendationDisabled") is True
