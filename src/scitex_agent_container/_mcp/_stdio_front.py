@@ -36,11 +36,14 @@ import stat
 import sys
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, BinaryIO, NamedTuple
 
 import scitex_logging as slogging
+
+from .._runtime_paths import RUNTIME_DIR_ENV, runtime_base_dir
 
 __all__ = ["RealServer", "serve_stdio"]
 
@@ -110,12 +113,25 @@ def _without_names(given: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in given.items() if k not in _CLIENT_NAMES}
 
 
+def _runtime_folder() -> Path:
+    """The host's runtime folder, which all agents share, when it can be used.
+
+    A container has its own ``~/.scitex``: a greeting kept there would be made
+    anew by every agent, and each would hold the full server until its next start.
+    """
+    if os.environ.get(RUNTIME_DIR_ENV):
+        shared = runtime_base_dir()
+        if shared.is_dir() and os.access(shared, os.W_OK | os.X_OK):
+            return shared
+    root = Path(os.environ.get("SCITEX_DIR") or Path.home() / ".scitex").expanduser()
+    return root / "agent-container" / "runtime"
+
+
 def _kept_file(server: RealServer, state: str, method: str, params: dict) -> Path:
     offer = json.loads(json.dumps(params), object_hook=_without_names)
     parts = [state, server.module, server.load, method, offer]
     key = hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:32]
-    root = Path(os.environ.get("SCITEX_DIR") or Path.home() / ".scitex").expanduser()
-    return root / "agent-container" / "runtime" / "mcp-greeting" / f"{key}.json"
+    return _runtime_folder() / "mcp-greeting" / f"{key}.json"
 
 
 def _well_formed(method: str, answer: Any) -> bool:
@@ -213,9 +229,10 @@ def _write(path: Path, answers: Answers) -> None:
             os.fchmod(folder, 0o700)
         _own(folder, stat.S_ISDIR)
         for name in os.listdir(folder):
-            old = os.stat(name, dir_fd=folder, follow_symlinks=False)
-            if old.st_mtime < time.time() - _KEEP_S:
-                os.unlink(name, dir_fd=folder)
+            with suppress(FileNotFoundError):  # another agent writes here too
+                old = os.stat(name, dir_fd=folder, follow_symlinks=False)
+                if old.st_mtime < time.time() - _KEEP_S:
+                    os.unlink(name, dir_fd=folder)
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
         with open(os.open(draft, flags, 0o600, dir_fd=folder), "w") as file:
             json.dump(answers, file)

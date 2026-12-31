@@ -23,7 +23,10 @@ import pytest
 
 pytest.importorskip("fastmcp")
 
-_HEAVY = ("fastmcp", "mcp", "pydantic", "uvicorn", "starlette")
+_HEAVY = (
+    *("fastmcp", "mcp", "pydantic", "uvicorn", "starlette"),
+    *("a2a", "beartype", "fastapi", "httpx", "rich"),
+)
 _FRONT = "from scitex_agent_container._mcp.server import run_server; run_server()"
 _FULL = (
     "from scitex_agent_container._mcp.server import run_full_stdio; run_full_stdio()"
@@ -75,7 +78,14 @@ def _server(code: str, root: Path, **env: str):
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=errors,
-        env={**os.environ, "PYTHONFAULTHANDLER": "1", "SCITEX_DIR": str(root), **env},
+        env={
+            **os.environ,
+            "PYTHONFAULTHANDLER": "1",
+            "SCITEX_DIR": str(root),
+            # What ``tests/conftest.py`` sets is one folder for all tests.
+            "SCITEX_AGENT_CONTAINER_RUNTIME_DIR": "",
+            **env,
+        },
     )
 
     def said() -> str:
@@ -108,9 +118,11 @@ def _server(code: str, root: Path, **env: str):
         errors.close()
 
 
-def _talk(code: str, messages: list[dict], root: Path) -> tuple[list[dict], list[str]]:
+def _talk(
+    code: str, messages: list[dict], root: Path, **env: str
+) -> tuple[list[dict], list[str]]:
     """The replies in order, and the heavy modules loaded at the end."""
-    with _server(code, root) as (process, say, said):
+    with _server(code, root, **env) as (process, say, said):
         replies = [reply for message in messages for reply in say(message)]
         rest, _none = process.communicate(timeout=60)
         errors = said()
@@ -212,6 +224,57 @@ def test_a_second_start_repeats_the_kept_greeting(front, tmp_path):
     _place(root, tmp_path, _marked)
     # Assert
     assert _instructions(tmp_path) == "read from the kept file"
+
+
+_COMMANDS = {
+    "start": ["mcp", "start"],
+    "channel": [
+        *("mcp", "channel", "--send-only", "--name", "probe"),
+        *("--listen-url", "http://127.0.0.1:9"),
+    ],
+}
+
+
+@pytest.mark.parametrize("command", _COMMANDS)
+def test_the_whole_command_idles_without_a_heavy_library(command, tmp_path):
+    # Arrange: from the console script on, so the CLI around it counts too.
+    code = (
+        f"import sys; sys.argv = ['sac', *{_COMMANDS[command]!r}]\n"
+        "from _scitex_agent_container_bootstrap import cli_entry_point\n"
+        "try: cli_entry_point()\n"
+        "except SystemExit: pass"
+    )
+    _keep_greeting(tmp_path, code)
+    # Act
+    _replies, heavy = _talk(code, _GREETING, tmp_path)
+    # Assert
+    assert heavy == []
+
+
+def test_agents_in_containers_share_the_kept_greeting(tmp_path):
+    # Arrange: each has a home of its own, and the runtime folder of the host.
+    shared = tmp_path / "host"
+    shared.mkdir()
+    env = {"SCITEX_AGENT_CONTAINER_RUNTIME_DIR": str(shared)}
+    with _server(_FRONT, tmp_path / "one", **env) as (_process, say, _said):
+        say(*_GREETING)
+        until = time.monotonic() + 20
+        while len(list(shared.rglob("*.json"))) < 2 and time.monotonic() < until:
+            time.sleep(0.05)
+    # Act
+    _replies, heavy = _talk(_FRONT, _GREETING, tmp_path / "two", **env)
+    # Assert
+    assert heavy == []
+
+
+def test_without_the_hosts_folder_an_agent_keeps_its_own_greeting(tmp_path):
+    # Arrange: a sealed container is told the folder but does not have it.
+    env = {"SCITEX_AGENT_CONTAINER_RUNTIME_DIR": str(tmp_path / "not-here")}
+    _keep_greeting(tmp_path / "one", **env)
+    # Act
+    _replies, heavy = _talk(_FRONT, _GREETING, tmp_path / "one", **env)
+    # Assert
+    assert heavy == []
 
 
 def _writable_file(file: Path) -> None:

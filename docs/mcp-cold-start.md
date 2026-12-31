@@ -66,6 +66,10 @@ not). The servers start healthy and write nothing to stdout; the failure is a
    `sac mcp channel --send-only` greets the same way (`_mcp/_channel_send_only.py`)
    and loads `mcp` at the first `a2a_*` call; all agents share its kept greeting. A
    channel that receives messages itself (without `--send-only`) does not.
+   The answers are kept in `mcp-greeting/` of the host's runtime folder
+   (`SCITEX_AGENT_CONTAINER_RUNTIME_DIR`, which every container is told), because
+   `~/.scitex` in a container is its own. Where that folder cannot be written, as in a
+   sealed container, the agent keeps them under its own `~/.scitex`.
 4. **Auto-heal boot self-check** — `sac mcp recover-connections` (`_mcp/_healthcheck.py`),
    run at boot via a `SessionStart` hook: logs the expected capability surface,
    detects failed critical MCPs via `claude mcp list`, and on failure alarms +
