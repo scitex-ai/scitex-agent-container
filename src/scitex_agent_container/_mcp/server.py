@@ -12,6 +12,8 @@ Usage::
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import scitex_logging as slogging
 
 # NOTE: ``register_all_tools`` is deliberately NOT imported at module top
@@ -85,11 +87,27 @@ def run_server(
     HTTP variant binds to ``host:port`` (loopback by default — agents
     on the same host share the docker network for peer-to-peer calls).
     """
-    server = get_server()
     if transport == "http":
-        server.run(transport="http", host=host, port=port)
-    else:
-        server.run()
+        get_server().run(transport="http", host=host, port=port)
+        return
+    if mcp is not None:  # already built: nothing left to save
+        run_full_stdio()
+        return
+    # One of these stands idle beside every agent, so FastMCP waits for the
+    # first request that needs it.
+    from ._stdio_front import RealServer, serve_stdio
+
+    serve_stdio(RealServer(__name__, "load_full_stdio"))
 
 
-__all__ = ["get_server", "mcp", "run_server"]
+def load_full_stdio() -> Callable[[], None]:
+    """Build the real FastMCP server; the result runs it on stdio."""
+    return get_server().run
+
+
+def run_full_stdio() -> None:
+    """Run the real FastMCP server on stdio."""
+    load_full_stdio()()
+
+
+__all__ = ["get_server", "load_full_stdio", "mcp", "run_full_stdio", "run_server"]
