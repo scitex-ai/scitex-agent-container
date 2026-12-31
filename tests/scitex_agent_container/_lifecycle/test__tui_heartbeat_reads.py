@@ -77,6 +77,16 @@ def _promote(layout, promote, write_fn=lambda *a, **k: None):
     )
 
 
+def _outcome(layout, promote):
+    """The error that refused the beat, or None, and the beats written."""
+    beats = []
+    try:
+        _promote(layout, promote, lambda *a, **k: beats.append(k))
+    except ValueError as error:
+        return error, beats
+    return None, beats
+
+
 def test_the_beat_with_shared_reads_is_the_beat_without(tmp_path):
     # Arrange
     layout = _layout(tmp_path)
@@ -150,13 +160,11 @@ def test_a_process_that_took_the_number_after_the_list_is_refused(tmp_path):
     processes = own_processes(proc_root=layout["proc"])
     _process(layout["proc"], 4003, 4002, 999)
     # Act
-    with pytest.raises(ValueError) as refused:
-        _promote(
-            layout,
-            lambda *a, **k: promote_codex_activity(*a, processes=processes, **k),
-        )
+    refused, _ = _outcome(
+        layout, lambda *a, **k: promote_codex_activity(*a, processes=processes, **k)
+    )
     # Assert
-    assert "no exclusive CLI root" in str(refused.value)
+    assert "no exclusive CLI root" in str(refused)
 
 
 def test_a_helper_that_ended_after_the_list_costs_no_beat(tmp_path):
@@ -188,16 +196,12 @@ def test_a_second_codex_that_started_after_the_list_is_noticed(tmp_path):
     layout = _layout(tmp_path)
     processes = own_processes(proc_root=layout["proc"])
     _second_codex(layout)
-    beats = []
     # Act
-    with pytest.raises(CodexActivityError):
-        _promote(
-            layout,
-            lambda *a, **k: promote_codex_activity(*a, processes=processes, **k),
-            lambda *a, **k: beats.append(k),
-        )
+    refused, beats = _outcome(
+        layout, lambda *a, **k: promote_codex_activity(*a, processes=processes, **k)
+    )
     # Assert
-    assert beats == []
+    assert (type(refused), beats) == (CodexActivityError, [])
 
 
 @pytest.mark.parametrize("listed", [True, False])
@@ -205,23 +209,20 @@ def test_a_second_codex_that_started_during_the_reading_is_noticed(tmp_path, lis
     # Arrange
     layout = _layout(tmp_path)
     processes = own_processes(proc_root=layout["proc"]) if listed else None
-    beats = []
 
     def read(*args, **kwargs):
         _second_codex(layout)
         return read_codex_activity(*args, **kwargs)
 
     # Act
-    with pytest.raises(CodexActivityError):
-        _promote(
-            layout,
-            lambda *a, **k: promote_codex_activity(
-                *a, processes=processes, activity_reader=read, **k
-            ),
-            lambda *a, **k: beats.append(k),
-        )
+    refused, beats = _outcome(
+        layout,
+        lambda *a, **k: promote_codex_activity(
+            *a, processes=processes, activity_reader=read, **k
+        ),
+    )
     # Assert
-    assert beats == []
+    assert (type(refused), beats) == (CodexActivityError, [])
 
 
 @pytest.mark.parametrize("opens_a_session", [True, False])
@@ -233,7 +234,6 @@ def test_a_codex_whose_parent_ended_during_the_reading_is_not_overlooked(
     _process(layout["proc"], 4009, 4002, 109, "sh")
     _process(layout["proc"], 4010, 4009, 110)
     processes = own_processes(proc_root=layout["proc"])
-    beats = []
 
     def read(*args, **kwargs):
         shutil.rmtree(layout["proc"] / "4009")
@@ -244,16 +244,14 @@ def test_a_codex_whose_parent_ended_during_the_reading_is_not_overlooked(
         return read_codex_activity(*args, **kwargs)
 
     # Act
-    with pytest.raises(CodexActivityError):
-        _promote(
-            layout,
-            lambda *a, **k: promote_codex_activity(
-                *a, processes=processes, activity_reader=read, **k
-            ),
-            lambda *a, **k: beats.append(k),
-        )
+    refused, beats = _outcome(
+        layout,
+        lambda *a, **k: promote_codex_activity(
+            *a, processes=processes, activity_reader=read, **k
+        ),
+    )
     # Assert
-    assert beats == []
+    assert (type(refused), beats) == (CodexActivityError, [])
 
 
 def test_an_agent_whose_process_got_a_new_parent_beats_again_next_round(tmp_path):
@@ -365,21 +363,32 @@ def test_a_damaged_instance_id_stays_out_of_the_query_for_all(tmp_path):
     assert list(reads._births) == [INSTANCE]
 
 
-def test_one_damaged_spec_folder_hides_no_other_agent(tmp_path, monkeypatch):
-    # Arrange
+@pytest.fixture
+def one_locked_spec(tmp_path):
+    """Three defined agents; the folder of one cannot be entered."""
     root = tmp_path / "agents"
     for name in ("good-1", "locked", "good-2"):
         (root / name).mkdir(parents=True)
         (root / name / "spec.yaml").write_text("kind: Agent\n")
-    monkeypatch.setenv("SCITEX_AGENT_CONTAINER_YAML_DIRS", str(root))
+    key = "SCITEX_AGENT_CONTAINER_YAML_DIRS"
+    before = os.environ.get(key)
+    os.environ[key] = str(root)
     (root / "locked").chmod(0)
+    yield root
+    (root / "locked").chmod(0o700)
+    if before is None:
+        del os.environ[key]
+    else:
+        os.environ[key] = before
+
+
+def test_one_damaged_spec_folder_hides_no_other_agent(one_locked_spec):
+    # Arrange
+    healthy = {"good-1", "good-2"}
     # Act
-    try:
-        found = {name for name, _ in _discover_defined_agents()}
-    finally:
-        (root / "locked").chmod(0o700)
+    found = {name for name, _ in _discover_defined_agents()}
     # Assert
-    assert {"good-1", "good-2"} <= found
+    assert healthy <= found
 
 
 def test_one_damaged_registry_file_hides_no_other_agent(tmp_path):
@@ -474,7 +483,8 @@ def large(tmp_path):
     noise = _row("response_item", {"type": "message", "content": "x" * 1_000_000})
     with layout["rollout"].open("a") as file:
         file.writelines([noise] * 70)
-    return layout
+    yield layout
+    layout["rollout"].unlink()
 
 
 def _beats(layout, times, between=lambda: None):
