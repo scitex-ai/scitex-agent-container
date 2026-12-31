@@ -18,13 +18,15 @@ therefore carries only sac's own block — that's by design.
 
 from __future__ import annotations
 
-from typing import Any
-
-from a2a.types import AgentCard
-from google.protobuf.json_format import ParseDict
+from typing import TYPE_CHECKING, Any
 
 from ._card_identity import as_str_list, spec_identity
 from ._card_interface import agent_interface
+
+# The SDK's types are loaded where a proto is built: ``project_card`` is plain
+# dict work, and the small per-agent processes that serve it stay small.
+if TYPE_CHECKING:
+    from a2a.types import AgentCard
 
 DEFAULT_INPUT_MODES = ["text/plain", "application/json"]
 DEFAULT_OUTPUT_MODES = ["text/plain", "application/json"]
@@ -321,6 +323,9 @@ def project_card_proto(name: str, v3: dict[str, Any], base_url: str) -> AgentCar
     forced to ``True`` since sac executors enqueue task-update events
     to support ``message/stream``.
     """
+    from a2a.types import AgentCard
+    from google.protobuf.json_format import ParseDict
+
     card_dict = project_card(name, v3, base_url, protocol_binding="JSONRPC")
 
     keep_keys = {"name", "description", "version", "supportedInterfaces"}
@@ -463,6 +468,9 @@ def validate_card_v1(card: dict[str, Any]) -> None:
     stripped subset must still parse cleanly; if not, that's a real
     schema bug in our projection code.
     """
+    from a2a.types import AgentCard
+    from google.protobuf.json_format import ParseDict
+
     sanitized = {
         k: v
         for k, v in card.items()
