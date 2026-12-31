@@ -102,25 +102,42 @@ def holds_only(pane: str, message: str) -> bool:
     return re.fullmatch(pattern, _flat(message), re.DOTALL) is not None
 
 
-def _left_the_box(pane: str, typed: str) -> bool:
+def _left_the_box(box: str | None, typed: str) -> bool:
     """True when ``typed`` was taken: the box is empty or holds something new.
 
     A box that begins like ``typed`` may be the same text with a change by a
     person, so it proves nothing.
     """
-    box = input_box(pane)
     if not box:
         return box == ""
     return box[0] != typed[0] and _flat(typed) not in _flat(box)
 
 
-def why_not_queueable(pane: str) -> str | None:
+@dataclass(frozen=True)
+class InputBox:
+    """How a terminal program shows the text that is typed and not yet sent."""
+
+    program: str
+    #: The text in the box, "" when it is empty, None when no box is visible.
+    read: Callable[[str], str | None]
+    #: True when the box holds this message and nothing that is not from it.
+    holds_only: Callable[[str, str], bool]
+    #: False while Enter may answer a question instead of sending the message.
+    takes_enter: Callable[[str], bool]
+
+
+CLAUDE = InputBox("Claude Code", input_box, holds_only, is_ready)
+
+
+def why_not_queueable(pane: str, box_of: InputBox = CLAUDE) -> str | None:
     """Why a message cannot be typed into this pane now, or None."""
     if not is_ready(pane):
         return "a modal is blocking the input (not at the main prompt)"
-    box = input_box(pane)
+    box = box_of.read(pane)
     if box is None:
-        return "no Claude Code input box is visible, so queueing cannot be proven"
+        return (
+            f"no {box_of.program} input box is visible, so queueing cannot be proven"
+        )
     if box:
         return "the input box already holds text that somebody has not sent"
     return None
@@ -136,6 +153,7 @@ def queue_turn_in_pane(
     paste_timeout_s: float = 15.0,
     max_enters: int = 3,
     sleep_fn: Callable[[float], None] = time.sleep,
+    box_of: InputBox = CLAUDE,
 ) -> QueuedReceipt | None:
     """Queue ``text`` behind the current turn; None when that is not proven."""
     #: What the box showed when Enter was pressed for the first time.
@@ -155,10 +173,10 @@ def queue_turn_in_pane(
     def can_submit(pane: str) -> bool:
         # The footer is gone while Claude Code takes in a large paste, and also
         # while it asks a question. Enter is safe only once it is back.
-        same = typed is None or input_box(pane) == typed
-        return is_ready(pane) and same and holds_only(pane, text)
+        same = typed is None or box_of.read(pane) == typed
+        return box_of.takes_enter(pane) and same and box_of.holds_only(pane, text)
 
-    reason = why_not_queueable(mux.capture_content(name))
+    reason = why_not_queueable(mux.capture_content(name), box_of)
     if reason is not None:
         logger.warning("message NOT queued for %s: %s", name, reason)
         return None
@@ -175,13 +193,15 @@ def queue_turn_in_pane(
         pane = wait_for(can_submit, paste_timeout_s)
         if pane is None:
             break
-        typed = input_box(pane) or ""
+        typed = box_of.read(pane) or ""
         try:
             mux.press_unless_scrolled(name, "Enter")
         except NotTyped as exc:
             why = str(exc)
             break
-        if wait_for(lambda pane: _left_the_box(pane, typed), step_timeout_s):
+        if wait_for(
+            lambda pane: _left_the_box(box_of.read(pane), typed), step_timeout_s
+        ):
             return QueuedReceipt()
     logger.error(
         "message NOT queued for %s: it was typed but not taken (%s), and may still "
@@ -199,6 +219,8 @@ def is_mid_turn(pane: str) -> bool:
 
 
 __all__ = [
+    "CLAUDE",
+    "InputBox",
     "QueuedReceipt",
     "holds_only",
     "input_box",

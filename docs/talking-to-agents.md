@@ -20,6 +20,10 @@ All three end up dropping a `TurnEnvelope` on the runner's shared
 inbox, so the SDK conversation is identical regardless of which door
 the prompt came through.
 
+A program on the same host that only wants to wake an agent, also one in a plain tmux
+window without any of these endpoints, leaves a file instead: see
+[wake-from-folder](wake-from-folder.md).
+
 ---
 
 ## 1. A2A sidecar — `POST /agents/<name>/turn`

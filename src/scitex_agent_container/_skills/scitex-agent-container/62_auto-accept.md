@@ -71,6 +71,13 @@ quota again, answers a permission question "No" after 10 minutes (never "Yes"), 
 alarm through `--alarm-command`. Rules and an example timer:
 [check-screens](../../../../docs/check-screens.md).
 
+## A Program Wakes an Agent
+
+A program writes `NAME--ID.txt` into a folder of `wake.folders` in `config.yaml`; a timer runs
+`sac agents send-from-folder --apply`, which types it into the window of the agent, Claude Code or
+Codex. It never answers a menu and never touches text that a person typed. `sac agents validate-wake`
+names the broken stage. Setup and limits: [wake-from-folder](../../../../docs/wake-from-folder.md).
+
 ## Disabling Auto-Accept
 
 ```yaml

@@ -8,6 +8,13 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Added
 
+- `sac agents send-from-folder [FOLDER...]`: a program wakes an agent. It leaves
+  `NAME--ID.txt` in a folder of `wake.folders` (`config.yaml`), and this command, run by a
+  timer, types it into the window of the agent, Claude Code or Codex. Long texts come in
+  numbered parts; each file ends as `.delivered` or `.failed`, with the reason beside it.
+  It only looks unless `--apply` is given. The texts are in no output and no log.
+- `sac agents validate-wake` tests that way with two stand-in windows and names the stage
+  that is broken. See `docs/wake-from-folder.md`.
 - The status line shows the effort level of a Claude Code session after the model
   (`effort: high`), when Claude Code names one.
 - `sac agents list-activity --resting AGENT` shows an agent that is idle on purpose as
