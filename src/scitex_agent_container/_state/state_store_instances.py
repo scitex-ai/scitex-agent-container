@@ -102,23 +102,26 @@ __all__ = [
 
 
 def scan_instances(store: "Store") -> list["Row"]:
-    """Every record. The store offers no WHERE, so filtering is ours."""
+    """Every record, ended ones too. For one record use :func:`find_by_id`."""
     return store.rows()
 
 
 def find_by_id(store: "Store", instance_id: str) -> "Row | None":
     """The record with this uuid7 ``id``, whatever host observed it.
 
-    A scan, because ``id`` is only HALF the identity. uuid7 ids are globally
-    unique, so at most one record can match and the scan cannot be ambiguous
-    — which is exactly what ``WHERE id=?`` relied on.
+    A search, because ``id`` is only HALF the identity that ``get`` wants.
+    uuid7 ids are globally unique, so at most one record can match.
+
+    THE DATABASE FILTERS, NOT WE. Ended instances stay in the store, and
+    ``sac listen`` asks this several times per agent and tick: fetching every
+    record to keep one took 0.4 s of CPU per call (measured 2027-01-01).
     """
     if not instance_id:
         return None
-    for row in scan_instances(store):
-        if str(row.values.get("id")) == instance_id:
-            return row
-    return None
+    from scitex_dev.store import Query, eq
+
+    found = store.search(Query().where(eq("id", str(instance_id))).limited(1))
+    return found[0] if found else None
 
 
 def record_instance_start(

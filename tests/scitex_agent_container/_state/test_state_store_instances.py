@@ -33,6 +33,7 @@ from scitex_agent_container._state.state_store_instances import (
     _assert_heartbeat_host_authority,
     _authoritative_heartbeats_from_rows,
     end_instance,
+    find_by_id,
     last_known_instance,
     last_local_instance_for_name,
     list_active_instances,
@@ -40,6 +41,9 @@ from scitex_agent_container._state.state_store_instances import (
     read_instance,
     record_instance_start,
     record_instance_stop,
+)
+from scitex_agent_container._state.state_store_instances_store import (
+    open_instances_store,
 )
 
 
@@ -156,9 +160,7 @@ def test_the_legacy_family_tree_migration_is_gone() -> None:
     gone = False
     # Act
     try:
-        importlib.import_module(
-            "scitex_agent_container._state.state_store_migrations"
-        )
+        importlib.import_module("scitex_agent_container._state.state_store_migrations")
     except ModuleNotFoundError:
         gone = True
     # Assert
@@ -445,6 +447,33 @@ def test_end_instance_writes_the_supplied_stamp_verbatim(pg_schema: str) -> None
     )
     # Assert
     assert read_instance(instance_id)["ended_at"] == "2020-01-01T00:00:00Z"
+
+
+def test_one_record_is_read_without_fetching_the_ended_ones(pg_schema: str) -> None:
+    # Arrange: the history only grows, and this is asked at every heartbeat.
+    ids = [record_instance_start(f"agent-{n}", host="host-a") for n in range(5)]
+    fetched: list[int] = []
+    store = open_instances_store()
+
+    class Counting:
+        def search(self, query):
+            rows = store.search(query)
+            fetched.append(len(rows))
+            return rows
+
+    # Act
+    row = find_by_id(Counting(), ids[2])
+    # Assert
+    assert (row.values["name"], fetched) == ("agent-2", [1])
+
+
+def test_an_unknown_id_is_no_record(pg_schema: str) -> None:
+    # Arrange
+    record_instance_start("alpha", host="host-a")
+    # Act
+    row = read_instance("unknown")
+    # Assert
+    assert row is None
 
 
 def test_an_unrelated_later_write_does_not_freeze_ended_at(pg_schema: str) -> None:

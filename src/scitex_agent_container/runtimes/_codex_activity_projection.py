@@ -151,12 +151,16 @@ def promote_codex_activity(
     birth_reader: Callable | None = None,
     now_fn: Callable[[], float] = time.time,
     proc_root: Path = Path("/proc"),
+    processes: tuple | None = None,
+    activity_reader: Callable[..., CodexActivityObservation] = read_codex_activity,
 ) -> CodexActivityObservation:
     """Publish only while canonical owner, root thread and file remain bound.
 
     The existing instance and birth-certificate package readers provide store
     authority. Native inherited environment values are not instance selectors.
     Missing/racing evidence raises and leaves the preceding heartbeat intact.
+    ``processes`` and ``activity_reader`` are for who asks about many agents:
+    see ``bind_codex_runtime`` and ``CodexActivityFollower``.
     """
     from .._runners._session_state import read_heartbeat, read_instance_id
     from .._state.authoritative_heartbeat import read_card_lease
@@ -178,6 +182,7 @@ def promote_codex_activity(
         agent_name=agent_name,
         host=host,
         proc_root=proc_root,
+        processes=processes,
     )
     identity = _launch_identity(
         birth_reader(instance_id),
@@ -185,7 +190,7 @@ def promote_codex_activity(
         agent_name=agent_name,
         host=host,
     )
-    observed = read_codex_activity(
+    observed = activity_reader(
         binding.rollout_path,
         expected_thread_id=binding.thread_id,
         observed_at=now_fn(),

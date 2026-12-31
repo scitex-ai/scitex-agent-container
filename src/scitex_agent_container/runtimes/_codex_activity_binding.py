@@ -14,6 +14,7 @@ from .._runners._tmux._process_group import (
     ProcessIdentity,
     _identity,
     capture_owned_process_tree,
+    is_in_owned_tree,
 )
 from ._tui_session_names import candidate_session_names
 from ._codex_activity import CodexActivityError
@@ -132,8 +133,13 @@ def bind_codex_runtime(
     agent_name: str,
     host: str,
     proc_root: Path = Path("/proc"),
+    processes: tuple[ProcessIdentity, ...] | None = None,
 ) -> NativeCodexBinding:
-    """Find exactly one CLI root already open in the canonical owned tree."""
+    """Find exactly one CLI root already open in the canonical owned tree.
+
+    ``processes`` may be a recent ``own_processes()``: it only says where to look,
+    what is found there is checked against the kernel before it is returned.
+    """
     pane = _assert_instance(
         record,
         instance_id=instance_id,
@@ -143,7 +149,9 @@ def bind_codex_runtime(
     )
     roots: dict[tuple[int, int], NativeCodexBinding] = {}
     try:
-        tree = capture_owned_process_tree(pane.pid, proc_root=proc_root)
+        tree = capture_owned_process_tree(
+            pane.pid, proc_root=proc_root, processes=processes
+        )
         for native in tree:
             if native.state == "Z" or native.control_group != pane.control_group:
                 continue
@@ -213,8 +221,7 @@ def assert_codex_binding_current(binding: NativeCodexBinding, record: Mapping) -
         or _stable_identity(native) != _stable_identity(binding.native)
     ):
         raise CodexActivityError("native process identity changed during observation")
-    tree = capture_owned_process_tree(pane.pid, proc_root=binding.proc_root)
-    if not any(_stable_identity(item) == _stable_identity(native) for item in tree):
+    if not is_in_owned_tree(native, pane.pid, proc_root=binding.proc_root):
         raise CodexActivityError("native process left the canonical owned tree")
     try:
         header = _cli_root_header(binding.rollout_path)

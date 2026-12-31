@@ -28,6 +28,10 @@ class CodexActivityError(ValueError):
     """The exact source cannot establish a complete native activity scope."""
 
 
+class CodexActivityEarly(CodexActivityError):
+    """The same record may be good at a later time."""
+
+
 @dataclass(frozen=True)
 class CodexActivityObservation:
     """Fixed identifiers and measurements; never transcript content."""
@@ -70,21 +74,14 @@ def _timestamp(row: dict, observed_at: float) -> float:
         timestamp = value.timestamp()
     except (KeyError, AttributeError, TypeError, ValueError) as exc:
         raise CodexActivityError("native activity has invalid event timestamp") from exc
-    if timestamp < 0 or timestamp > observed_at:
+    if timestamp < 0:
         raise CodexActivityError("native activity event exceeds observation time")
+    if timestamp > observed_at:
+        raise CodexActivityEarly("native activity event exceeds observation time")
     return timestamp
 
 
-def reduce_codex_activity(
-    lines: Iterable[str], *, expected_thread_id: str, observed_at: float
-) -> CodexActivityObservation:
-    """Reduce complete JSONL records from the explicitly selected thread.
-
-    Foreign copied session metadata is UNKNOWN: unscoped response items in a
-    copied history cannot prove work by this thread. Duplicate lifecycle records
-    are idempotent; conflicting IDs, orphan results and stale timestamps refuse.
-    """
-    _identifier({"thread_id": expected_thread_id}, "thread_id")
+def _checked_observation_time(observed_at: float) -> float:
     if (
         isinstance(observed_at, bool)
         or not isinstance(observed_at, (int, float))
@@ -92,15 +89,29 @@ def reduce_codex_activity(
         or observed_at < 0
     ):
         raise CodexActivityError("native activity has invalid observation time")
-    accepted: set[str] = set()
-    completed: dict[str, str] = {}
-    calls: dict[str, str] = {}
-    outputs: set[str] = set()
-    event_seq = 0
-    activity_at = 0.0
-    last_event = last_status = last_error = ""
-    saw_meta = False
-    for line in lines:
+    return float(observed_at)
+
+
+class _Reduction:
+    """What the records so far say. Holds identifiers, never transcript content.
+
+    ``add`` leaves it unchanged when it raises ``CodexActivityEarly``.
+    """
+
+    def __init__(self, thread_id: str) -> None:
+        _identifier({"thread_id": thread_id}, "thread_id")
+        self.thread_id = thread_id
+        self.accepted: set[str] = set()
+        self.completed: dict[str, str] = {}
+        self.calls: dict[str, str] = {}
+        self.outputs: set[str] = set()
+        self.event_seq = 0
+        self.activity_at = 0.0
+        self.latest = 0.0
+        self.last_event = self.last_status = self.last_error = ""
+        self.saw_meta = False
+
+    def add(self, line: str, observed_at: float) -> None:
         if not line.endswith("\n"):
             raise CodexActivityError("native activity source has an incomplete record")
         try:
@@ -113,18 +124,18 @@ def reduce_codex_activity(
             raise CodexActivityError("native activity source has malformed record")
         payload = row["payload"]
         if row.get("type") == "session_meta":
-            if _identifier(payload, "id") != expected_thread_id:
+            if _identifier(payload, "id") != self.thread_id:
                 raise CodexActivityError(
                     "native activity contains another thread's history"
                 )
-            saw_meta = True
-            continue
-        if not saw_meta:
+            self.saw_meta = True
+            return
+        if not self.saw_meta:
             raise CodexActivityError("native activity source has no thread identity")
         explicit_thread = payload.get("thread_id")
-        if explicit_thread is not None and explicit_thread != expected_thread_id:
+        if explicit_thread is not None and explicit_thread != self.thread_id:
             # Typed items from a child/peer are not activity by the target.
-            continue
+            return
         kind = payload.get("type")
         if row.get("type") in {"response_item", "event_msg"} and not isinstance(
             kind, str
@@ -138,33 +149,34 @@ def reduce_codex_activity(
             "turn_aborted",
         }
         if not (is_call or is_output or is_turn):
-            continue
-        timestamp = _timestamp(row, float(observed_at))
-        if timestamp < activity_at:
+            return
+        timestamp = _timestamp(row, observed_at)
+        if timestamp < self.activity_at:
             raise CodexActivityError("native activity event timestamp regressed")
+        self.latest = max(self.latest, timestamp)
         changed = False
         if is_call or is_output:
             call_id = _identifier(payload, "call_id")
             family = (_CALLS if is_call else _OUTPUTS)[kind]
             if is_call:
-                if call_id in calls and calls[call_id] != family:
+                if call_id in self.calls and self.calls[call_id] != family:
                     raise CodexActivityError("native activity has conflicting tool IDs")
-                changed = call_id not in calls
-                calls[call_id] = family
+                changed = call_id not in self.calls
+                self.calls[call_id] = family
             else:
-                if calls.get(call_id) != family:
+                if self.calls.get(call_id) != family:
                     raise CodexActivityError(
                         "native activity has an uncorrelated tool result"
                     )
-                changed = call_id not in outputs
-                outputs.add(call_id)
+                changed = call_id not in self.outputs
+                self.outputs.add(call_id)
         else:
             turn_id = _identifier(payload, "turn_id")
             if kind == "task_started":
-                changed = turn_id not in accepted
-                accepted.add(turn_id)
+                changed = turn_id not in self.accepted
+                self.accepted.add(turn_id)
             else:
-                if turn_id not in accepted:
+                if turn_id not in self.accepted:
                     raise CodexActivityError(
                         "native activity has an uncorrelated terminal turn"
                     )
@@ -179,36 +191,57 @@ def reduce_codex_activity(
                     if kind == "turn_aborted"
                     else ("error" if payload.get("error") is not None else "complete")
                 )
-                if turn_id in completed and completed[turn_id] != status:
+                if turn_id in self.completed and self.completed[turn_id] != status:
                     raise CodexActivityError(
                         "native activity has conflicting terminal turns"
                     )
-                changed = turn_id not in completed
-                completed[turn_id] = status
+                changed = turn_id not in self.completed
+                self.completed[turn_id] = status
                 if changed:
-                    last_status = status
-                    last_error = "turn_error" if status == "error" else ""
+                    self.last_status = status
+                    self.last_error = "turn_error" if status == "error" else ""
         if changed:
-            event_seq += 1
-            activity_at = timestamp
-            last_event = str(kind)
-    if not saw_meta:
-        raise CodexActivityError("native activity source has no thread identity")
-    return CodexActivityObservation(
-        thread_id=expected_thread_id,
-        observed_at=float(observed_at),
-        activity_at=activity_at,
-        event_seq=event_seq,
-        turns_accepted=len(accepted),
-        turns_completed=len(completed),
-        tools_started=len(calls),
-        tools_completed=len(outputs),
-        tools_inflight=len(calls.keys() - outputs),
-        inflight_tool_ids=tuple(sorted(calls.keys() - outputs)),
-        last_event_type=last_event,
-        last_turn_status=last_status,
-        last_error_code=last_error,
-    )
+            self.event_seq += 1
+            self.activity_at = timestamp
+            self.last_event = str(kind)
+
+    def observation(self, observed_at: float) -> CodexActivityObservation:
+        if not self.saw_meta:
+            raise CodexActivityError("native activity source has no thread identity")
+        if self.latest > observed_at:
+            raise CodexActivityEarly("native activity event exceeds observation time")
+        inflight = self.calls.keys() - self.outputs
+        return CodexActivityObservation(
+            thread_id=self.thread_id,
+            observed_at=observed_at,
+            activity_at=self.activity_at,
+            event_seq=self.event_seq,
+            turns_accepted=len(self.accepted),
+            turns_completed=len(self.completed),
+            tools_started=len(self.calls),
+            tools_completed=len(self.outputs),
+            tools_inflight=len(inflight),
+            inflight_tool_ids=tuple(sorted(inflight)),
+            last_event_type=self.last_event,
+            last_turn_status=self.last_status,
+            last_error_code=self.last_error,
+        )
+
+
+def reduce_codex_activity(
+    lines: Iterable[str], *, expected_thread_id: str, observed_at: float
+) -> CodexActivityObservation:
+    """Reduce complete JSONL records from the explicitly selected thread.
+
+    Foreign copied session metadata is UNKNOWN: unscoped response items in a
+    copied history cannot prove work by this thread. Duplicate lifecycle records
+    are idempotent; conflicting IDs, orphan results and stale timestamps refuse.
+    """
+    reduction = _Reduction(expected_thread_id)
+    observed_at = _checked_observation_time(observed_at)
+    for line in lines:
+        reduction.add(line, observed_at)
+    return reduction.observation(observed_at)
 
 
 def read_codex_activity(

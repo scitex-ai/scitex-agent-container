@@ -86,20 +86,54 @@ def capture_owned_process_group(pane_pid: int) -> tuple[ProcessIdentity, ...]:
     return tuple(sorted(members, key=lambda item: item.pid))
 
 
-def capture_owned_process_tree(
-    pane_pid: int, *, proc_root: Path = Path("/proc")
-) -> tuple[ProcessIdentity, ...]:
-    """Snapshot every same-user descendant of the pane before teardown."""
-    pane = _identity(pane_pid, proc_root=proc_root)
-    if pane is None or pane.uid != os.getuid():
-        return ()
-    processes = tuple(
+def own_processes(*, proc_root: Path = Path("/proc")) -> tuple[ProcessIdentity, ...]:
+    """Every process of this user. Reads all of ``/proc``: about 0.1 s for 1500."""
+    return tuple(
         identity
         for entry in proc_root.iterdir()
         if entry.name.isdigit()
         if (identity := _identity(int(entry.name), proc_root=proc_root)) is not None
-        and identity.uid == pane.uid
+        and identity.uid == os.getuid()
     )
+
+
+def is_in_owned_tree(
+    process: ProcessIdentity, pane_pid: int, *, proc_root: Path = Path("/proc")
+) -> bool:
+    """Whether ``process`` descends from the pane now, by its parents only."""
+    seen: set[int] = set()
+    current: ProcessIdentity | None = process
+    while current is not None and current.pid not in seen:
+        if (
+            current.uid != os.getuid()
+            or current.process_group <= 1
+            or current.process_group == os.getpgrp()
+        ):
+            return False
+        if current.pid == pane_pid:
+            return True
+        seen.add(current.pid)
+        current = _identity(current.parent_pid, proc_root=proc_root)
+    return False
+
+
+def capture_owned_process_tree(
+    pane_pid: int,
+    *,
+    proc_root: Path = Path("/proc"),
+    processes: tuple[ProcessIdentity, ...] | None = None,
+) -> tuple[ProcessIdentity, ...]:
+    """Snapshot every same-user descendant of the pane before teardown.
+
+    ``processes`` is a recent :func:`own_processes`, for who asks about many panes.
+    Who has ended since then is left out; who has started since then is missing.
+    """
+    pane = _identity(pane_pid, proc_root=proc_root)
+    if pane is None or pane.uid != os.getuid():
+        return ()
+    listed = processes is not None
+    if processes is None:
+        processes = own_processes(proc_root=proc_root)
     owned = {pane.pid}
     changed = True
     while changed:
@@ -111,6 +145,13 @@ def capture_owned_process_tree(
             (item for item in processes if item.pid in owned), key=lambda item: item.pid
         )
     )
+    if listed:
+        now = [_identity(item.pid, proc_root=proc_root) for item in snapshot]
+        snapshot = tuple(
+            new
+            for new, item in zip(now, snapshot)
+            if new is not None and new.start_time == item.start_time
+        )
     if any(
         item.process_group <= 1 or item.process_group == os.getpgrp()
         for item in snapshot
@@ -424,6 +465,8 @@ __all__ = [
     "ProcessIdentity",
     "capture_owned_process_group",
     "capture_owned_process_tree",
+    "is_in_owned_tree",
+    "own_processes",
     "terminate_owned_process_group",
     "terminate_owned_process_tree",
     "why_process_group_survives",

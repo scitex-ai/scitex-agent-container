@@ -28,6 +28,10 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- `sac listen` no longer burns a whole core on the heartbeats of Codex agents. With 81 of
+  them one round took 140 s, was given up after 30 s and began again. It takes about 1 s
+  now: one instance record is asked for instead of all, `/proc` and the birth records are
+  read once per round, and of a session file only what is new.
 - `spec.apptainer.memory_max: false`, `0`, `[]` or `{}` no longer means "no limit"
   without a word, and a headless agent or `sac sandbox exec-agent` no longer starts
   without the limit its definition states. Such a definition is refused with the name
