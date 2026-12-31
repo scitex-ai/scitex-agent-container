@@ -8,9 +8,12 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -59,15 +62,25 @@ _CALL = {
 
 @contextmanager
 def _server(code: str, root: Path, **env: str):
-    """A real server process, and ``say`` that sends lines and reads replies."""
+    """A real server process, and ``say`` that sends lines and reads replies.
+
+    ``said`` gives its stderr after its end.
+    """
     code += f"\nimport sys; sys.stderr.write('\\nHEAVY ' + ' '.join(m for m in {_HEAVY} if m in sys.modules) + '\\n')"
+    # Not a pipe: nobody reads it in time, and a full one stops the server.
+    errors = tempfile.TemporaryFile()
     process = subprocess.Popen(
         [sys.executable, "-c", code],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env={**os.environ, "SCITEX_DIR": str(root), **env},
+        stderr=errors,
+        env={**os.environ, "PYTHONFAULTHANDLER": "1", "SCITEX_DIR": str(root), **env},
     )
+
+    def said() -> str:
+        process.wait(timeout=60)
+        errors.seek(0)
+        return errors.read().decode()
 
     def say(*messages: dict | bytes, replies: int | None = None) -> list[dict]:
         for message in messages:
@@ -77,22 +90,31 @@ def _server(code: str, root: Path, **env: str):
             process.stdin.flush()
         if replies is None:
             replies = sum("id" in message for message in messages)
-        return [json.loads(process.stdout.readline()) for _ in range(replies)]
+        lines = [process.stdout.readline() for _ in range(replies)]
+        if b"" in lines:
+            raise AssertionError(f"no reply: {said()}")
+        return [json.loads(line) for line in lines]
 
+    # A reply that never comes is a failure, and it shows where the server stood.
+    limit = threading.Timer(60, process.send_signal, [signal.SIGABRT])
+    limit.start()
     try:
-        yield process, say
+        yield process, say, said
     finally:
+        limit.cancel()
         process.kill()
         process.communicate()
+        errors.close()
 
 
 def _talk(code: str, messages: list[dict], root: Path) -> tuple[list[dict], list[str]]:
     """The replies in order, and the heavy modules loaded at the end."""
-    with _server(code, root) as (process, say):
+    with _server(code, root) as (process, say, said):
         replies = [reply for message in messages for reply in say(message)]
-        rest, errors = process.communicate(timeout=60)
+        rest, _none = process.communicate(timeout=60)
+        errors = said()
     replies += [json.loads(line) for line in rest.splitlines()]
-    heavy = [li for li in errors.decode().splitlines() if li.startswith("HEAVY")][-1]
+    heavy = [li for li in errors.splitlines() if li.startswith("HEAVY")][-1]
     return replies, heavy.split()[1:]
 
 
@@ -115,9 +137,9 @@ def _kept(root: Path) -> list[Path]:
     return list((root / "agent-container" / "runtime" / "mcp-greeting").glob("*.json"))
 
 
-def _keep_greeting(root: Path, **env: str) -> None:
+def _keep_greeting(root: Path, code: str = _FRONT, **env: str) -> None:
     """A first start; the kept files are those of its two openings."""
-    with _server(_FRONT, root, **env) as (_process, say):
+    with _server(code, root, **env) as (_process, say, _said):
         say(*_GREETING)
         until = time.monotonic() + 20
         while len(_kept(root)) < 2 and time.monotonic() < until:
@@ -292,7 +314,7 @@ def test_a_call_without_any_greeting_reaches_the_real_server(tmp_path):
 def test_a_malformed_line_does_not_end_the_server(front, full, line):
     # Arrange
     root, _first = front
-    with _server(_FRONT, root) as (_process, say):
+    with _server(_FRONT, root) as (_process, say, _said):
         say(*_GREETING)
         # Act
         say(line, _CALL, replies=0)
@@ -322,7 +344,7 @@ def _rename_the_tool(package: Path) -> None:
 def test_a_call_after_an_update_reaches_the_new_server(package, tmp_path):
     # Arrange
     new = {**_CALL, "params": {"name": "skills_all", "arguments": {}}}
-    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say):
+    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say, _said):
         say(*_GREETING)
         _rename_the_tool(package)
         # Act
@@ -333,7 +355,7 @@ def test_a_call_after_an_update_reaches_the_new_server(package, tmp_path):
 
 def test_the_client_hears_that_the_tools_have_changed(package, tmp_path):
     # Arrange
-    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say):
+    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say, _said):
         say(*_GREETING)
         _rename_the_tool(package)
         # Act
@@ -346,7 +368,7 @@ def test_the_client_hears_that_the_tools_have_changed(package, tmp_path):
 
 def test_an_update_without_other_tools_is_not_told(package, tmp_path):
     # Arrange
-    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say):
+    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say, _said):
         say(*_GREETING)
         (package / "_mcp" / "_new.py").write_text("", encoding="utf-8")
         # Act
@@ -357,7 +379,7 @@ def test_an_update_without_other_tools_is_not_told(package, tmp_path):
 
 def test_a_list_asked_after_an_update_is_the_new_one(package, tmp_path):
     # Arrange
-    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say):
+    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say, _said):
         say(*_GREETING)
         _rename_the_tool(package)
         # Act
@@ -369,7 +391,7 @@ def test_a_list_asked_after_an_update_is_the_new_one(package, tmp_path):
 
 def test_a_call_after_the_package_has_gone_gets_an_error(package, tmp_path):
     # Arrange
-    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say):
+    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say, _said):
         say(*_GREETING)
         (package / "_mcp" / "server.py").write_text("import gone_for_good\n")
         # Act
@@ -381,7 +403,7 @@ def test_a_call_after_the_package_has_gone_gets_an_error(package, tmp_path):
 def test_a_call_after_the_package_has_come_back_is_answered(package, tmp_path):
     # Arrange
     away = package.with_name("away")
-    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say):
+    with _server(_FRONT, tmp_path, PYTHONPATH=str(package.parent)) as (_p, say, _said):
         say(*_GREETING)
         package.rename(away)
         say(_CALL)
