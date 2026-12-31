@@ -1,6 +1,5 @@
 """A followed rollout gives the answer of a full replay and reads only what is new."""
 
-import json
 import os
 import random
 from pathlib import Path
@@ -20,6 +19,9 @@ from .test__codex_activity import CHILD, THREAD, _meta, _row, _tool, _turn
 
 #: The most that one look reads again: two blocks.
 COMPARED = 2 * 256 * 1024
+SEPARATORS = _row("response_item", {"type": "message", "content": "a#b"}).replace(
+    "#", "\u2028\u2029\u0085"
+)
 NOISE = _row("response_item", {"type": "message", "content": "x" * 1000})
 
 
@@ -72,6 +74,8 @@ def _history(seed: int) -> list[str]:
     """An invented history; some are damaged, as real ones can be."""
     pick = random.Random(seed)
     lines, now, turn, call = [_meta()], 11, 0, 0
+    if seed % 4 == 0:  # begun in the middle
+        lines += [_turn("task_complete", f"early-{n}", now) for n in range(3)]
     for _ in range(60):
         now += pick.choice([0, 0, 1])
         kind = pick.randrange(8)
@@ -96,7 +100,7 @@ def _history(seed: int) -> list[str]:
         elif kind == 6:
             lines.append(_tool("function_call", "foreign", now, thread_id=CHILD))
         else:
-            lines.append(NOISE)
+            lines.append(pick.choice([NOISE, SEPARATORS]))
     if seed % 3 == 0:
         damage = [
             "not JSON\n",
@@ -106,7 +110,7 @@ def _history(seed: int) -> list[str]:
             _turn("task_started", "turn-late", 95),
             _tool("function_call", "call-early", 1),
             _row("event_msg", {"type": 5}),
-            json.dumps({"payload": "a\u2028b"}, ensure_ascii=False) + "\n",
+            _turn("task_complete", "never-started", now),
         ]
         lines.insert(pick.randrange(len(lines)), pick.choice(damage))
     return lines

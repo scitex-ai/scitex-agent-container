@@ -87,8 +87,7 @@ class _Followed:
 
     def take(self, line: bytes, observed_at: float) -> None:
         try:
-            for record in line.decode("utf-8").splitlines(keepends=True):
-                self.reduction.add(record, observed_at)
+            self.reduction.add(line.decode("utf-8"), observed_at)
         except CodexActivityEarly:
             raise
         except (CodexActivityError, UnicodeError) as exc:

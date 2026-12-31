@@ -8,6 +8,7 @@ success. Pane movement, agent prose and subagent events are not tool evidence.
 
 from __future__ import annotations
 
+import io
 import json
 import math
 import os
@@ -110,6 +111,7 @@ class _Reduction:
         self.latest = 0.0
         self.last_event = self.last_status = self.last_error = ""
         self.saw_meta = False
+        self.saw_start = False  # of any turn
 
     def add(self, line: str, observed_at: float) -> None:
         if not line.endswith("\n"):
@@ -173,10 +175,11 @@ class _Reduction:
         else:
             turn_id = _identifier(payload, "turn_id")
             if kind == "task_started":
+                self.saw_start = True
                 changed = turn_id not in self.accepted
                 self.accepted.add(turn_id)
             else:
-                if turn_id not in self.accepted:
+                if turn_id not in self.accepted and self.saw_start:
                     raise CodexActivityError(
                         "native activity has an uncorrelated terminal turn"
                     )
@@ -196,6 +199,9 @@ class _Reduction:
                         "native activity has conflicting terminal turns"
                     )
                 changed = turn_id not in self.completed
+                # An end before the first start: the history begins in the middle,
+                # as one taken over from Claude Code does. The turn did start.
+                self.accepted.add(turn_id)
                 self.completed[turn_id] = status
                 if changed:
                     self.last_status = status
@@ -236,6 +242,7 @@ def reduce_codex_activity(
     Foreign copied session metadata is UNKNOWN: unscoped response items in a
     copied history cannot prove work by this thread. Duplicate lifecycle records
     are idempotent; conflicting IDs, orphan results and stale timestamps refuse.
+    The end of an unknown turn refuses too, once any turn has been seen to start.
     """
     reduction = _Reduction(expected_thread_id)
     observed_at = _checked_observation_time(observed_at)
@@ -277,7 +284,8 @@ def _read_codex_snapshot(path: Path, *, expected_file_identity, reduce_fn):
             raw = stream.read(before.st_size + 1)
             if len(raw) != before.st_size:
                 raise CodexActivityError("native activity source changed during read")
-            result = reduce_fn(raw.decode("utf-8").splitlines(keepends=True))
+            # Not ``str.splitlines``: a record may contain U+2028 and the like.
+            result = reduce_fn([line.decode("utf-8") for line in io.BytesIO(raw)])
             after = os.fstat(stream.fileno())
         current = Path(path).stat()
     except (OSError, UnicodeError) as exc:
