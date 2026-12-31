@@ -8,6 +8,8 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Added
 
+- The status line shows the effort level of a Claude Code session after the model
+  (`effort: high`), when Claude Code names one.
 - `sac agents list-activity --resting AGENT` shows an agent that is idle on purpose as
   resting, below the others. A question that it asks is still shown as a question.
 
