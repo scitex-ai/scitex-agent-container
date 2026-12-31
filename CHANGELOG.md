@@ -15,6 +15,8 @@ versioning follows [SemVer](https://semver.org/).
   It only looks unless `--apply` is given. The texts are in no output and no log.
 - `sac agents validate-wake` tests that way with two stand-in windows and names the stage
   that is broken. See `docs/wake-from-folder.md`.
+- The status line shows the effort level of a Claude Code session after the model
+  (`effort: high`), when Claude Code names one.
 - `sac agents list-activity --resting AGENT` shows an agent that is idle on purpose as
   resting, below the others. A question that it asks is still shown as a question.
 
