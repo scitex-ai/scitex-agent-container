@@ -31,6 +31,9 @@ versioning follows [SemVer](https://semver.org/).
   Importing a small part of
   `scitex_agent_container.a2a` no longer loads the A2A SDK, which saves about 30 MB in
   every process that only builds an agent card.
+- `sac mcp channel --send-only`, which every managed agent keeps open, greets the same
+  way and loads the `mcp` library at the first `a2a_*` call. A channel that receives
+  messages itself works as before.
 
 ### Fixed
 

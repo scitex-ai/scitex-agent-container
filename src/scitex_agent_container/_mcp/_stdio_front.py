@@ -63,12 +63,15 @@ class RealServer(NamedTuple):
     """Where the real server is. By name, because its code may be loaded anew.
 
     ``getattr(module, load)(*args)`` imports everything the server needs and
-    returns what runs it on ``sys.stdin`` and ``sys.stdout``.
+    returns what runs it on ``sys.stdin`` and ``sys.stdout``. The kept greeting
+    is the same for all ``args``, but for the name the server gives itself:
+    ``name`` says it when it depends on them.
     """
 
     module: str
     load: str
     args: tuple[Any, ...] = ()
+    name: str | None = None
 
 
 def _code_state() -> str | None:
@@ -339,6 +342,8 @@ def serve_stdio(server: RealServer) -> None:
             if method == "initialize":
                 replay.append(line)
                 greeted_id = request_id
+                if server.name:
+                    answer["result"]["serverInfo"]["name"] = server.name
             stdout.write(_line(id=request_id, **answer))
             stdout.flush()
             continue
