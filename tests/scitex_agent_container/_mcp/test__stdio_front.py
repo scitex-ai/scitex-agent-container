@@ -258,12 +258,16 @@ def test_what_another_user_owns_is_refused(path, kind):
     from scitex_agent_container._mcp._stdio_front import _own
 
     fd = os.open(path, os.O_RDONLY)
-    # Act / Assert
+    refused = None
+    # Act
     try:
-        with pytest.raises(PermissionError, match="another user"):
-            _own(fd, getattr(stat, kind))
+        _own(fd, getattr(stat, kind))
+    except PermissionError as error:
+        refused = str(error)
     finally:
         os.close(fd)
+    # Assert
+    assert "another user" in (refused or "")
 
 
 @pytest.mark.parametrize(
