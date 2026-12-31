@@ -109,3 +109,21 @@ def test_an_idle_channel_registers_its_node(pg_schema: str, tmp_path):
             time.sleep(0.05)
     # Assert
     assert lookup_comms_node(name="probe")["a2a_port"] == 9
+
+
+def test_the_registration_goes_on_after_the_first_call(pg_schema: str, tmp_path):
+    # Arrange
+    from scitex_agent_container._state.state_store_nodes import lookup_comms_node
+
+    def written() -> float:
+        return (lookup_comms_node(name="probe") or {"updated_at": 0.0})["updated_at"]
+
+    with _server(_IDLE, tmp_path) as (_process, say, _said):
+        say(*_GREETING, _CALLS[0])
+        first, until = written(), time.monotonic() + 40
+        # Act: it is written again every ten seconds.
+        while written() <= first and time.monotonic() < until:
+            time.sleep(0.2)
+        last = written()
+    # Assert
+    assert last > first > 0.0

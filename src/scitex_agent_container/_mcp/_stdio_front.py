@@ -11,10 +11,16 @@ changes with the code, the library versions and the client's offer. A start that
 finds kept answers repeats them.
 
 Any other request loads the real server into this same process: it gets the
-greeting again (its second answer to ``initialize`` is dropped) and then the rest
-of stdin. The code on disk may have changed by then. If so, the server is loaded
-as it is NOW and the client hears which lists differ; if it cannot be loaded,
-that request gets an error and this process goes on.
+greeting again, under an id of our own, and then the rest of stdin.
+
+The code on disk may change while this process stands idle, so its contents are
+compared before every answer. After a change the server is loaded as it is NOW
+and the client hears which lists differ; if it cannot be loaded, that request
+gets an error and this process goes on.
+
+The kept answers are believed only when this user alone can have written them.
+That is no protection against another process of the same user: it could change
+the code itself just as well.
 """
 
 from __future__ import annotations
@@ -24,6 +30,8 @@ import importlib
 import io
 import json
 import os
+import secrets
+import stat
 import sys
 import time
 from collections.abc import Callable
@@ -40,7 +48,7 @@ log = slogging.getLogger(__name__)
 Answers = dict[str, dict[str, Any]]  # method -> {"result": ...} or {"error": ...}
 
 #: Raise it when the stored form changes.
-_FORM = 2
+_FORM = 3
 #: What a client may send first. Claude Code asks ``server/discover`` before
 #: ``initialize`` and goes on with ``initialize`` when the server refuses it.
 _OPENINGS = ("server/discover", "initialize")
@@ -55,7 +63,6 @@ _LISTS = {
 }
 _LIBRARIES = ("scitex-agent-container", "fastmcp", "mcp", "pydantic", "pydantic-core")
 _PACKAGE = __name__.partition(".")[0]
-_OWN_ID = "sac-front:"
 _KEEP_S = 30 * 24 * 3600
 
 
@@ -75,19 +82,27 @@ class RealServer(NamedTuple):
 
 
 def _code_state() -> str | None:
-    """Code and libraries on disk now; ``None`` when a library is missing."""
+    """Code and libraries on disk now; ``None`` when a library is missing.
+
+    The code by its contents: size and time stay the same in some updates. The
+    libraries by the version that is installed.
+    """
     try:
-        parts: list[Any] = [_FORM, sys.version, *map(version, _LIBRARIES)]
+        parts = [_FORM, sys.version, *map(version, _LIBRARIES)]
+        settings = sorted(i for i in os.environ.items() if i[0].startswith("FASTMCP_"))
+        state = hashlib.sha256(json.dumps([parts, settings]).encode())
         for folder, folders, files in os.walk(Path(__file__).parents[1]):
             folders.sort()
             for name in sorted(files):
                 if name.endswith(".py"):
-                    stat = os.stat(os.path.join(folder, name))
-                    parts.append((folder, name, stat.st_size, stat.st_mtime_ns))
+                    path = os.path.join(folder, name)
+                    with open(path, "rb", buffering=0) as file:
+                        code = file.read()
+                    state.update(f"\0{path}\0{len(code)}\0".encode())
+                    state.update(code)
     except (PackageNotFoundError, OSError):
         return None
-    parts.append(sorted(i for i in os.environ.items() if i[0].startswith("FASTMCP_")))
-    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+    return state.hexdigest()
 
 
 def _without_names(given: dict[str, Any]) -> dict[str, Any]:
@@ -137,35 +152,69 @@ def _complete(opening: str, answers: Any) -> bool:
     )
 
 
+def _own(fd: int, kind: Callable[[int], bool]) -> os.stat_result:
+    """Nobody but this user can have written what ``fd`` is open on."""
+    found = os.fstat(fd)
+    if not kind(found.st_mode):
+        raise PermissionError("not what it should be")
+    if found.st_uid != os.geteuid():
+        raise PermissionError("it belongs to another user")
+    if found.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise PermissionError("others may write it")
+    return found
+
+
+#: ``O_NONBLOCK``: a named pipe in the place of a file must not stop us.
+_READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+
+
 def _read(path: Path, opening: str) -> Answers:
-    """The kept answers; empty when there are none or they are damaged."""
+    """The kept answers; empty when there are none or they are not to be believed."""
+    folder = file = -1
     try:
-        answers = json.loads(path.read_text(encoding="utf-8"))
-        if _complete(opening, answers):
-            return answers
+        folder = os.open(path.parent, _READ | os.O_DIRECTORY)
+        _own(folder, stat.S_ISDIR)
+        file = os.open(path.name, _READ, dir_fd=folder)
+        if _own(file, stat.S_ISREG).st_nlink != 1:
+            raise PermissionError("it has a second name")
+        with open(file, "rb", closefd=False) as kept:
+            answers = json.loads(kept.read())
+        if not _complete(opening, answers):
+            raise ValueError("it is damaged")
+        return answers
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError, RecursionError):
-        pass
-    log.warning("sac mcp: kept greeting %s is damaged; it is made anew", path)
-    return {}
+    except (OSError, ValueError, RecursionError) as exc:
+        log.warning("sac mcp: kept greeting %s is not used: %s", path, exc)
+        return {}
+    finally:
+        for fd in (file, folder):
+            if fd >= 0:
+                os.close(fd)
 
 
 def _write(path: Path, answers: Answers) -> None:
-    draft = path.with_suffix(f".{os.getpid()}.tmp")
+    draft = f"{secrets.token_hex(8)}.tmp"
+    folder = -1
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        path.parent.chmod(0o700)
-        for old in path.parent.iterdir():
-            if old.stat().st_mtime < time.time() - _KEEP_S:
-                old.unlink()
-        with open(
-            os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w"
-        ) as f:
-            json.dump(answers, f)
-        os.replace(draft, path)
+        folder = os.open(path.parent, _READ | os.O_DIRECTORY)
+        if os.fstat(folder).st_uid == os.geteuid():
+            os.fchmod(folder, 0o700)
+        _own(folder, stat.S_ISDIR)
+        for name in os.listdir(folder):
+            old = os.stat(name, dir_fd=folder, follow_symlinks=False)
+            if old.st_mtime < time.time() - _KEEP_S:
+                os.unlink(name, dir_fd=folder)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+        with open(os.open(draft, flags, 0o600, dir_fd=folder), "w") as file:
+            json.dump(answers, file)
+        os.replace(draft, path.name, src_dir_fd=folder, dst_dir_fd=folder)
     except OSError as exc:  # stx-allow: fallback (reason: without kept answers the next start is the real server again)
         log.warning("sac mcp: the greeting cannot be kept in %s: %s", path, exc)
+    finally:
+        if folder >= 0:
+            os.close(folder)
 
 
 class _Message(NamedTuple):
@@ -201,62 +250,69 @@ def _line(**message: Any) -> bytes:
 class _Between:
     """Stands between the client and the real server, line by line.
 
-    It drops the reply to ``initialize`` that the client already has and, when
-    ``keep`` gives a file for an opening, asks the lists and keeps the answers.
+    It asks the server things of its own: ``initialize`` once more when the client
+    has been greeted, and the lists when ``keep`` gives a file for an opening. The
+    ids of these requests are random and stand in ``_own``. Replies to exactly
+    these stay here; every other line goes through.
     ``told`` is what the client was told before; it hears which lists differ.
     """
 
     def __init__(
         self,
-        greeted_id: Any,
         told: Answers,
-        keep: Callable[[str, dict[str, Any]], Path] | None,
+        keep: Callable[[str, dict[str, Any]], Callable[[Answers], None]] | None,
     ) -> None:
-        self._drop = greeted_id
         self._told = told
         self._keep = keep
-        self._open: dict[Any, tuple[str, Path | None]] = {}
+        self._own: dict[str, str] = {}  # id -> method
+        self._client: dict[Any, tuple[str, Callable[[Answers], None]]] = {}
         self._answers: Answers = {}
-        self._file: Path | None = None
+        self._keep_all: Callable[[Answers], None] | None = None
+
+    def ask(self, method: str, **more: Any) -> bytes:
+        """A request of our own."""
+        request_id = f"sac-{secrets.token_hex(16)}"
+        self._own[request_id] = method
+        return _line(id=request_id, method=method, **more)
+
+    def greet_again(self, params: dict[str, Any]) -> bytes:
+        if self._keep:
+            self._keep_all = self._keep("initialize", params)
+        return self.ask("initialize", params=params)
 
     def heard(self, line: bytes) -> bytes:
         """A line of the client, on its way to the server."""
         message = _parse(line) if self._keep else None
-        if message is None:
+        if message is None or message.id in self._own:
             return line
         if message.method in _OPENINGS and message.id is not None:
-            file = self._keep(message.method, message.params)
-            self._open[message.id] = (message.method, file)
+            keep = self._keep(message.method, message.params)
+            self._client[message.id] = (message.method, keep)
         elif message.method == "notifications/initialized" and line.endswith(b"\n"):
             self._keep = None
-            for method in ("ping", *_LISTS):
-                self._open[_OWN_ID + method] = (method, None)
-                line += _line(id=_OWN_ID + method, method=method)
+            line += b"".join(map(self.ask, ("ping", *_LISTS)))
         return line
 
     def said(self, line: bytes) -> bytes:
         """A line of the server, on its way to the client."""
-        if self._drop is None and not self._open:
+        if not self._own and not self._client:
             return line
         reply = json.loads(line)
-        if "method" in reply or reply.get("id") is None:
+        if "method" in reply:
             return line
-        method, file = self._open.pop(reply["id"], (None, None))
-        if method:
-            answer = {k: reply[k] for k in ("result", "error") if k in reply}
-            if file and method != "initialize":
-                if _complete(method, {method: answer}):
-                    _write(file, {method: answer})
-            else:
-                self._file = file or self._file
-                self._answers[method] = answer
-                if self._file and _complete("initialize", self._answers):
-                    _write(self._file, self._answers)
-        if reply["id"] == self._drop:
-            self._drop = None
-            return b""
-        if not str(reply["id"]).startswith(_OWN_ID):
+        answer = {k: reply[k] for k in ("result", "error") if k in reply}
+        method = self._own.pop(reply.get("id"), None)
+        if method is None:
+            opening, keep = self._client.pop(reply.get("id"), (None, None))
+            if opening == "initialize":
+                self._keep_all = keep
+                self._answers[opening] = answer
+            elif opening and _complete(opening, {opening: answer}):
+                keep({opening: answer})
             return line
+        self._answers[method] = answer
+        if self._keep_all and _complete("initialize", self._answers):
+            self._keep_all(self._answers)
         if method in _LISTS and self._told.get(method, answer) != answer:
             kind = method.partition("/")[0]
             return _line(method=f"notifications/{kind}/list_changed")
@@ -315,45 +371,59 @@ def _load(server: RealServer, *, anew: bool) -> Callable[[], None]:
     return getattr(importlib.import_module(server.module), server.load)(*server.args)
 
 
+def _keeper(server: RealServer, state: str) -> Callable:
+    """Keeps answers of the server that was loaded when the code was in ``state``."""
+
+    def keep(opening: str, params: dict[str, Any]) -> Callable[[Answers], None]:
+        def write(answers: Answers) -> None:
+            if _code_state() == state:  # else it is not known whose answers they are
+                _write(_kept_file(server, state, opening, params), answers)
+
+        return write
+
+    return keep
+
+
 def serve_stdio(server: RealServer) -> None:
     """Serve MCP on stdio."""
     stdin, stdout = sys.stdin.buffer, sys.stdout.buffer
-    state = _code_state()
-    # What the real server must hear again; empty until ``initialize``.
-    replay: list[bytes] = []
+    loaded = _code_state()  # what the modules of this process are from
+    greeted: _Message | None = None  # the client's ``initialize``
+    initialized: list[bytes] = []
     answers: Answers = {}
-    greeted_id: Any = None
-    anew = False
+    state: str | None = None  # of the code that gave ``answers``
+    failed = False
     while line := stdin.readline():
         message = _parse(line)
         method, request_id, params = message or (None, None, {})
-        if replay and method and request_id is None:
+        if greeted and method and request_id is None:
             if method == "notifications/initialized":
-                replay.append(line)
+                initialized = [line]
             continue  # the others speak of requests that have all been answered
-        if method in _OPENINGS and not replay:
-            file = _kept_file(server, state, method, params) if state else None
+        now = state if greeted and method == "ping" and not params else _code_state()
+        if method in _OPENINGS and not greeted:
+            state = now
+            file = _kept_file(server, now, method, params) if now else None
             answers = _read(file, method) if file else {}
             answer = answers.get(method)
         else:
             answer = None if set(params) - {"_meta"} else answers.get(method)
-            anew = anew or (bool(replay) and _code_state() != state)
-        if answer and request_id is not None and not (anew and method in _LISTS):
+        changed = failed or now != state
+        if answer and request_id is not None and not (changed and method in _LISTS):
             if method == "initialize":
-                replay.append(line)
-                greeted_id = request_id
+                greeted = message
                 if server.name:
                     answer["result"]["serverInfo"]["name"] = server.name
             stdout.write(_line(id=request_id, **answer))
             stdout.flush()
             continue
         try:
-            run = _load(server, anew=anew)
+            run = _load(server, anew=failed or now != loaded)
         except Exception as exc:  # stx-allow: fallback (reason: the greeted client gets the error as the reply to its request; before the greeting it is raised)
-            if not replay:
+            if not greeted:
                 raise
             log.error("sac mcp: the server cannot be loaded: %r", exc)
-            anew = True  # what is half loaded must not stay for the next try
+            failed = True  # what is half loaded must not stay for the next try
             if request_id is not None:
                 text = (
                     f"the sac server on disk cannot be loaded ({exc!a}); its files may "
@@ -364,15 +434,10 @@ def serve_stdio(server: RealServer) -> None:
                 stdout.write(_line(id=request_id, error=error))
                 stdout.flush()
             continue
-        fresh = _code_state() if anew else state
-        keep = None
-        if fresh and (anew or not replay):
-
-            def keep(opening: str, given: dict[str, Any]) -> Path:
-                return _kept_file(server, fresh, opening, given)
-
-        between = _Between(greeted_id, answers, keep)
-        return _run(run, [*replay, line], stdin, stdout, between)
+        keep = _keeper(server, now) if now and (changed or not greeted) else None
+        between = _Between(answers, keep)
+        lines = [between.greet_again(greeted.params), *initialized] if greeted else []
+        return _run(run, [*lines, line], stdin, stdout, between)
 
 
 def _run(

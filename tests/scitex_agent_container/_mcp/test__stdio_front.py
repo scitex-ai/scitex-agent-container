@@ -118,6 +118,27 @@ def _talk(code: str, messages: list[dict], root: Path) -> tuple[list[dict], list
     return replies, heavy.split()[1:]
 
 
+def _place(root: Path, target: Path, change) -> Path:
+    """Put the kept greeting of ``root`` into ``target``, changed, but as private."""
+    kept = next(p for p in _kept(root) if "instructions" in p.read_text())
+    file = target / kept.relative_to(root)
+    file.parent.mkdir(parents=True)
+    file.parent.chmod(0o700)
+    file.write_text(change(json.loads(kept.read_text())), encoding="utf-8")
+    file.chmod(0o600)
+    return file
+
+
+def _marked(answers: dict) -> str:
+    answers["initialize"]["result"]["instructions"] = "read from the kept file"
+    return json.dumps(answers)
+
+
+def _instructions(root: Path) -> str:
+    replies, _heavy = _talk(_FRONT, _GREETING[1:2], root)
+    return replies[0]["result"]["instructions"]
+
+
 @pytest.fixture(scope="module")
 def full(tmp_path_factory):
     """What the real server answers."""
@@ -186,16 +207,62 @@ def test_requests_after_the_handover_are_answered_too(front, full):
 def test_a_second_start_repeats_the_kept_greeting(front, tmp_path):
     # Arrange
     root, _first = front
-    kept = next(p for p in _kept(root) if "instructions" in p.read_text())
-    answers = json.loads(kept.read_text(encoding="utf-8"))
-    answers["initialize"]["result"]["instructions"] = "read from the kept file"
-    folder = tmp_path / kept.parent.relative_to(root)
-    folder.mkdir(parents=True)
-    (folder / kept.name).write_text(json.dumps(answers), encoding="utf-8")
     # Act
-    replies, _heavy = _talk(_FRONT, _GREETING[1:2], tmp_path)
+    _place(root, tmp_path, _marked)
     # Assert
-    assert replies[0]["result"]["instructions"] == "read from the kept file"
+    assert _instructions(tmp_path) == "read from the kept file"
+
+
+def _writable_file(file: Path) -> None:
+    file.chmod(0o620)
+
+
+def _writable_folder(file: Path) -> None:
+    file.parent.chmod(0o702)
+
+
+def _linked_file(file: Path) -> None:
+    file.rename(file.with_suffix(".real"))
+    file.symlink_to(file.with_suffix(".real"))
+
+
+def _linked_folder(file: Path) -> None:
+    real = file.parent.with_name("real")
+    file.parent.rename(real)
+    file.parent.symlink_to(real)
+
+
+def _second_name(file: Path) -> None:
+    os.link(file, file.with_suffix(".other"))
+
+
+@pytest.mark.parametrize(
+    "loosen",
+    [_writable_file, _writable_folder, _linked_file, _linked_folder, _second_name],
+)
+def test_a_file_that_others_can_have_written_is_not_believed(front, tmp_path, loosen):
+    # Arrange
+    root, _first = front
+    file = _place(root, tmp_path, _marked)
+    # Act
+    loosen(file)
+    # Assert
+    assert _instructions(tmp_path) != "read from the kept file"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root owns what this test opens")
+@pytest.mark.parametrize("path, kind", [("/etc/passwd", "S_ISREG"), ("/", "S_ISDIR")])
+def test_what_another_user_owns_is_refused(path, kind):
+    # Arrange
+    from scitex_agent_container._mcp._stdio_front import _own
+
+    fd = os.open(path, os.O_RDONLY)
+    # Act
+    with pytest.raises(PermissionError) as refused:
+        _own(fd, getattr(stat, kind))
+    os.close(fd)
+    # Assert
+    assert "another user" in str(refused.value)
 
 
 @pytest.mark.parametrize(
@@ -212,11 +279,7 @@ def test_a_second_start_repeats_the_kept_greeting(front, tmp_path):
 def test_a_damaged_kept_file_is_not_believed(front, full, tmp_path, damage):
     # Arrange
     root, _first = front
-    kept = next(p for p in _kept(root) if "instructions" in p.read_text())
-    folder = tmp_path / kept.parent.relative_to(root)
-    folder.mkdir(parents=True)
-    damaged = damage(json.loads(kept.read_text(encoding="utf-8")))
-    (folder / kept.name).write_text(damaged, encoding="utf-8")
+    _place(root, tmp_path, damage)
     # Act
     replies, _heavy = _talk(_FRONT, _GREETING[1:4], tmp_path)
     # Assert
@@ -325,6 +388,27 @@ def test_a_malformed_line_does_not_end_the_server(front, full, line):
     assert replies[-1] == full[-1]
 
 
+def test_no_reply_is_lost_whatever_ids_the_client_takes(tmp_path):
+    # Arrange: their replies come while the front waits for that to ``initialize``.
+    ids = [f"{prefix}{n}" for n in range(30) for prefix in ("sac-front:", "sac-")]
+    lines = [*({"id": i, "method": "ping"} for i in ids), _GREETING[1]]
+    burst = b"\n".join(json.dumps({"jsonrpc": "2.0", **li}).encode() for li in lines)
+    with _server(_FRONT, tmp_path) as (_process, say, _said):
+        # Act
+        replies = say(burst, replies=len(lines))
+    # Assert
+    assert sorted(str(r["id"]) for r in replies) == sorted([*ids, "1"])
+
+
+def test_a_call_with_the_id_of_the_greeting_is_answered(front, full):
+    # Arrange
+    root, _first = front
+    # Act
+    replies, _heavy = _talk(_FRONT, [*_GREETING[1:3], {**_CALL, "id": 1}], root)
+    # Assert
+    assert replies[1]["result"] == full[-1]["result"]
+
+
 @pytest.fixture
 def package(tmp_path):
     """A copy of the package that a test may change, as an update does."""
@@ -335,10 +419,37 @@ def package(tmp_path):
     return copy
 
 
-def _rename_the_tool(package: Path) -> None:
+def _rename_the_tool(package: Path, name: str = "skills_all") -> None:
     file = package / "_mcp" / "_tools" / "_skills.py"
-    text = file.read_text(encoding="utf-8").replace("skills_list", "skills_all")
+    before = file.stat()
+    text = file.read_text(encoding="utf-8").replace("skills_list", name)
     file.write_text(text, encoding="utf-8")
+    os.utime(file, ns=(before.st_atime_ns, before.st_mtime_ns))
+
+
+def test_an_update_before_the_first_request_is_seen(package, tmp_path):
+    # Arrange
+    env = {"PYTHONPATH": str(package.parent)}
+    with _server(_FRONT, tmp_path, **env) as (_p, say, _said):
+        time.sleep(2)  # by then it waits for the first request
+        _rename_the_tool(package)
+        # Act
+        replies = say(*_GREETING[1:4])
+    # Assert
+    assert "skills_all" in {tool["name"] for tool in replies[1]["result"]["tools"]}
+
+
+def test_an_update_of_the_same_size_and_time_is_seen(package, tmp_path):
+    # Arrange
+    new = {**_CALL, "params": {"name": "skills_lost", "arguments": {}}}
+    env = {"PYTHONPATH": str(package.parent)}
+    with _server(_FRONT, tmp_path, **env) as (_p, say, _said):
+        say(*_GREETING)
+        _rename_the_tool(package, "skills_lost")
+        # Act
+        replies = say(new, replies=2)
+    # Assert
+    assert next(r for r in replies if "id" in r)["result"].get("isError") is not True
 
 
 def test_a_call_after_an_update_reaches_the_new_server(package, tmp_path):

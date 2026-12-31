@@ -55,7 +55,12 @@ not). The servers start healthy and write nothing to stdout; the failure is a
    import as before, and keeps its answers for the next start.
    When the code on disk has changed by the time of that first call, the server is
    loaded as it is then; the client gets `notifications/tools/list_changed` if the
-   tools differ, and an error as the reply if the server cannot be loaded.
+   tools differ, and an error as the reply if the server cannot be loaded. The
+   code is compared by its contents (about 25 ms) before every answer.
+   Kept answers are not used when another user owns the file or its folder, when
+   others may write them, or when either is a link; then the full server answers.
+   This does NOT protect against another process of the same user: that one can
+   write the kept answers, and the code of the server as well.
    `sac mcp channel --send-only` greets the same way (`_mcp/_channel_send_only.py`)
    and loads `mcp` at the first `a2a_*` call; all agents share its kept greeting. A
    channel that receives messages itself (without `--send-only`) does not.
