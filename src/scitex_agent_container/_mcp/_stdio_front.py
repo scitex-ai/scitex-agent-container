@@ -14,9 +14,9 @@ Any other request loads the real server into this same process: it gets the
 greeting again, under an id of our own, and then the rest of stdin.
 
 The code on disk may change while this process stands idle, so its contents are
-compared before every answer. After a change the server is loaded as it is NOW
-and the client hears which lists differ; if it cannot be loaded, that request
-gets an error and this process goes on.
+compared before every answer. After a change the server is loaded as it is NOW,
+from its source and not from bytecode, and the client hears which lists differ;
+if it cannot be loaded, that request gets an error and this process goes on.
 
 The kept answers are believed only when this user alone can have written them.
 That is no protection against another process of the same user: it could change
@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import importlib.machinery
 import io
 import json
 import os
@@ -152,6 +153,14 @@ def _complete(opening: str, answers: Any) -> bool:
     )
 
 
+def _encoded(message: Any) -> bytes:
+    """``ValueError`` for what can be read but not be sent: lone surrogates, NaN."""
+    text = json.dumps(
+        message, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+    )
+    return text.encode()
+
+
 def _own(fd: int, kind: Callable[[int], bool]) -> os.stat_result:
     """Nobody but this user can have written what ``fd`` is open on."""
     found = os.fstat(fd)
@@ -179,6 +188,7 @@ def _read(path: Path, opening: str) -> Answers:
             raise PermissionError("it has a second name")
         with open(file, "rb", closefd=False) as kept:
             answers = json.loads(kept.read())
+        _encoded(answers)
         if not _complete(opening, answers):
             raise ValueError("it is damaged")
         return answers
@@ -227,8 +237,7 @@ def _parse(line: bytes) -> _Message | None:
     """An ordinary request or notification; ``None`` is for the real server."""
     try:
         message = json.loads(line.decode())
-        # A lone surrogate can be read and not be written.
-        json.dumps(message, ensure_ascii=False).encode()
+        _encoded(message)
     except (ValueError, RecursionError):
         return None
     if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
@@ -241,10 +250,20 @@ def _parse(line: bytes) -> _Message | None:
 
 
 def _line(**message: Any) -> bytes:
-    text = json.dumps(
-        {"jsonrpc": "2.0", **message}, ensure_ascii=False, separators=(",", ":")
-    )
-    return text.encode() + b"\n"
+    return _encoded({"jsonrpc": "2.0", **message}) + b"\n"
+
+
+def _reply(
+    server: RealServer, message: _Message, answer: dict[str, Any]
+) -> bytes | None:
+    """The line for the client; ``None`` when the real server must answer."""
+    try:
+        if message.method == "initialize" and server.name:
+            answer["result"]["serverInfo"]["name"] = server.name
+        return _line(id=message.id, **answer)
+    except (ValueError, TypeError, KeyError, RecursionError) as exc:
+        log.warning("sac mcp: a kept answer cannot be sent: %r", exc)
+        return None
 
 
 class _Between:
@@ -362,8 +381,33 @@ class _ToClient(io.RawIOBase):
         return len(data)
 
 
+def _no_stats(path: Any) -> Any:
+    raise OSError("bytecode of the same size and time may be of another source")
+
+
+class _SourceFinder:
+    """Finds this package's modules as the other finders do, without bytecode."""
+
+    @classmethod
+    def find_spec(cls, fullname: str, path: Any = None, target: Any = None) -> Any:
+        if fullname.partition(".")[0] != _PACKAGE:
+            return None
+        for finder in sys.meta_path:
+            find = None if finder is cls else getattr(finder, "find_spec", None)
+            spec = find(fullname, path, target) if find else None
+            if spec is not None:
+                # The loader may be a subclass (beartype puts in its own). One that
+                # has no size and time of the source uses no bytecode.
+                if isinstance(spec.loader, importlib.machinery.SourceFileLoader):
+                    spec.loader.path_stats = _no_stats
+                return spec
+        return None
+
+
 def _load(server: RealServer, *, anew: bool) -> Callable[[], None]:
     if anew:
+        if _SourceFinder not in sys.meta_path:
+            sys.meta_path.insert(0, _SourceFinder)
         importlib.invalidate_caches()
         for name in list(sys.modules):
             if name.partition(".")[0] == _PACKAGE:
@@ -409,12 +453,13 @@ def serve_stdio(server: RealServer) -> None:
         else:
             answer = None if set(params) - {"_meta"} else answers.get(method)
         changed = failed or now != state
+        reply = None
         if answer and request_id is not None and not (changed and method in _LISTS):
+            reply = _reply(server, message, answer)
+        if reply:
             if method == "initialize":
                 greeted = message
-                if server.name:
-                    answer["result"]["serverInfo"]["name"] = server.name
-            stdout.write(_line(id=request_id, **answer))
+            stdout.write(reply)
             stdout.flush()
             continue
         try:

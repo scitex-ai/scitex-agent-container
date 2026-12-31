@@ -56,7 +56,9 @@ not). The servers start healthy and write nothing to stdout; the failure is a
    When the code on disk has changed by the time of that first call, the server is
    loaded as it is then; the client gets `notifications/tools/list_changed` if the
    tools differ, and an error as the reply if the server cannot be loaded. The
-   code is compared by its contents (about 25 ms) before every answer.
+   code is compared by its contents (about 25 ms) before every answer. After a
+   change it is compiled from source: Python would believe bytecode by size and
+   time.
    Kept answers are not used when another user owns the file or its folder, when
    others may write them, or when either is a link; then the full server answers.
    This does NOT protect against another process of the same user: that one can

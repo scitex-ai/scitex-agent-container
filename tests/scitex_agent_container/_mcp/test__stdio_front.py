@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import py_compile
 import shutil
 import signal
 import stat
@@ -274,6 +275,8 @@ def test_what_another_user_owns_is_refused(path, kind):
         lambda kept: json.dumps({**kept, "tools/list": {"result": {"tools": None}}}),
         lambda kept: json.dumps({**kept, "initialize": {}}),
         lambda kept: json.dumps({"initialize": kept["initialize"]}),
+        lambda kept: _marked(kept).replace("read from", "\\ud800"),
+        lambda kept: _marked(kept).replace('"read from the kept file"', "NaN"),
     ],
 )
 def test_a_damaged_kept_file_is_not_believed(front, full, tmp_path, damage):
@@ -284,6 +287,20 @@ def test_a_damaged_kept_file_is_not_believed(front, full, tmp_path, damage):
     replies, _heavy = _talk(_FRONT, _GREETING[1:4], tmp_path)
     # Assert
     assert replies == full[1:3]
+
+
+def test_an_answer_that_cannot_be_sent_comes_from_the_real_server(front):
+    # Arrange: the kept greeting is good, the name for it cannot be encoded.
+    root, _first = front
+    code = (
+        "from scitex_agent_container._mcp._stdio_front import *; serve_stdio("
+        "RealServer('scitex_agent_container._mcp.server', 'load_full_stdio', "
+        "name='\\ud800'))"
+    )
+    # Act
+    replies, _heavy = _talk(code, [*_GREETING[1:3], _CALL], root)
+    # Assert
+    assert [r["id"] for r in replies if "result" in r] == [1, _CALL["id"]]
 
 
 def test_a_damaged_kept_file_is_made_anew(front, tmp_path):
@@ -440,9 +457,14 @@ def test_an_update_before_the_first_request_is_seen(package, tmp_path):
 
 
 def test_an_update_of_the_same_size_and_time_is_seen(package, tmp_path):
-    # Arrange
+    # Arrange: with bytecode that Python takes for that of the new source.
     new = {**_CALL, "params": {"name": "skills_lost", "arguments": {}}}
     env = {"PYTHONPATH": str(package.parent)}
+    py_compile.compile(
+        str(package / "_mcp" / "_tools" / "_skills.py"),
+        invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP,
+        doraise=True,
+    )
     with _server(_FRONT, tmp_path, **env) as (_p, say, _said):
         say(*_GREETING)
         _rename_the_tool(package, "skills_lost")
