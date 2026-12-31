@@ -20,6 +20,12 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents list-activity --resting AGENT` shows an agent that is idle on purpose as
   resting, below the others. A question that it asks is still shown as a question.
 
+### Changed
+
+- Importing a small part of
+  `scitex_agent_container.a2a` no longer loads the A2A SDK, which saves about 30 MB in
+  every process that only builds an agent card.
+
 ### Fixed
 
 - `spec.apptainer.memory_max: false`, `0`, `[]` or `{}` no longer means "no limit"

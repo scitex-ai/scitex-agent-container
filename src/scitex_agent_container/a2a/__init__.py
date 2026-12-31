@@ -21,26 +21,32 @@ This package provides:
 CLI: ``sac a2a serve <agent.yaml> [--port N] [--handler ...]``.
 """
 
-from scitex_agent_container.a2a._card import (
-    fleet_card,
-    project_card,
-    project_card_proto,
-)
-from scitex_agent_container.a2a._handlers import (
-    HANDLERS,
-    HandlerError,
-    handle_claude_cli,
-    handle_echo,
-    handle_exec,
-)
-from scitex_agent_container.a2a._server import build_app, serve
-from scitex_agent_container.a2a.executors import (
-    EXECUTORS,
-    BaseSyncExecutor,
-    ClaudeCliExecutor,
-    EchoExecutor,
-    ExecExecutor,
-)
+from __future__ import annotations
+
+import importlib
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from scitex_agent_container.a2a._card import (
+        fleet_card,
+        project_card,
+        project_card_proto,
+    )
+    from scitex_agent_container.a2a._handlers import (
+        HANDLERS,
+        HandlerError,
+        handle_claude_cli,
+        handle_echo,
+        handle_exec,
+    )
+    from scitex_agent_container.a2a._server import build_app, serve
+    from scitex_agent_container.a2a.executors import (
+        EXECUTORS,
+        BaseSyncExecutor,
+        ClaudeCliExecutor,
+        EchoExecutor,
+        ExecExecutor,
+    )
 
 __all__ = [
     "BaseSyncExecutor",
@@ -59,3 +65,36 @@ __all__ = [
     "project_card_proto",
     "serve",
 ]
+
+# Loaded on first use (PEP 562): the A2A SDK, uvicorn and pydantic are about
+# 40 MB, and importing any small submodule runs this file first. Processes that
+# only need ``_inbox_bus`` or ``project_card`` run once per agent.
+_HOME_OF = {
+    "fleet_card": "_card",
+    "project_card": "_card",
+    "project_card_proto": "_card",
+    "HANDLERS": "_handlers",
+    "HandlerError": "_handlers",
+    "handle_claude_cli": "_handlers",
+    "handle_echo": "_handlers",
+    "handle_exec": "_handlers",
+    "build_app": "_server",
+    "serve": "_server",
+    "BaseSyncExecutor": "executors",
+    "ClaudeCliExecutor": "executors",
+    "EXECUTORS": "executors",
+    "EchoExecutor": "executors",
+    "ExecExecutor": "executors",
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _HOME_OF:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(importlib.import_module(f".{_HOME_OF[name]}", __name__), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), *__all__})
