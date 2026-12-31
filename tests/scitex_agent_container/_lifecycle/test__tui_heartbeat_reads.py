@@ -9,11 +9,15 @@ import sys
 import pytest
 
 from scitex_agent_container._lifecycle._tui_heartbeat_reads import FleetReads
+from scitex_agent_container._runners._session_state import write_heartbeat
 from scitex_agent_container._runners._tmux._process_group import (
     _identity,
     capture_owned_process_tree,
     is_in_owned_tree,
     own_processes,
+)
+from scitex_agent_container._state.authoritative_heartbeat import (
+    classify_resident_state,
 )
 from scitex_agent_container.runtimes._codex_activity import (
     CodexActivityError,
@@ -27,7 +31,7 @@ from scitex_agent_container.runtimes._codex_activity_projection import (
     promote_codex_activity,
 )
 
-from ..runtimes.test__codex_activity import CHILD, _meta, _row
+from ..runtimes.test__codex_activity import CHILD, _meta, _row, _turn
 from ..runtimes.test__codex_activity_binding import (
     AGENT,
     HOST,
@@ -283,6 +287,86 @@ def test_all_agents_are_caught_up_after_the_bytes_that_were_new(tmp_path):
     ticks = [fleet.tick() for _ in range(6)]
     # Assert
     assert ticks[-1] == set(fleet.layouts)
+
+
+@pytest.fixture
+def large(tmp_path):
+    """An agent whose turn ended at second 14, with a history of 70 MB."""
+    layout = _layout(tmp_path)
+    noise = _row("response_item", {"type": "message", "content": "x" * 1_000_000})
+    with layout["rollout"].open("a") as file:
+        file.writelines([noise] * 70)
+    return layout
+
+
+def _beats(layout, times, between=lambda: None):
+    """What stands in ``heartbeat.json`` after each round."""
+    follower, seen = CodexActivityFollower(), []
+    for now in times:
+        follower.start_round()
+        try:
+            _promote(
+                layout,
+                lambda *a, **k: promote_codex_activity(
+                    *a, activity_reader=follower.read, **{**k, "now_fn": lambda: now}
+                ),
+                write_heartbeat,
+            )
+        except ValueError as exc:
+            seen.append(str(exc))
+        else:
+            seen.append(json.loads((layout["state"] / "heartbeat.json").read_text()))
+        between()
+    return seen
+
+
+def test_a_large_agent_that_stands_still_beats_and_reads_as_idle(large):
+    # Arrange
+    layout = large
+    # Act
+    beats = _beats(layout, [1000, 2000])
+    # Assert: seen again, at rest, and nothing done since second 14.
+    assert [
+        (b["ts"], b["state"], b["authoritative_heartbeat"]["state"], b["progress_at"])
+        for b in beats
+    ] == [(1000, "ready", "idle", 14), (2000, "ready", "idle", 14)]
+
+
+def test_a_large_agent_that_stands_still_is_not_working(large):
+    # Arrange
+    beats = _beats(large, [1000, 1100])
+    # Act
+    verdict = classify_resident_state(
+        [b["authoritative_heartbeat"] for b in beats], now=1101
+    )
+    # Assert
+    assert verdict == "dead"
+
+
+def test_a_large_agent_that_works_shows_its_new_progress(large):
+    # Arrange
+    def work():
+        with large["rollout"].open("a") as file:
+            file.write(_turn("task_started", "turn-2", 1500))
+
+    # Act
+    beats = _beats(large, [1000, 2000], work)
+    # Assert
+    assert [b["progress_at"] for b in beats] == [14, 1500]
+
+
+def test_a_large_agent_whose_process_has_ended_beats_no_more(large):
+    # Arrange
+    def end():
+        shutil.rmtree(large["proc"] / "4003", ignore_errors=True)
+
+    # Act
+    beats = _beats(large, [1000, 2000], end)
+    # Assert
+    assert (beats[0]["ts"], beats[1]) == (
+        1000,
+        "native owned tree has no exclusive CLI root rollout",
+    )
 
 
 def _agent(tmp_path, name, instance_id):

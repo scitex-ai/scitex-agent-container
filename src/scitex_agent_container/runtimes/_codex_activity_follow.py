@@ -5,6 +5,10 @@ every agent that is most of the work of ``sac listen``, for an answer that a few
 new lines decide. :class:`CodexActivityFollower` keeps the reduction of each file
 and the place it has reached, and gives the answer the full replay would give.
 
+The full replay refuses a file of more than 64 MiB, because it would read all of
+it each time. This reader does not: such a file costs that once. Only a single
+record may not be longer.
+
 A file is read again from its start when it is another one, is shorter, has changed
 without growing, or when what was read of it is no longer what it was. For the last
 a sum of each block is kept. Every look compares two of them: the unfinished last
@@ -27,7 +31,6 @@ from pathlib import Path
 from typing import BinaryIO
 
 from ._codex_activity import (
-    MAX_ROLLOUT_BYTES,
     CodexActivityEarly,
     CodexActivityError,
     CodexActivityObservation,
@@ -38,7 +41,9 @@ from ._codex_activity import (
 __all__ = ["BYTES_PER_ROUND", "CodexActivityFollower", "CodexActivityUnfinished"]
 
 #: For all files together: after a start every history is new. About 3 s of work.
+#: The comparison of what was read before comes on top, up to 512 KiB for a file.
 BYTES_PER_ROUND = 256 * 1024 * 1024
+MAX_RECORD_BYTES = 64 * 1024 * 1024
 _BLOCK = 256 * 1024
 _BUFFER = 256 * 1024
 _IDLE_ROUNDS = 10
@@ -135,11 +140,6 @@ class CodexActivityFollower:
                 before = os.fstat(stream.fileno())
                 if (before.st_dev, before.st_ino) != expected_file_identity:
                     raise CodexActivityError("native activity source identity changed")
-                if before.st_size > MAX_ROLLOUT_BYTES:
-                    self._files.pop(key, None)
-                    raise CodexActivityError(
-                        "native activity source exceeds bounded replay"
-                    )
                 followed = self._files.get(key)
                 if followed is None or not followed.is_continued_by(stream, before):
                     followed = self._files[key] = _Followed(expected_thread_id)
@@ -172,7 +172,7 @@ class CodexActivityFollower:
         stream.seek(followed.offset)
         while followed.offset < followed.size:
             rest = followed.size - followed.offset
-            line = stream.readline(min(rest, max(self._left, 0)))
+            line = stream.readline(min(rest, max(self._left, 0), MAX_RECORD_BYTES))
             self._left -= len(line)
             if line.endswith(b"\n"):
                 followed.take(line, observed_at)
@@ -180,6 +180,9 @@ class CodexActivityFollower:
                 raise CodexActivityError(
                     "native activity source has an incomplete record"
                 )
+            elif len(line) == MAX_RECORD_BYTES:
+                followed.refused = "native activity source has an endless record"
+                raise CodexActivityError(followed.refused)
             elif self._left <= 0:
                 raise CodexActivityUnfinished(alone)
             else:

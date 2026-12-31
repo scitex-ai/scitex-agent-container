@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 
 from scitex_agent_container.runtimes._codex_activity import (
-    MAX_ROLLOUT_BYTES,
     CodexActivityError,
     read_codex_activity,
 )
 from scitex_agent_container.runtimes._codex_activity_follow import (
+    MAX_RECORD_BYTES,
     CodexActivityFollower,
 )
 
@@ -313,14 +313,57 @@ def test_a_history_that_is_refused_for_good_is_not_read_again(followed):
     assert count <= COMPARED
 
 
-def test_a_file_beyond_the_limit_is_refused_as_before(followed):
+@pytest.fixture
+def large(tmp_path):
+    """A rollout beyond what the full replay reads: 70 MB."""
+    path = tmp_path / "large.jsonl"
+    noise = _row("response_item", {"type": "message", "content": "x" * 1_000_000})
+    path.write_text(_meta() + _turn("task_started"))
+    _append(path, *[noise] * 70, _turn("task_complete", timestamp=20))
+    return path
+
+
+def test_the_full_replay_still_refuses_a_large_file(large):
     # Arrange
-    path, follower = followed
-    os.truncate(path, MAX_ROLLOUT_BYTES + 1)
+    path = large
     # Act
-    seen = _ask(follower.read, path)
+    seen = _ask(read_codex_activity, path)
     # Assert
-    assert seen == _ask(read_codex_activity, path)
+    assert "exceeds bounded replay" in seen
+
+
+def test_a_large_file_is_followed(large):
+    # Arrange
+    path = large
+    # Act
+    seen = _ask(CodexActivityFollower().read, path)
+    # Assert
+    assert (seen.turns_completed, seen.activity_at) == (1, 20)
+
+
+def test_a_large_file_is_read_in_rounds_of_the_bound(large):
+    # Arrange
+    follower = CodexActivityFollower(bytes_per_round=30_000_000)
+    counts = []
+    # Act
+    for _ in range(4):
+        follower.start_round()
+        counts.append(_bytes_read_by(lambda: _ask(follower.read, large)))
+    # Assert: three rounds to catch up, then nothing is new.
+    assert (
+        max(counts[:3]) < 30_000_000 + 512 * 1024 + COMPARED and counts[3] <= COMPARED
+    )
+
+
+def test_a_record_without_an_end_is_refused_and_not_read_for_ever(followed):
+    # Arrange: 65 MiB of zeros, as a broken disk can leave them.
+    path, follower = followed
+    os.truncate(path, path.stat().st_size + MAX_RECORD_BYTES + 1024 * 1024)
+    _ask(follower.read, path)
+    # Act
+    count = _bytes_read_by(lambda: _ask(follower.read, path))
+    # Assert
+    assert count <= COMPARED
 
 
 def test_what_nobody_asks_for_is_forgotten(followed):
