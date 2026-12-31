@@ -48,6 +48,10 @@ not). The servers start healthy and write nothing to stdout; the failure is a
 3. **Lazy-import** of the tool modules (`_mcp/server.py` imports them inside
    `_build_server()`, not at module load) so `import scitex_agent_container._mcp`
    stays cheap.
+   Since 2026-12-31 the stdio server goes further: `_mcp/_stdio_front.py` answers
+   `initialize` and the lists with kept answers of the real server, and `fastmcp`
+   is loaded at the first tool call. Only the first start after a change of the
+   code or of a library waits for that import, in a short-lived child.
 4. **Auto-heal boot self-check** — `sac mcp recover-connections` (`_mcp/_healthcheck.py`),
    run at boot via a `SessionStart` hook: logs the expected capability surface,
    detects failed critical MCPs via `claude mcp list`, and on failure alarms +
