@@ -16,6 +16,7 @@ from typing import Iterator, NamedTuple
 
 import pytest
 
+from scitex_agent_container._lifecycle._git_read import read_git
 from scitex_agent_container._lifecycle._git_status import open_changes
 from scitex_agent_container._lifecycle._worktree_policy import (
     WorktreePolicyError,
@@ -32,14 +33,16 @@ store, marker = pathlib.Path({store!r}), pathlib.Path({marker!r})
 marker.write_text("started")
 data = sys.stdin.buffer.read()
 how = sys.argv[1]
-if how == "lfs-clean":
+if how == "lfs-clean" and not data.startswith(b"version https://git-lfs"):
     name = hashlib.sha256(data).hexdigest()
     (store / name).write_bytes(data)
     text = "version https://git-lfs.github.com/spec/v1\\n"
     data = (text + f"oid sha256:{{name}}\\nsize {{len(data)}}\\n").encode()
-elif how == "lfs-smudge":
+elif how == "lfs-clean":
+    pass
+elif how == "lfs-smudge" and data.startswith(b"version https://git-lfs"):
     data = (store / data.split(b"sha256:")[1][:64].decode()).read_bytes()
-else:  # its own opposite
+elif how == "swap":  # its own opposite
     data = data.swapcase()
 sys.stdout.buffer.write(data)
 """
@@ -121,6 +124,17 @@ def _settle(repo: Path) -> None:
         if path.is_file():
             os.utime(path, (1_700_000_000, 1_700_000_000))
     _git(repo, "status")
+
+
+NO_LFS = ("-c", "filter.lfs.clean=", "-c", "filter.lfs.required=false")
+
+
+def _add_file_stored_without_lfs(repo: Path) -> None:
+    """Git calls it modified as soon as it looks into it, so only some tests have it."""
+    (repo / "raw.big").write_text("stored without lfs\n", encoding="utf-8")
+    os.utime(repo / "raw.big", (1_700_000_000, 1_700_000_000))
+    _git(repo, *NO_LFS, "add", "raw.big")
+    _git(repo, *NO_LFS, "commit", "-qm", "raw")
 
 
 def _touch(path: Path) -> None:
@@ -374,3 +388,176 @@ def test_file_of_the_real_git_lfs(tmp_path, change, expected):
     change(repo / "a.bin")
     # Assert
     assert open_changes(repo, timeout_s=10).changes == expected
+
+
+# Every combination of driver and state, beside what git says with and without the
+# filters. That way the table below is itself checked, not only our answer.
+
+
+def _stay(repo: Path, name: str) -> None:
+    pass
+
+
+def _touch_it(repo: Path, name: str) -> None:
+    _touch(repo / name)
+
+
+def _put_the_stored_bytes(repo: Path, name: str) -> None:
+    """What the index holds, as it is, without the way back through the filter."""
+    stored = subprocess.run(
+        ["git", "-C", str(repo), "cat-file", "blob", f"HEAD:{name}"],
+        check=True,
+        capture_output=True,
+    ).stdout
+    (repo / name).write_bytes(stored)
+    _touch(repo / name)
+
+
+def _change_it(repo: Path, name: str) -> None:
+    _other_bytes_of_the_same_size(repo / name)
+    _touch(repo / name)
+
+
+def _pointer_known_to_the_index(repo: Path, name: str) -> None:
+    """As after a checkout without the large files, then touched."""
+    _put_the_stored_bytes(repo, name)
+    _git(repo, "add", name)
+    os.utime(repo / name, (1_650_000_000, 1_650_000_000))
+
+
+LATER = (1_700_000_100, 1_700_000_100)
+
+
+def _newest_file(repo: Path, name: str) -> None:
+    """Newer than the others, and known to the index with that time."""
+    _git(repo, "config", "core.trustCtime", "false")
+    os.utime(repo / name, LATER)
+    _git(repo, *(NO_LFS if name == "raw.big" else ()), "status")
+
+
+def _same_marks_as_the_index(repo: Path, name: str) -> None:
+    """Only the age of the index can tell that the file may have been written."""
+    _newest_file(repo, name)
+    os.utime(repo / ".git" / "index", LATER)
+
+
+def _written_right_after_the_index(repo: Path, name: str) -> None:
+    _newest_file(repo, name)
+    _other_bytes_of_the_same_size(repo / name)
+    os.utime(repo / name, LATER)
+    os.utime(repo / ".git" / "index", LATER)
+
+
+CLEAN, MODIFIED, UNKNOWN = "clean", "modified", "cannot tell"
+TABLE = [
+    # file, state, git, git without filters, sac
+    ("plain.none", _stay, CLEAN, CLEAN, CLEAN),
+    ("plain.none", _touch_it, CLEAN, CLEAN, CLEAN),
+    ("plain.none", _put_the_stored_bytes, CLEAN, CLEAN, CLEAN),
+    ("plain.none", _change_it, MODIFIED, MODIFIED, MODIFIED),
+    ("plain.none", _same_marks_as_the_index, CLEAN, CLEAN, CLEAN),
+    ("plain.none", _written_right_after_the_index, MODIFIED, MODIFIED, MODIFIED),
+    ("lines.crlf", _stay, CLEAN, CLEAN, CLEAN),
+    ("lines.crlf", _touch_it, CLEAN, CLEAN, CLEAN),
+    # Another size than the index knows: git says modified without looking inside.
+    ("lines.crlf", _put_the_stored_bytes, MODIFIED, MODIFIED, MODIFIED),
+    ("lines.crlf", _change_it, MODIFIED, MODIFIED, MODIFIED),
+    ("lines.crlf", _same_marks_as_the_index, CLEAN, CLEAN, CLEAN),
+    ("lines.crlf", _written_right_after_the_index, MODIFIED, MODIFIED, MODIFIED),
+    ("data.big", _stay, CLEAN, CLEAN, CLEAN),
+    ("data.big", _touch_it, CLEAN, MODIFIED, CLEAN),
+    ("data.big", _put_the_stored_bytes, MODIFIED, MODIFIED, MODIFIED),
+    # git-lfs takes a pointer in the checkout as it is; the stand-in does as well.
+    ("data.big", _pointer_known_to_the_index, CLEAN, CLEAN, CLEAN),
+    ("data.big", _change_it, MODIFIED, MODIFIED, MODIFIED),
+    ("data.big", _same_marks_as_the_index, CLEAN, MODIFIED, CLEAN),
+    ("data.big", _written_right_after_the_index, MODIFIED, MODIFIED, MODIFIED),
+    # Under LFS by its name, and stored before LFS was there.
+    ("raw.big", _stay, CLEAN, CLEAN, CLEAN),
+    ("raw.big", _touch_it, MODIFIED, CLEAN, MODIFIED),
+    ("raw.big", _put_the_stored_bytes, MODIFIED, CLEAN, MODIFIED),
+    ("raw.big", _change_it, MODIFIED, MODIFIED, MODIFIED),
+    ("raw.big", _same_marks_as_the_index, MODIFIED, CLEAN, MODIFIED),
+    ("raw.big", _written_right_after_the_index, MODIFIED, MODIFIED, MODIFIED),
+    ("word.swap", _stay, CLEAN, CLEAN, CLEAN),
+    ("word.swap", _touch_it, CLEAN, MODIFIED, UNKNOWN),
+    ("word.swap", _put_the_stored_bytes, MODIFIED, CLEAN, UNKNOWN),
+    ("word.swap", _change_it, MODIFIED, MODIFIED, UNKNOWN),
+    ("word.swap", _same_marks_as_the_index, CLEAN, MODIFIED, UNKNOWN),
+    ("word.swap", _written_right_after_the_index, MODIFIED, MODIFIED, UNKNOWN),
+]
+
+
+@pytest.mark.parametrize("name, state, git, without, sac", TABLE)
+def test_every_combination(filtered, name, state, git, without, sac):
+    # Arrange
+    repo = filtered.repo
+    if name == "raw.big":
+        _add_file_stored_without_lfs(repo)
+    state(repo, name)
+    filtered.marker.unlink(missing_ok=True)
+    # Act
+    found = open_changes(repo, timeout_s=10)
+    ran = filtered.sac_ran_it()
+    # Assert: git itself comes last, because it renews the index
+    emptied = read_git(repo, "status", "--porcelain=v1", timeout_s=10).stdout.decode()
+    plain = _git(repo, "--no-optional-locks", "status", "--porcelain=v1")
+    ours = UNKNOWN if found.unknown else MODIFIED if found.changes else CLEAN
+    says = {True: MODIFIED, False: CLEAN}
+    assert (says[bool(plain)], says[bool(emptied)], ours, ran) == (
+        git,
+        without,
+        sac,
+        False,
+    )
+
+
+def test_start_refuses_stored_bytes_under_another_filter(filtered):
+    # Arrange: git without the filter calls this clean, git with it modified
+    _put_the_stored_bytes(filtered.repo, "word.swap")
+    # Act
+    error = _start(filtered)
+    # Assert
+    assert ("without running filter 'swap'" in error, filtered.sac_ran_it()) == (
+        True,
+        False,
+    )
+
+
+def test_staged_change_stays_beside_an_unknown_file(filtered):
+    # Arrange
+    (filtered.repo / "word.swap").write_text("Staged\n", encoding="utf-8")
+    _git(filtered.repo, "add", "word.swap")
+    filtered.marker.unlink(missing_ok=True)
+    _touch(filtered.repo / "word.swap")
+    # Act
+    found = _look(filtered)
+    # Assert
+    assert found == (("M  word.swap",), (("word.swap", "swap"),), False)
+
+
+def test_way_out_works_within_the_second_of_the_index(filtered):
+    # Arrange: a fresh file and a fresh index, which git cannot tell apart
+    repo = filtered.repo
+    (repo / "fresh.swap").write_text("Fresh\n", encoding="utf-8")
+    _git(repo, "add", "fresh.swap")
+    _git(repo, "commit", "-qm", "fresh")
+    os.utime(repo / "fresh.swap")
+    now = (repo / "fresh.swap").stat().st_mtime_ns
+    while os.stat(repo / ".git" / "index").st_mtime_ns // 10**9 <= now // 10**9:
+        _git(repo, "status")  # what the message says, until the second is over
+    # Act
+    error = _start(filtered)
+    # Assert
+    assert error == ""
+
+
+def test_file_outside_the_asked_paths_is_not_judged(filtered):
+    # Arrange
+    _touch(filtered.repo / "word.swap")
+    # Act
+    found = open_changes(
+        filtered.repo, "--", ".", ":(exclude)word.swap", timeout_s=10
+    )
+    # Assert
+    assert (found.changes, found.unknown) == ((), ())

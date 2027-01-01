@@ -107,6 +107,8 @@ def _hooks(repo: Path, trap: Trap) -> None:
 
 
 TRAPS = [_fsmonitor, _clean, _process, _external_diff, _textconv, _hooks]
+#: A touched file under one of these cannot be judged, so the start is refused.
+FILTERS = [_clean, _process]
 Set = Callable[[Path, Trap], None]
 
 
@@ -205,6 +207,17 @@ def test_environment_cannot_point_git_elsewhere(repo, tmp_path):
 # The same traps in the way of a start and of an approval.
 
 
+def _refused(config: AgentConfig) -> bool:
+    """Whether the start stops because only a filter could judge a file."""
+    try:
+        enforce_task_worktree_policy(config)
+    except WorktreePolicyError as exc:
+        if "without running filter" not in str(exc):
+            raise
+        return True
+    return False
+
+
 @pytest.fixture
 def started(repo: Path, tmp_path: Path) -> Iterator[tuple[Path, Path]]:
     """Main checkout and the agent's worktree after the first start."""
@@ -231,9 +244,9 @@ def test_start_starts_no_program_of_the_checkout(started, trap, set_trap: Set):
     _touch(linked)
     trap.marker.unlink(missing_ok=True)
     # Act
-    enforce_task_worktree_policy(AgentConfig(name=AGENT, workdir=str(repo)))
+    refused = _refused(AgentConfig(name=AGENT, workdir=str(repo)))
     # Assert
-    assert trap.started() is False
+    assert (refused, trap.started()) == (set_trap in FILTERS, False)
 
 
 @pytest.mark.parametrize("set_trap", TRAPS)
@@ -246,9 +259,9 @@ def test_adopting_an_unowned_worktree_starts_no_program(started, trap, set_trap:
     _touch(linked)
     trap.marker.unlink(missing_ok=True)
     # Act
-    enforce_task_worktree_policy(AgentConfig(name="another", workdir=str(linked)))
+    refused = _refused(AgentConfig(name="another", workdir=str(linked)))
     # Assert
-    assert trap.started() is False
+    assert (refused, trap.started()) == (set_trap in FILTERS, False)
 
 
 @pytest.mark.parametrize("set_trap", TRAPS)
@@ -296,9 +309,9 @@ def test_settings_of_a_submodule_start_nothing(with_submodule, trap, set_trap: S
     _touch(library)
     trap.marker.unlink(missing_ok=True)
     # Act
-    enforce_task_worktree_policy(AgentConfig(name="fresh", workdir=str(repo)))
+    refused = _refused(AgentConfig(name="fresh", workdir=str(repo)))
     # Assert
-    assert trap.started() is False
+    assert (refused, trap.started()) == (set_trap in FILTERS, False)
 
 
 def test_open_change_in_a_submodule_still_counts_as_dirty(with_submodule):
