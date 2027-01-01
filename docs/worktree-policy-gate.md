@@ -60,13 +60,28 @@ refreshes the runtime identity in that record. The agent may have changed to
 another topic branch since the last start, in a worktree that SAC made as well
 as in one that `spec.workdir` names: SAC starts with the worktree as it is and
 records the branch that is checked out. Agent, repository and worktree must
-still match. The record also holds a random token that SAC keeps in git's own
-folder for that worktree (`.git/worktrees/NAME/sac-worktree-id`), so another
-worktree that was moved to the same path is refused. Records from before the
-token get it at the next start: on the recorded branch or the one SAC made as
-before, on another branch only if git's log shows that this worktree was
-created on SAC's branch. For a worktree that `spec.workdir` names, a
-replacement counts as unowned: accepted clean, refused dirty.
+still match. The record also holds a random token,
+which SAC keeps in two more places: in git's own folder for that worktree
+(`.git/worktrees/NAME/sac-worktree-id`) and in the checkout (`.sac-worktree-id`,
+hidden from `git status` by a line in `.git/info/exclude`). All three must be
+equal, so another worktree at the same path is refused, also after
+`git worktree repair`. A token file that is a link, not a plain file, holds
+something else or is tracked by git is refused. `git clean -x` deletes the token;
+the next start then asks for the approval below.
+
+A record from before the token gets it once, at the next start, if git's files
+prove the worktree: its name, a log that begins on the branch SAC made, and a
+`.git` file that nobody wrote again since the creation. Otherwise the start is
+refused, and a person or the operating agent approves the folder:
+
+```
+sac agents restore-worktree NAME --expected-tip $(git -C WORKTREE rev-parse HEAD)
+sac agents restore-worktree NAME --expected-tip COMMIT --yes --receipt-sha256 SHA
+```
+
+The first command shows branch, commit and open changes; the second approves
+exactly that. Both leave the files of the agent as they are.
+
 A protected branch is refused, and so is a detached HEAD, because
 commits made there belong to no branch.
 

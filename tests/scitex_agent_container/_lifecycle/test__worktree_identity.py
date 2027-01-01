@@ -11,11 +11,14 @@ from typing import Iterator, NamedTuple
 import pytest
 
 from scitex_agent_container._lifecycle._worktree_identity import (
+    CHECKOUT_FILE,
     ID_FILE,
+    UnsafeToken,
+    bind,
     branch_at_creation,
-    ensure_id,
     points_back,
     read_id,
+    read_checkout_id,
 )
 from scitex_agent_container._lifecycle._worktree_policy import (
     WorktreePolicyError,
@@ -113,6 +116,7 @@ def _make_old_record(made: Made) -> None:
     record.pop("git_dir", None)
     made.owner.write_text(json.dumps(record), encoding="utf-8")
     (_admin(made.linked) / ID_FILE).unlink(missing_ok=True)
+    (made.linked / CHECKOUT_FILE).unlink(missing_ok=True)
 
 
 def _foreign(made: Made) -> Path:
@@ -151,7 +155,30 @@ def _make_anew_under_the_same_name(made: Made, tmp_path: Path) -> None:
     _git(made.linked, "switch", "-q", "fix/new")
 
 
-REPLACE = [_move_in_and_repair, _move_in_with_git, _make_anew_under_the_same_name]
+def _move_and_plain_repair(made: Made, tmp_path: Path) -> None:
+    """Git has two records for the path now and may repair either one."""
+    _move_in_by_hand(made, tmp_path)
+    (made.linked / "untracked.txt").write_text("foreign work\n", encoding="utf-8")
+    _git(made.repo, "worktree", "repair", str(made.linked))
+
+
+def _move_and_repair_into_the_agents_record(made: Made, tmp_path: Path) -> None:
+    """The foreign folder ends up on the agent's own record in git."""
+    _move_in_by_hand(made, tmp_path)
+    (made.linked / "untracked.txt").write_text("foreign work\n", encoding="utf-8")
+    _git(made.repo, "worktree", "prune")  # drops the record of the foreign one
+    _git(made.repo, "worktree", "repair")
+    if _admin(made.linked).name != made.linked.name:
+        raise AssertionError("the fixture did not reach the state it is for")
+
+
+REPLACE = [
+    _move_in_and_repair,
+    _move_in_with_git,
+    _make_anew_under_the_same_name,
+    _move_and_plain_repair,
+    _move_and_repair_into_the_agents_record,
+]
 
 
 @pytest.mark.parametrize("replace", [_move_in_by_hand, *REPLACE])
@@ -236,29 +263,6 @@ def test_old_record_on_another_branch_is_refused_when_the_log_is_gone(made):
     assert "nothing proves" in error
 
 
-def test_the_way_out_of_a_missing_proof_works(made):
-    # Arrange: the message says to write the branch into the record
-    _make_old_record(made)
-    _git(made.linked, "switch", "-q", "-c", "fix/next-topic")
-    (_admin(made.linked) / "logs" / "HEAD").write_text("", encoding="utf-8")
-    record = {**json.loads(made.owner.read_text()), "branch": "fix/next-topic"}
-    made.owner.write_text(json.dumps(record), encoding="utf-8")
-    # Act
-    error = _start_error(made.repo)
-    # Assert
-    assert error == ""
-
-
-def test_old_record_on_the_recorded_branch_starts_without_a_log(made):
-    # Arrange
-    _make_old_record(made)
-    (_admin(made.linked) / "logs" / "HEAD").unlink()
-    # Act
-    config = _start(made.repo)
-    # Assert
-    assert config.workdir == str(made.linked)
-
-
 def test_old_record_gets_the_token_of_its_worktree(made):
     # Arrange
     _make_old_record(made)
@@ -266,8 +270,9 @@ def test_old_record_gets_the_token_of_its_worktree(made):
     _start(made.repo)
     # Assert
     record = json.loads(made.owner.read_text())
-    assert (record["worktree_id"], record["git_dir"]) == (
+    assert (record["worktree_id"], record["worktree_id"], record["git_dir"]) == (
         read_id(_admin(made.linked)),
+        read_checkout_id(made.linked),
         str(_admin(made.linked)),
     )
 
@@ -288,23 +293,18 @@ def test_dry_run_on_an_old_record_writes_nothing(made):
     # Arrange
     _make_old_record(made)
     _git(made.linked, "switch", "-q", "-c", "fix/next-topic")
-    before = made.owner.read_bytes()
+    exclude = made.repo / ".git" / "info" / "exclude"
+    exclude.write_text("# mine\n", encoding="utf-8")
+    before = (made.owner.read_bytes(), exclude.read_bytes(), False, False)
     # Act
     _start(made.repo, provision=False)
     # Assert
-    assert (made.owner.read_bytes(), (_admin(made.linked) / ID_FILE).exists()) == (
-        before,
-        False,
-    )
-
-
-def test_token_does_not_appear_in_the_checkout(made):
-    # Arrange
-    linked = made.linked
-    # Act
-    status = _git(linked, "status", "--porcelain", "--ignored")
-    # Assert
-    assert status == ""
+    assert (
+        made.owner.read_bytes(),
+        exclude.read_bytes(),
+        (_admin(made.linked) / ID_FILE).exists(),
+        (made.linked / CHECKOUT_FILE).exists(),
+    ) == before
 
 
 def test_start_works_after_git_cleaned_up(made):
@@ -356,42 +356,6 @@ def replaced_explicit(repo: Path) -> Path:
     return linked
 
 
-def test_clean_replacement_of_a_named_worktree_is_adopted(replaced_explicit):
-    # Arrange
-    linked = replaced_explicit
-    # Act
-    config = _start(linked)
-    # Assert
-    assert config._worktree_plan.worktree_id == read_id(_admin(linked))
-
-
-def test_dirty_replacement_of_a_named_worktree_is_refused(replaced_explicit):
-    # Arrange
-    (replaced_explicit / "new.txt").write_text("not ours\n", encoding="utf-8")
-    # Act
-    error = _start_error(replaced_explicit)
-    # Assert
-    assert "is dirty; refusing adoption" in error
-
-
-def test_ensure_id_keeps_the_first_token(tmp_path):
-    # Arrange
-    first = ensure_id(tmp_path)
-    # Act
-    second = ensure_id(tmp_path)
-    # Assert
-    assert second == first
-
-
-def test_damaged_token_is_no_token(tmp_path):
-    # Arrange
-    (tmp_path / ID_FILE).write_text("cut off", encoding="utf-8")
-    # Act
-    value = read_id(tmp_path)
-    # Assert
-    assert value == ""
-
-
 def test_relative_record_of_git_points_back(tmp_path):
     # Arrange: the form that `worktree.useRelativePaths` writes
     admin = tmp_path / "repo/.git/worktrees/x"
@@ -416,3 +380,307 @@ def test_branch_at_creation_is_unknown_when_the_beginning_expired(tmp_path):
     branch = branch_at_creation(tmp_path)
     # Assert
     assert branch == ""
+
+
+def test_old_record_on_the_branch_of_sac_refuses_a_repaired_folder(made, tmp_path):
+    # Arrange: git itself says "branch of sac, worktree of sac" for the foreign one
+    _make_old_record(made)
+    _move_and_repair_into_the_agents_record(made, tmp_path)
+    # Act
+    error = _start_error(made.repo)
+    # Assert
+    assert "was written again after the creation" in error
+
+
+def test_old_record_on_another_branch_refuses_a_repaired_folder(made, tmp_path):
+    # Arrange
+    _make_old_record(made)
+    _git(made.linked, "switch", "-q", "-c", "fix/next-topic")
+    _move_and_repair_into_the_agents_record(made, tmp_path)
+    # Act
+    error = _start_error(made.repo)
+    # Assert
+    assert "was written again after the creation" in error
+
+
+def test_foreign_untracked_file_survives_the_refusal(made, tmp_path):
+    # Arrange
+    _move_and_repair_into_the_agents_record(made, tmp_path)
+    # Act
+    _start_error(made.repo)
+    # Assert
+    assert (made.linked / "untracked.txt").read_text() == "foreign work\n"
+
+
+@pytest.mark.parametrize("provision", [True, False])
+def test_missing_token_in_the_checkout_is_refused(made, provision):
+    # Arrange: for example after `git clean -fdx`
+    (made.linked / CHECKOUT_FILE).unlink()
+    # Act
+    with pytest.raises(WorktreePolicyError) as caught:
+        _start(made.repo, provision=provision)
+    # Assert
+    assert f"sac agents restore-worktree {AGENT}" in str(caught.value)
+
+
+def test_different_token_in_the_checkout_is_refused(made):
+    # Arrange
+    (made.linked / CHECKOUT_FILE).write_text("0" * 32 + "\n", encoding="utf-8")
+    # Act
+    error = _start_error(made.repo)
+    # Assert
+    assert "another worktree stands at" in error
+
+
+def _as_link(path: Path) -> None:
+    path.rename(path.with_name("kept"))
+    path.symlink_to("kept")
+
+
+def _as_hard_link(path: Path) -> None:
+    os.link(path, path.parent.parent / "second-name")
+
+
+def _as_folder(path: Path) -> None:
+    path.unlink()
+    path.mkdir()
+
+
+def _as_pipe(path: Path) -> None:
+    path.unlink()
+    os.mkfifo(path)
+
+
+def _as_other_text(path: Path) -> None:
+    path.write_text("notes of the agent\n", encoding="utf-8")
+
+
+SPOIL = [_as_link, _as_hard_link, _as_folder, _as_pipe, _as_other_text]
+
+
+@pytest.mark.parametrize("spoil", SPOIL)
+def test_token_file_that_is_not_a_plain_token_is_refused(made, spoil):
+    # Arrange
+    spoil(made.linked / CHECKOUT_FILE)
+    # Act
+    error = _start_error(made.repo)
+    # Assert
+    assert CHECKOUT_FILE in error and "move it away" in error
+
+
+def test_token_file_tracked_by_git_is_refused(made):
+    # Arrange
+    _git(made.linked, "add", "-f", CHECKOUT_FILE)
+    # Act
+    error = _start_error(made.repo)
+    # Assert
+    assert "tracked by git" in error and "rm --cached" in error
+
+
+def test_status_of_the_agent_stays_clean(made):
+    # Arrange
+    linked = made.linked
+    # Act
+    status = _git(linked, "status", "--porcelain", "--untracked-files=all")
+    # Assert
+    assert (status, (linked / CHECKOUT_FILE).is_file()) == ("", True)
+
+
+def test_exclude_keeps_its_lines_and_gets_one_more(made):
+    # Arrange: a last line without a line break, as an editor can leave it
+    _make_old_record(made)
+    exclude = made.repo / ".git" / "info" / "exclude"
+    exclude.write_text("mine", encoding="utf-8")
+    # Act
+    _start(made.repo)
+    _start(made.repo)
+    # Assert
+    assert exclude.read_text().splitlines() == ["mine", f"/{CHECKOUT_FILE}"]
+
+
+def test_marking_leaves_unfinished_work_as_it_is(made):
+    # Arrange
+    _make_old_record(made)
+    _git(made.linked, "switch", "-q", "-c", "fix/next-topic")
+    (made.linked / "tracked.txt").write_text("staged\n", encoding="utf-8")
+    _git(made.linked, "add", "tracked.txt")
+    (made.linked / "tracked.txt").write_text("unstaged\n", encoding="utf-8")
+    (made.linked / "new.txt").write_text("new\n", encoding="utf-8")
+    paths = [
+        made.linked / "tracked.txt",
+        made.linked / "new.txt",
+        _admin(made.linked) / "index",
+    ]
+    before = [path.read_bytes() for path in paths]
+    # Act
+    _start(made.repo)
+    # Assert
+    assert [path.read_bytes() for path in paths] == before
+
+
+# The explicit approval: `sac agents restore-worktree` on a folder that is there.
+
+
+def _approve(made: Made, **changes) -> dict:
+    """Look at the receipt, then apply exactly that one."""
+    config = AgentConfig(name=AGENT, workdir=str(made.repo))
+    tip = changes.get("tip") or _git(made.linked, "rev-parse", "HEAD")
+    seen = restore_owned_task_worktree(config, expected_tip=tip)
+    if changes.get("between"):
+        changes["between"]()
+    return restore_owned_task_worktree(
+        config, expected_tip=tip, apply=True, receipt_sha256=seen["receipt_sha256"]
+    )
+
+
+def test_start_works_after_the_approval(made, tmp_path):
+    # Arrange
+    _move_and_repair_into_the_agents_record(made, tmp_path)
+    _approve(made)
+    # Act
+    error = _start_error(made.repo)
+    # Assert
+    assert error == ""
+
+
+def test_old_record_without_a_log_starts_after_the_approval(made):
+    # Arrange
+    _make_old_record(made)
+    _git(made.linked, "switch", "-q", "-c", "fix/next-topic")
+    (_admin(made.linked) / "logs" / "HEAD").write_text("", encoding="utf-8")
+    _approve(made)
+    # Act
+    config = _start(made.repo)
+    # Assert
+    assert config._worktree_plan.branch == "fix/next-topic"
+
+
+def test_receipt_shows_what_lies_in_the_folder(made, tmp_path):
+    # Arrange
+    _move_and_repair_into_the_agents_record(made, tmp_path)
+    config = AgentConfig(name=AGENT, workdir=str(made.repo))
+    tip = _git(made.linked, "rev-parse", "HEAD")
+    # Act
+    receipt = restore_owned_task_worktree(config, expected_tip=tip)["receipt"]
+    # Assert
+    assert (receipt["operation"], receipt["changes"]) == (
+        "approve-present-worktree",
+        ["?? untracked.txt"],
+    )
+
+
+def test_looking_at_the_receipt_approves_nothing(made, tmp_path):
+    # Arrange
+    _move_and_repair_into_the_agents_record(made, tmp_path)
+    config = AgentConfig(name=AGENT, workdir=str(made.repo))
+    tip = _git(made.linked, "rev-parse", "HEAD")
+    restore_owned_task_worktree(config, expected_tip=tip)
+    # Act
+    error = _start_error(made.repo)
+    # Assert
+    assert "another worktree stands at" in error
+
+
+def _approval_error(made: Made, **changes) -> str:
+    try:
+        _approve(made, **changes)
+    except WorktreePolicyError as exc:
+        return str(exc)
+    return ""
+
+
+def test_approval_refuses_a_folder_that_changed_since_the_look(made):
+    # Arrange
+    (made.linked / CHECKOUT_FILE).unlink()
+    late = made.linked / "late.txt"
+    # Act
+    error = _approval_error(made, between=lambda: late.write_text("x"))
+    # Assert
+    assert "changed since review" in error
+
+
+def test_approval_refuses_another_commit(made):
+    # Arrange
+    (made.linked / CHECKOUT_FILE).unlink()
+    # Act
+    error = _approval_error(made, tip="1" * 40)
+    # Assert
+    assert "expected commit" in error
+
+
+def test_approval_refuses_the_record_of_another_agent(made):
+    # Arrange
+    record = {**json.loads(made.owner.read_text()), "agent": "somebody-else"}
+    made.owner.write_text(json.dumps(record), encoding="utf-8")
+    # Act
+    error = _approval_error(made)
+    # Assert
+    assert "somebody-else" in error
+
+
+@pytest.mark.parametrize("spoil", SPOIL)
+def test_approval_does_not_replace_a_file_that_is_no_token(made, spoil):
+    # Arrange
+    spoil(made.linked / CHECKOUT_FILE)
+    # Act
+    error = _approval_error(made)
+    # Assert
+    assert "move it away" in error
+
+
+def test_replacement_of_a_worktree_named_by_the_spec_is_refused(replaced_explicit):
+    # Arrange
+    linked = replaced_explicit
+    # Act
+    error = _start_error(linked)
+    # Assert
+    assert f"sac agents restore-worktree {AGENT}" in error
+
+
+def test_old_record_of_a_worktree_named_by_the_spec_starts(repo):
+    # Arrange: git's name of it differs from the folder, as after a move
+    linked = repo / ".worktrees" / "named"
+    _git(repo, "worktree", "add", "-q", "-b", "fix/one", str(repo / ".worktrees/old"))
+    _git(repo, "worktree", "move", str(repo / ".worktrees/old"), str(linked))
+    plan = _start(linked)._worktree_plan
+    _make_old_record(Made(repo, linked, Path(plan.owner_file), plan.branch))
+    (linked / "work.txt").write_text("unfinished\n", encoding="utf-8")
+    # Act
+    error = _start_error(linked)
+    # Assert
+    assert error == ""
+
+
+def test_old_record_of_a_named_worktree_refuses_a_repaired_folder(repo, tmp_path):
+    # Arrange
+    linked = repo / ".worktrees" / "named"
+    _git(repo, "worktree", "add", "-q", "-b", "fix/one", str(linked))
+    plan = _start(linked)._worktree_plan
+    made = Made(repo, linked, Path(plan.owner_file), plan.branch)
+    _make_old_record(made)
+    _move_and_repair_into_the_agents_record(made, tmp_path)
+    # Act
+    error = _start_error(linked)
+    # Assert
+    assert "was written again after the creation" in error
+
+
+def test_damaged_token_is_not_read_as_missing(tmp_path):
+    # Arrange
+    (tmp_path / ID_FILE).write_text("cut off", encoding="utf-8")
+    # Act
+    # Assert
+    with pytest.raises(UnsafeToken):
+        read_id(tmp_path)
+
+
+def test_bind_writes_the_same_token_in_both_places(made):
+    # Arrange
+    token = "a" * 32
+    # Act
+    bind(_admin(made.linked), made.linked, token)
+    # Assert
+    assert (read_id(_admin(made.linked)), read_checkout_id(made.linked)) == (
+        token,
+        token,
+    )

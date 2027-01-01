@@ -1,5 +1,8 @@
 """Restore an absent owned checkout without changing its retained identity.
 
+When the folder is there but a start refuses it, because nothing proves that it is
+the agent's own, the same two steps (look, then apply that receipt) approve it.
+
 Neutral policy approves the exact shape. SAC compares review receipts, invokes
 normal Git worktree add, and verifies preserved primary/owner/branch state.
 It neither launches an agent nor adopts, rewrites, or deletes ownership.
@@ -15,10 +18,11 @@ import stat
 from pathlib import Path
 from typing import Any
 
-from ._worktree_identity import write_id
+from ._worktree_identity import CHECKOUT_FILE, new_id, points_back
 from ._worktree_policy import (
     WorktreePolicyError,
     _admin_dir,
+    _bind,
     _dispatch,
     _git,
     _owner_path,
@@ -26,6 +30,8 @@ from ._worktree_policy import (
     _recorded_id,
     _sha256,
     _text,
+    _tokens,
+    _write_owner,
 )
 
 
@@ -136,6 +142,62 @@ def _verify(receipt, cli, timeout_s):
         )
 
 
+def _present_worktree(config, record, expected_tip) -> dict[str, Any]:
+    """What a person approves when they say: this folder is the agent's own."""
+    repo = Path(_text(record, "repo_root"))
+    target = Path(_text(record, "worktree"))
+    if record.get("agent") != str(config.name):
+        raise WorktreePolicyError(
+            f"the ownership record belongs to {record.get('agent')!r}, "
+            f"not to {str(config.name)!r}"
+        )
+    if str(Path(config.workdir).expanduser().absolute()) not in {
+        str(repo),
+        str(target),
+    }:
+        raise WorktreePolicyError(
+            "configured workdir differs from the recorded repository and owned checkout"
+        )
+    admin = _admin_dir(target)
+    common = (admin / _git(target, "rev-parse", "--git-common-dir").stdout.strip()).resolve()
+    expected = (repo / _git(repo, "rev-parse", "--git-common-dir").stdout.strip()).resolve()
+    if common != expected or admin == common or not points_back(admin, target):
+        raise WorktreePolicyError(
+            f"{target} is not a linked worktree of {repo} that git knows under this path"
+        )
+    _tokens(target, admin)  # refuses a file that is no token or is tracked
+    head = _git(target, "rev-parse", "HEAD").stdout.strip()
+    if head != expected_tip:
+        raise WorktreePolicyError(
+            f"{target} is at {head}, not at the expected commit {expected_tip}"
+        )
+    owner_file = _owner_path(config).absolute()
+    status = _git(
+        target,
+        "--no-optional-locks",
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=all",
+        "--",
+        ".",
+        f":(exclude){CHECKOUT_FILE}",
+    ).stdout
+    return {
+        "operation": "approve-present-worktree",
+        "agent": str(config.name),
+        "repo_root": str(repo),
+        "worktree": str(target),
+        "git_dir": str(admin),
+        "branch": _git(target, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
+        "recorded_branch": record.get("branch"),
+        "expected_tip": head,
+        "changes": status.splitlines(),
+        "owner_file": str(owner_file),
+        "owner_sha256": hashlib.sha256(owner_file.read_bytes()).hexdigest(),
+        "reason": "the folder stays as it is; only the token and the record are written",
+    }
+
+
 def restore_owned_task_worktree(
     config: Any,
     *,
@@ -157,7 +219,12 @@ def restore_owned_task_worktree(
     cli = Path(cli_path).expanduser() if cli_path else None
     if apply and not receipt_sha256:
         raise WorktreePolicyError("apply requires the exact dry-run receipt SHA256")
-    approval = _approval(config, expected_tip, cli, timeout_s)
+    owner = _read_owner(_owner_path(config))
+    present = owner is not None and (Path(_text(owner, "worktree")) / ".git").is_file()
+    if present:
+        approval = _present_worktree(config, owner, expected_tip)
+    else:
+        approval = _approval(config, expected_tip, cli, timeout_s)
     digest = _digest(approval)
     if apply and digest != receipt_sha256:
         raise WorktreePolicyError(
@@ -170,6 +237,15 @@ def restore_owned_task_worktree(
         "verified": False,
     }
     if not apply:
+        return result
+    if present:
+        token = new_id()
+        _bind(Path(approval["git_dir"]), Path(approval["worktree"]), token)
+        named = {"branch": approval["branch"], "git_dir": approval["git_dir"]}
+        _write_owner(
+            Path(approval["owner_file"]), {**owner, **named, "worktree_id": token}
+        )
+        result["verified"] = True
         return result
     lock_path = Path(approval["owner_file"]).with_name("worktree-restore.lock")
     try:
@@ -202,7 +278,8 @@ def restore_owned_task_worktree(
         # The approved restore is the same worktree for the next start.
         recorded = _recorded_id(_read_owner(Path(approval["owner_file"])))
         if recorded:
-            write_id(_admin_dir(Path(approval["worktree"])), recorded)
+            target = Path(approval["worktree"])
+            _bind(_admin_dir(target), target, recorded)
     result["verified"] = True
     return result
 

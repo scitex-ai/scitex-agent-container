@@ -23,10 +23,15 @@ import scitex_logging as slogging
 
 from .._runtime_paths import runtime_base_dir
 from ._worktree_identity import (
+    CHECKOUT_FILE,
+    UnsafeToken,
+    bind,
     branch_at_creation,
-    ensure_id,
+    new_id,
     points_back,
+    read_checkout_id,
     read_id,
+    rewritten_since_creation,
 )
 from ._worktree_policy_engine import WorktreePolicyError
 from ._worktree_policy_engine import invoke as _engine_invoke
@@ -487,17 +492,107 @@ def _admin_dir(worktree: Path) -> Path:
     return Path(found).resolve()
 
 
-def _with_identity(plan: WorktreePlan) -> WorktreePlan:
-    """The plan with the token of its worktree. Writes the token when missing."""
-    admin = _admin_dir(Path(plan.resolved_workdir))
-    try:
-        token = ensure_id(admin)
-    except OSError as exc:
+def _tokens(worktree: Path, admin: Path) -> tuple[str, str]:
+    """The token in git's own folder and the one in the checkout."""
+    if _git(worktree, "ls-files", "--", CHECKOUT_FILE).stdout.strip():
         raise WorktreePolicyError(
-            f"cannot mark worktree {plan.resolved_workdir} in {admin}: {exc}. "
-            "Make that folder writable, then start again"
+            f"{worktree / CHECKOUT_FILE} is tracked by git, so it proves nothing: "
+            "every checkout of that commit has it. Run "
+            f"`git -C {worktree} rm --cached {CHECKOUT_FILE}`, then start again"
+        )
+    try:
+        return read_id(admin), read_checkout_id(worktree)
+    except UnsafeToken as exc:
+        raise WorktreePolicyError(
+            f"{exc}. Look at it and move it away, then start again; the message of "
+            "that start names the next step"
         ) from exc
+
+
+def _bind(admin: Path, worktree: Path, token: str) -> None:
+    try:
+        bind(admin, worktree, token)
+    except (OSError, UnsafeToken) as exc:
+        raise WorktreePolicyError(
+            f"cannot mark worktree {worktree} ({admin}): {exc}. "
+            "Make both folders writable, then start again"
+        ) from exc
+
+
+def _with_identity(plan: WorktreePlan) -> WorktreePlan:
+    """The plan with the token of its worktree. Writes the token when missing.
+
+    Only for a worktree that the caller has accepted.
+    """
+    worktree = Path(plan.resolved_workdir)
+    admin = _admin_dir(worktree)
+    in_git, in_checkout = _tokens(worktree, admin)
+    token = in_git if in_git and in_checkout in ("", in_git) else new_id()
+    _bind(admin, worktree, token)
     return replace(plan, git_dir=str(admin), worktree_id=token)
+
+
+def _how_to_approve(plan: WorktreePlan) -> str:
+    agent = Path(plan.owner_file).parent.name
+    target = plan.resolved_workdir
+    return (
+        f"Look at what {target} holds. If it is the agent's own, run `sac agents "
+        f"restore-worktree {agent} --expected-tip $(git -C {target} rev-parse HEAD)` "
+        "and approve the receipt with --yes --receipt-sha256. Otherwise move it "
+        "back to where it belongs and run `git worktree prune`. Then start again"
+    )
+
+
+def _assert_same_worktree(
+    plan: WorktreePlan, owner: Mapping[str, Any], *, made: str
+) -> None:
+    """Refuse when the worktree at the path is not the one of the owner record.
+
+    ``made`` is the branch SAC made it on, ``""`` for one that the spec names.
+    """
+    target = Path(plan.resolved_workdir)
+    admin = _admin_dir(target)
+    in_git, in_checkout = _tokens(target, admin)
+    recorded = _recorded_id(owner)
+    if recorded:
+        wrong = [
+            f"the token in {place} is {'missing' if not token else 'another one'}"
+            for place, token in ((admin, in_git), (target, in_checkout))
+            if token != recorded
+        ]
+        if wrong:
+            raise WorktreePolicyError(
+                f"another worktree stands at {target} than the one that "
+                f"{plan.owner_file} records: {' and '.join(wrong)}. "
+                + _how_to_approve(plan)
+            )
+    if not points_back(admin, target):
+        raise WorktreePolicyError(
+            f"git knows the worktree at {target} ({admin}) under another path. If "
+            "it is the agent's own, run "
+            f"`git -C {plan.primary_repo_root or plan.repo_root} worktree repair "
+            f"{target}`; otherwise move it back to where it belongs. Then start again"
+        )
+    if recorded:
+        return
+    # A record from before the token: accepted once, if git's files prove it.
+    doubts = []
+    if in_checkout and in_checkout != in_git:
+        doubts.append("it carries the token of another worktree")
+    if rewritten_since_creation(admin, target):
+        doubts.append(f"{target / '.git'} was written again after the creation")
+    if made:
+        if admin.name != target.name:
+            doubts.append(f"git keeps it in {admin}")
+        if branch_at_creation(admin) != made:
+            doubts.append(f"git's log does not show that it was created on {made}")
+    elif admin.name != target.name and plan.branch != owner.get("branch"):
+        doubts.append(f"git keeps it in {admin} and it is on another branch")
+    if doubts:
+        raise WorktreePolicyError(
+            f"nothing proves that the worktree at {target} is the one the agent had: "
+            f"{'; '.join(doubts)}. " + _how_to_approve(plan)
+        )
 
 
 def _recorded_id(owner: Mapping[str, Any] | None) -> str:
@@ -542,60 +637,29 @@ def _as_checked_out(
         )
     branch = _text(found, "branch")
     made = f"feature/{Path(target).name}"  # folder and branch are made as a pair
-    admin = _admin_dir(Path(target))
-    recorded_id = _recorded_id(owner)
-    if recorded_id and read_id(admin) != recorded_id:
-        raise WorktreePolicyError(
-            f"another worktree stands at {target}: {admin} is not the one that "
-            f"{plan.owner_file} records. Move it back to where it belongs, run "
-            f"`git -C {plan.repo_root} worktree prune`, then start again. If it is "
-            'the agent\'s own, take "worktree_id" out of that record and write '
-            f'"branch": "{branch}" there, then start again'
-        )
-    if not points_back(admin, Path(target)):
-        raise WorktreePolicyError(
-            f"git knows the worktree at {target} ({admin}) under another path. If "
-            "it is the agent's own, run "
-            f"`git -C {plan.repo_root} worktree repair {target}`; otherwise move it "
-            "back to where it belongs. Then start again"
-        )
-    if branch == made:
-        return plan
     if branch == "HEAD":
         raise WorktreePolicyError(
             f"owned worktree {target} has no branch checked out (detached HEAD), "
             "so new commits would belong to no branch. Finish or abort a rebase "
             f"there, or run `git -C {target} switch -c fix/NAME`, then start again"
         )
-    try:
-        _dispatch(
-            cli,
-            ["assert-context", "--repo", target, "--intent", "edit"],
-            timeout_s=timeout_s,
-            authority_branch=authority_branch,
-        )
-    except WorktreePolicyError as exc:
-        raise WorktreePolicyError(
-            f"owned worktree {target} is on branch {branch!r}: {exc}. Change to a "
-            f"topic branch there, for example `git -C {target} switch -c fix/NAME`, "
-            "then start again"
-        ) from exc
-    # A record from before the token. On the recorded branch it is accepted as it
-    # always was; on another one only if git shows that this very worktree was
-    # created under sac's name and on sac's branch.
-    if (
-        owner is not None
-        and not recorded_id
-        and branch != owner.get("branch")
-        and (admin.name, branch_at_creation(admin)) != (Path(target).name, made)
-    ):
-        raise WorktreePolicyError(
-            f"nothing proves that the worktree at {target}, on branch {branch!r}, is "
-            f"the one sac made on {made}: git keeps it in {admin}, and its log does "
-            "not begin on that branch. If it is the agent's own, write "
-            f'"branch": "{branch}" into {plan.owner_file}; otherwise move it away '
-            f"and run `git -C {plan.repo_root} worktree prune`. Then start again"
-        )
+    if branch != made:
+        try:
+            _dispatch(
+                cli,
+                ["assert-context", "--repo", target, "--intent", "edit"],
+                timeout_s=timeout_s,
+                authority_branch=authority_branch,
+            )
+        except WorktreePolicyError as exc:
+            raise WorktreePolicyError(
+                f"owned worktree {target} is on branch {branch!r}: {exc}. Change to a "
+                f"topic branch there, for example `git -C {target} switch -c "
+                "fix/NAME`, then start again"
+            ) from exc
+    _assert_same_worktree(plan, owner or {}, made=made)
+    if branch == made:
+        return plan
     if log:
         logger.info(
             "worktree %s is on branch %s, not on %s; starting with it as it is",
@@ -659,16 +723,13 @@ def plan_task_worktree(
             primary_repo_root=primary_repo_root,
             owner_repo_root=owner_repo_root,
         )
-        # Another worktree at the recorded path is as good as an unowned one.
-        recorded_id = _recorded_id(owner)
-        unowned = owner is None or (
-            recorded_id != "" and read_id(_admin_dir(authored)) != recorded_id
-        )
-        if unowned and _dirty(authored):
+        if owner is None and _dirty(authored):
             raise WorktreePolicyError(
                 f"unowned linked worktree {authored} is dirty; refusing adoption"
             )
         _assert_owner(config, plan, allow_missing=owner is None)
+        if owner is not None:
+            _assert_same_worktree(plan, owner, made="")
         if provision:
             plan = _with_identity(plan)
             _write_owner(Path(plan.owner_file), _owner_record(config, plan))
