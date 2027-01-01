@@ -157,6 +157,9 @@ image (`%environment`), `HOME` is `/home/agent`, and the gateway sets
 `HTTPS_PROXY`/`HTTP_PROXY`. Every other caller variable is dropped and its
 NAME recorded. apptainer itself starts with a minimal process env.
 
+`$HOME` is new at every run. What must last between runs (an AI's memory,
+a cache) goes into a `--bind` of its own, for example `DIR:/memory:rw`.
+
 **Output:** the command's stdout/stderr are **tee'd** — streamed to sac's
 stdout/stderr as they arrive AND written to `<run_dir>/out/stdout.log` /
 `stderr.log` (kept under both `--after` modes). sac's own lines go to stderr
