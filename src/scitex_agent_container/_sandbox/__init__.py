@@ -34,6 +34,12 @@ from ._run import (
     finalize_run,
     prepare_run_dir,
 )
+from ._show import (
+    in_memory_argv,
+    no_log_files,
+    runs_in_memory,
+    show_in_memory_run,
+)
 from ._spec import SandboxSpec, parse_sandbox
 
 __all__ = [
@@ -47,13 +53,17 @@ __all__ = [
     "end_run",
     "filter_env",
     "finalize_run",
+    "in_memory_argv",
     "is_sandboxed",
     "netgw_wrap",
     "parse_sandbox",
     "prepare_run_dir",
+    "no_log_files",
     "run_flags",
+    "runs_in_memory",
     "sandbox_flags",
     "seal_profile_env",
+    "show_in_memory_run",
     "supervised_argv",
     "validate_sandbox_config",
 ]

@@ -178,7 +178,7 @@ def agent_start(
 
     # Nested apptainer launches are unsupported: broker them to the host,
     # which checks spawn authority and records lineage. Dry-run stays local.
-    from .._sandbox import admit_sealed_run
+    from .._sandbox import admit_sealed_run, runs_in_memory
     from ..runtimes._tui_session_support import state_dir_for_config
     from ._in_sif_broker import is_in_sif, maybe_broker_in_sif_spawn
 
@@ -188,6 +188,18 @@ def agent_start(
     admit_sealed_run(
         config, state_dir=state_dir_for_config(config) if starts_here else None
     )
+    if dry_run and runs_in_memory(config):
+        # Every further step of a start can write, be it a log line, a port or
+        # a folder. This one shows the command and ends.
+        from ._show_in_memory import show_start
+
+        return show_start(
+            config,
+            engine_override=engine_override,
+            session_override=session_override,
+            resume_id_override=resume_id_override,
+            check_worktree=runtime_factory is None,
+        )
     audit()
     registry = registry or Registry()
 

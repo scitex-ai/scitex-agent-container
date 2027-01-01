@@ -38,6 +38,8 @@ function, which opens the folder, asks the kernel which mount that open folder i
 same open folder; anything else is refused. Only Claude Code with `claude.token_file`, `to_home_layers: []` and
 `mcp_servers: {}` may use it. `sac agents explain` and `--dry-run` write neither file. Every way to start or to show
 a sealed agent begins with the same check (`admit_sealed_run`); when it refuses, no file has been written.
+For a run in memory, `--dry-run` and `explain` prepare no home and write no file at all: they print the command, with
+its secret values masked.
 Once as root: `mount -t tmpfs -o noswap,size=4g,mode=700,uid=1000,gid=1000 tmpfs /dev/shm/sac-runs`.
 
 **`tools`** is required for Claude Code and refused for every other harness.

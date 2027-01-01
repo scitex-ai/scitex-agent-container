@@ -4,13 +4,19 @@ Each entry meets each definition that may not run. Afterwards every folder,
 file and link of the workspace, the state and the runtime folder must be what
 it was. The token file named in the definition does not exist: an entry that
 reads the sign-in before it refuses fails with another message.
+
+A definition that may run is shown by each dry entry, and that too leaves every
+file as it was, in a home that an earlier start prepared.
 """
 
 from __future__ import annotations
 
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -228,3 +234,103 @@ def test_a_refused_place_leaves_every_folder_as_it_was(place, name, case):
     before, after = _refused(STARTS[name], config, path, place, word)
     # Assert
     assert after == before
+
+
+def _checkout(work: Path) -> None:
+    """A clean repository whose index is out of date: ``git status`` renews it."""
+    git = ["git", "-C", str(work), "-c", "user.name=t", "-c", "user.email=t@e.invalid"]
+    subprocess.run([*git, "init", "-q", "-b", "develop"], check=True)
+    (work / "a.md").write_text("a\n")
+    subprocess.run([*git, "add", "a.md"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "start"], check=True)
+    os.utime(work / "a.md", (1, 1))
+
+
+def _command(*args: str) -> None:
+    """``sac`` as a program of its own, so that its log files count too."""
+    done = subprocess.run(
+        [sys.executable, "-m", "scitex_agent_container", *args],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    sys.stderr.write(done.stdout + done.stderr)
+
+
+#: Entries that only show: each gives the text it shows, or prints it.
+DRY = {
+    **{name: SHOWS[name] for name in SHOWS if "dry" in name or "explain" in name},
+    "the command, --dry-run": (
+        lambda c, p: _command("agents", "start", str(p), "--dry-run")
+    ),
+    "the command, explain": lambda c, p: _command("agents", "explain", "sealed"),
+}
+
+
+@pytest.fixture
+def prepared(place, env_save_restore):
+    """A definition that may run, and the home an earlier start left behind."""
+    top, _shm = place
+    _checkout(top / "work")
+    path = _definition(
+        place, {"apptainer": {"env": {"A_TOKEN": VALUE, "A_PLAIN": "shown"}}}
+    )
+    token = top / "no-such-token"  # now there is one
+    token.write_text(VALUE)
+    token.chmod(0o600)
+    agents = top / "home" / ".scitex" / "agent-container" / "agents"
+    agents.mkdir(parents=True)
+    (agents / "sealed").symlink_to(path.parent)
+    config = load_config(str(path))
+    files = {
+        ".mcp.json": f'{{"mcpServers": {{"a": {{"env": {{"A_KEY": "{VALUE}"}}}}}}}}',
+        ".env": f"A_KEY={VALUE}\n",
+        ".claude/.credentials.json": f'{{"token": "{VALUE}"}}',
+        ".claude/settings.json": "{}",
+        ".claude.json": "{}",
+        ".hermes/auth.json": f'{{"token": "{VALUE}"}}',
+        ".hermes/.env": f"A_KEY={VALUE}\n",
+        ".codex/auth.json": f'{{"token": "{VALUE}"}}',
+    }
+    # The program looks in its own runtime folder, the rest in that of the tests.
+    for state in (state_dir_for_config(config), top / "rt" / "sealed"):
+        for name, text in files.items():
+            (state / "home" / name).parent.mkdir(parents=True, exist_ok=True)
+            (state / "home" / name).write_text(text)
+    # What the first ``sac`` of a new user makes before it knows any definition.
+    for name in ("logging/runtime", "dev"):
+        (top / "home" / ".scitex" / name).mkdir(parents=True)
+    (top / "home/.scitex/dev/hosts.yaml").write_text("hosts: []\n")
+    for day in (date.today(), date.today() + timedelta(days=1)):
+        (top / f"home/.scitex/logging/runtime/scitex-{day}.log").touch()
+    (top / "tmp").mkdir()
+    env_save_restore.set("TMPDIR", str(top / "tmp"))
+    kept, tempfile.tempdir = tempfile.tempdir, None
+    yield config, path, (*place, state_dir_for_config(config).parent)
+    tempfile.tempdir = kept
+
+
+def _contents(*roots: Path) -> dict[str, bytes]:
+    return {str(f): f.read_bytes() for r in roots for f in r.rglob("*") if f.is_file()}
+
+
+@pytest.mark.parametrize("name", DRY)
+def test_showing_a_valid_definition_writes_no_file(prepared, name):
+    # Arrange
+    config, path, roots = prepared
+    before = (_everything(*roots), _contents(*roots))
+    # Act
+    DRY[name](config, path)
+    # Assert
+    assert (_everything(*roots), _contents(*roots)) == before
+
+
+@pytest.mark.parametrize("name", [n for n in DRY if "short" not in n])
+def test_showing_a_valid_definition_shows_it_without_a_secret(prepared, capfd, name):
+    # Arrange
+    config, path, _roots = prepared
+    # Act
+    text = str(DRY[name](config, path)) + "".join(capfd.readouterr())
+    # Assert
+    assert ("A_PLAIN=shown" in text, VALUE in text) == (True, False)

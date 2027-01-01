@@ -6,6 +6,8 @@ in the kernel's form, because only root can mount a tmpfs with ``noswap``.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import shutil
 import subprocess
@@ -411,22 +413,23 @@ def dry(tmp_path, shm):
 
 def test_a_tui_dry_run_never_writes_the_sign_in(dry, tmp_path, shm):
     # Arrange
-    runtime = TuiSessionRuntime()
     state = state_dir_for_config(dry)
     # Act
-    done = runtime.start(dry, dry_run=True)
+    shown = _render("dry run", dry)
     # Assert
-    assert done is True
-    assert "secret-env/apptainer.env" in (state / "apptainer_run.argv.txt").read_text()
+    assert "secret-env/apptainer.env" in shown
     assert _holders(tmp_path, shm, state) == [str(tmp_path / "token")]
-    assert not (state / "secret-env").exists()
+    assert not state.exists()
 
 
 def _render(way, config):
     """Show ``config`` the way ``--dry-run`` or ``sac agents explain`` does."""
     if way == "dry run":
-        assert TuiSessionRuntime().start(config, dry_run=True) is True
-        return (state_dir_for_config(config) / "apptainer_run.argv.txt").read_text()
+        printed = io.StringIO()
+        with contextlib.redirect_stderr(printed):
+            assert TuiSessionRuntime().start(config, dry_run=True) is True
+        record = state_dir_for_config(config) / "apptainer_run.argv.txt"
+        return record.read_text() if config.sandbox is None else printed.getvalue()
     return "\n".join(_argv_for(config))
 
 

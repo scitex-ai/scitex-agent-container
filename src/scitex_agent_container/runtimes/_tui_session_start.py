@@ -59,11 +59,17 @@ class TuiSessionStartMixin:
         returns ``False`` so ``agent_start`` surfaces the real boot failure.
         """
         del no_preflight, foreground, one_shot
-        from .._sandbox import admit_sealed_run
+        from .._sandbox import (
+            admit_sealed_run,
+            runs_in_memory,
+            show_in_memory_run,
+        )
 
         admit_sealed_run(
             config, state_dir=None if dry_run else state_dir_for_config(config)
         )
+        if dry_run and runs_in_memory(config):
+            return show_in_memory_run(config)
         self._dry_run = dry_run  # the argv builder then writes no sign-in
         name = session_name_for(config)
         live_now = [

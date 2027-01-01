@@ -134,10 +134,12 @@ def build_run_argv(
     # refusal too. A sealed agent gets NO fleet-default binds / env, no
     # host quota-cache bind, a private network and a per-run writable layer
     # (see scitex_agent_container._sandbox).
-    from .._sandbox import is_sandboxed, validate_sandbox_config
+    from .._sandbox import is_sandboxed, runs_in_memory, validate_sandbox_config
 
     sealed = is_sandboxed(config)
     validate_sandbox_config(config)
+    # Shown only, and it may leave nothing on a disk: not even an empty folder.
+    writes = write_secrets or not runs_in_memory(config)
 
     argv: list[str] = ["apptainer", "exec"]
     argv += compute_iso_prepend(config)
@@ -145,7 +147,8 @@ def build_run_argv(
     # materialises here (see _to_home.py) so SDK $HOME/.claude/
     # discovery works without manual operator config.
     home_host = state_dir.expanduser() / "home"
-    home_host.mkdir(parents=True, exist_ok=True)
+    if writes:
+        home_host.mkdir(parents=True, exist_ok=True)
 
     # Overlay precondition — idempotent, fail-loud, form-agnostic.
     # Apptainer CREATES `<overlay>/upper` + `<overlay>/work`, but it
@@ -160,7 +163,8 @@ def build_run_argv(
     # agent was therefore STILLBORN. Provision it EXPLICITLY here — the one
     # choke point every apptainer launch (SDK + TUI) passes through — reading
     # BOTH raw_args spellings. See _apptainer_overlay.
-    ensure_overlay_dirs(config)
+    if writes:
+        ensure_overlay_dirs(config)
 
     # Relaxed-overlay double-bind fix: when a directory overlay
     # materialises the to_home tree into the overlay upper-home, THAT
@@ -326,7 +330,7 @@ def build_run_argv(
         if ":" in bs:
             _, _, rest = bs.partition(":")
             dst = rest.split(":", 1)[0]
-            if dst.startswith("/home/agent/"):
+            if writes and dst.startswith("/home/agent/"):
                 rel = dst[len("/home/agent/") :]
                 (home_backing / rel).mkdir(parents=True, exist_ok=True)
         argv += ["--bind", bs]
@@ -381,7 +385,7 @@ def build_run_argv(
     # access: capsule. See _apptainer_nested (verified in sac-scitex.sif).
     from ._apptainer_nested import nested_build_flags
 
-    argv += nested_build_flags(config, state_dir)
+    argv += nested_build_flags(config, state_dir, write=writes)
 
     # Anthropic-auth argv — emits the backend wiring (env + creds
     # bind). Branches internally on whether spec.claude.provider is

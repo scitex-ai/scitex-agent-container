@@ -62,12 +62,13 @@ from __future__ import annotations
 from pathlib import Path
 
 
-def nested_build_flags(config, state_dir: Path) -> list[str]:
+def nested_build_flags(config, state_dir: Path, *, write: bool = True) -> list[str]:
     """Return the nested-build enabling flags, or ``[]`` when off.
 
     No-op unless ``spec.apptainer.nested_build`` is true. Raises
     :class:`FileNotFoundError` (fail-loud) when nested_build is requested
-    but the host has no ``/dev/fuse``.
+    but the host has no ``/dev/fuse``. ``write=False`` only names the empty
+    file that masks the two id lists.
     """
     ap = getattr(config, "apptainer", None)
     if ap is None or not getattr(ap, "nested_build", False):
@@ -88,9 +89,9 @@ def nested_build_flags(config, state_dir: Path) -> list[str]:
     # + fakeroot-command build path (no setuid newuidmap). Lives in the
     # per-agent state dir so it never collides across agents.
     nb_dir = state_dir.expanduser() / "nested-build"
-    nb_dir.mkdir(parents=True, exist_ok=True)
     empty = nb_dir / "empty"
-    if not empty.exists():
+    if write and not empty.exists():
+        nb_dir.mkdir(parents=True, exist_ok=True)
         empty.touch()
 
     return [

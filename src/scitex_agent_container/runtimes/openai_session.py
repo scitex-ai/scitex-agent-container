@@ -165,9 +165,15 @@ class OpenAISessionRuntime(RuntimeBase):
           * No CLAUDE.md setup.
           * No F-CS8 warning.
         """
-        from .._sandbox import admit_sealed_run
+        from .._sandbox import (
+            admit_sealed_run,
+            runs_in_memory,
+            show_in_memory_run,
+        )
 
         admit_sealed_run(config, state_dir=None if dry_run else self._state_dir(config))
+        if dry_run and runs_in_memory(config):
+            return show_in_memory_run(config)
 
         # Operator directive 12870 (lead a2a b58dd5d3): emit the legacy
         # ``runtime: apptainer`` deprecation HERE (real start path), not

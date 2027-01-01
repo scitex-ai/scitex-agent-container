@@ -186,9 +186,15 @@ class ApptainerContainerRuntime(RuntimeBase):
         one_shot: bool = False,
     ) -> bool:
         del no_preflight
-        from .._sandbox import admit_sealed_run
+        from .._sandbox import (
+            admit_sealed_run,
+            runs_in_memory,
+            show_in_memory_run,
+        )
 
         admit_sealed_run(config, state_dir=None if dry_run else self._state_dir(config))
+        if dry_run and runs_in_memory(config):
+            return show_in_memory_run(config)
         from ._memory_scope import stated_limits
 
         # The definition is refused when it is loaded; this holds for a harness

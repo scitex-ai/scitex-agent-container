@@ -39,7 +39,6 @@ def _cache_path() -> Path | None:
     try:
         root = os.environ.get("SCITEX_DIR") or (Path.home() / ".scitex")
         d = Path(root).expanduser() / "agent-container" / "runtime"
-        d.mkdir(parents=True, exist_ok=True)
         return d / "spec-parse-cache.pkl"
     except Exception:
         return None
@@ -78,6 +77,7 @@ def _store_all(entries: dict) -> None:
         p = _cache_path()
         if p is None:
             return
+        p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(".pkl.tmp")
         with open(tmp, "wb") as f:
             pickle.dump({"v": _CACHE_VERSION, "entries": entries}, f, protocol=4)

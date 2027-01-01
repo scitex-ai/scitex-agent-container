@@ -10,11 +10,12 @@ reality. Resolution honours the project-over-user cascade (a repo's
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import click
 
-from .._logging import get_logger
+from .._logging import get_logger, write_stream
 from .._state._meta.secrets import _SECRET_ENV  # noqa: F401 (re-exported, back-compat)
 from .._state._meta.secrets import _redact_env_entry as _redact
 from ..config import AgentConfig, load_config
@@ -138,6 +139,10 @@ def _argv_for(config: AgentConfig) -> list[str]:
     than failing, so ``explain`` works anywhere.
     """
     from .._lifecycle._runtime_select import _get_runtime
+    from .._sandbox import in_memory_argv, runs_in_memory
+
+    if runs_in_memory(config):
+        return in_memory_argv(config)
 
     runtime = _get_runtime(config)
 
@@ -386,6 +391,11 @@ def _delegation_line(config: AgentConfig) -> str:
 def _a2a_line(config: AgentConfig, *, port_reader=None) -> str:
     """Render configured intent beside the durable resolved bridge port."""
     from .._lifecycle._status import _a2a_status
+    from .._sandbox import runs_in_memory
+
+    if runs_in_memory(config):  # the store of the claims is not opened
+        asked = getattr(config.a2a, "port", None)
+        return f"A2A port: configured={asked or 'none'}; resolved=not looked up"
 
     status = _a2a_status(config.name, config, port_reader=port_reader)
     configured = status["configured_port"]
@@ -432,7 +442,7 @@ def render_plan_summary(config: AgentConfig, *, spec_path: Path | None = None) -
 
 def render_plan(config: AgentConfig, *, spec_path: Path | None = None) -> str:
     """Return the human-readable effective launch plan for ``config``."""
-    from .._sandbox import admit_sealed_run
+    from .._sandbox import admit_sealed_run, runs_in_memory
 
     admit_sealed_run(config)
     policy_lines = _worktree_policy_lines(config)
@@ -511,6 +521,15 @@ def render_plan(config: AgentConfig, *, spec_path: Path | None = None) -> str:
             lines.append(
                 f"  [{idx}] {len(n)} chars / {n.count(chr(10)) + 1} lines{tag}"
             )
+
+    if runs_in_memory(config):
+        # What follows is read back from a home built in the temp folder.
+        lines.append("")
+        lines.append(
+            "Hooks, instruction sections and settings: not shown for a run in "
+            "memory; they would have to be written to a file first."
+        )
+        return "\n".join(lines)
 
     # Hooks + instruction sections that materialize into the agent's $HOME —
     # the part that used to be invisible. Read back from a throwaway
@@ -626,4 +645,13 @@ def explain(name: str) -> None:
             "~/.scitex/agent-container/agents/). Run `sac agents list`."
         )
     config = load_config(str(spec))
-    get_logger(__name__).info(render_plan(config, spec_path=spec))
+    from ._helpers._no_log_files import no_log_files_for
+
+    no_log_files_for(config)
+    plan = render_plan(config, spec_path=spec)
+    from .._sandbox import runs_in_memory
+
+    if runs_in_memory(config):
+        write_stream(plan, sys.stderr)
+        return
+    get_logger(__name__).info(plan)

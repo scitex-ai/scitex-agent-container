@@ -21,6 +21,7 @@ from ..._logging import get_logger, render_rich, write_stream
 from ..._state._store_not_ready import not_ready_message
 from ...config import load_config
 from ...config._host import resolve_hostname
+from .._helpers._no_log_files import no_log_files_for
 from ._common import _local_host_names, _singleton_skip_reason
 
 
@@ -69,6 +70,8 @@ def run_bulk_path(
         # bulk-safe behavior)
         try:
             config = load_config(yaml_path)
+            if dry_run:
+                no_log_files_for(config)
             skip = _singleton_skip_reason(
                 config, current_host, local_names=local_names
             )

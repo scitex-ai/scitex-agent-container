@@ -261,7 +261,8 @@ def _write_owner(path: Path, record: Mapping[str, Any]) -> None:
 
 
 def _dirty(repo: Path) -> list[str]:
-    output = _git(repo, "status", "--porcelain=v1").stdout
+    # Without the option, ``status`` also rewrites the index of the checkout.
+    output = _git(repo, "--no-optional-locks", "status", "--porcelain=v1").stdout
     return [
         line
         for line in output.splitlines()
