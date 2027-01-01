@@ -159,6 +159,11 @@ _VERBATIM_SECRET_BASENAMES = frozenset({".envrc"})
 # accepted as a layer source but never plain-copied.
 _CASCADE_DEPLOYED_BASENAMES = frozenset({"settings.json", "settings.local.json"})
 
+# Every file of a to_home layer that sac fills with secret values.
+_SECRET_BASENAMES = (
+    _TIGHT_PERM_BASENAMES | _VERBATIM_SECRET_BASENAMES | _MCP_MERGE_BASENAMES
+)
+
 # Path-resolution helpers (``resolve_to_home_dir`` /
 # ``resolve_baseline_to_home_dir`` / ``_user_baseline_to_home_dir`` /
 # ``settings_layer_dirs`` / ``_spec_dir``) + their env/dir-name constants live
@@ -231,7 +236,9 @@ def materialize_to_home(spec_dir: Path, workspace_home: Path) -> None:
     )
 
 
-def deploy_to_home(config: AgentConfig, workspace_home: str) -> None:
+def deploy_to_home(
+    config: AgentConfig, workspace_home: str, *, write_secrets: bool = True
+) -> None:
     """``AgentConfig``-driven entrypoint for to_home materialization.
 
     Two-pass overlay:
@@ -247,6 +254,10 @@ def deploy_to_home(config: AgentConfig, workspace_home: str) -> None:
     to text files. Symlinks are dereference-copied to real content; the
     runtime never auto-reads host state. No-op when neither the baseline
     nor the per-agent to_home resolves.
+
+    ``write_secrets=False`` (``sac agents explain``, into a throwaway folder):
+    the files sac puts secret values into (``.env``, ``.envrc``, ``.mcp.json``)
+    are left out, and no ``.envrc`` is run.
     """
     layers = materialization_layer_dirs(config)
     contributing_layers = [(name, path) for name, path in layers if path is not None]
@@ -285,9 +296,41 @@ def deploy_to_home(config: AgentConfig, workspace_home: str) -> None:
             dest,
             config=config,
             composed_dsts=composed_dsts,
+            skip=frozenset() if write_secrets else _SECRET_BASENAMES,
         )
     for _drift_line in snapshot_drift(_command_source_pairs(dest)):
         logger.warning("to_home: %s", _drift_line)
+    if write_secrets:
+        _deploy_secrets(config, dest, layers)
+    # settings.json CASCADE (same precedence order as .envrc): deep-merge each
+    # layer's .claude/settings.json into dest, raising on a cross-layer scalar
+    # conflict (ADR-0018). The walk SKIPS settings.json so this is the single
+    # writer. setup_settings_json later folds SAC's managed keys on top.
+    settings_provenance = deploy_settings_cascade(dest, settings_layer_dirs(config))
+    # ...then record WHICH layer armed each hook, to runtime (not to the home
+    # we just wrote). The deployed settings.json is the flattened result, so it
+    # cannot answer "where is this hook coming from?" — the origin only exists
+    # here, while the cascade is still un-flattened. Best-effort by design: an
+    # observability file must never be the reason a deploy fails.
+    write_hook_manifest(getattr(config, "name", "") or "unknown", settings_provenance)
+    # HOST DEEP-MERGE (developer agents only). For a FULL-DEVELOPER agent
+    # (metadata.labels.group==developer, or group-unset + a developer role),
+    # overlay the host operator's ~/.claude/{commands,skills,hooks} as per-file
+    # ABSOLUTE symlinks ON TOP of the agent layers just materialized — union,
+    # agent layer wins, host-session hooks deny-listed. Runs LAST so the walk's
+    # symlink-deref has already happened (our links are kept as symlinks) and
+    # the agent-layer real files exist for the agent-layer-wins check. A
+    # capsule/solitary agent is a no-op (no host bleed). The boot self-check
+    # re-materializes from scratch and fails loud on residual drift — never
+    # serves a stale/partial host view. See :mod:`_host_merge`.
+    _apply_host_merge_with_drift_guard(config, dest)
+    write_prompt_projection_manifest(config, dest, prompt_sources_before)
+
+
+def _deploy_secrets(
+    config: AgentConfig, dest: Path, layers: list[tuple[str, Path | None]]
+) -> None:
+    """Resolve the agent's secret values into ``dest/.env``."""
     # .envrc CASCADE (lowest → highest precedence): user-level shared baseline
     # → the spec's _shared baseline → the agent's workdir (the project's OWN
     # .envrc, e.g. ~/proj/<project>/.envrc) → the per-agent to_home. Each
@@ -354,29 +397,6 @@ def deploy_to_home(config: AgentConfig, workspace_home: str) -> None:
     # would reproduce the failure (you find out at PR time). Missing token
     # => LOUD warning naming `gh pr create`; never fatal, value never logged.
     ensure_github_token(config, dest)
-    # settings.json CASCADE (same precedence order as .envrc): deep-merge each
-    # layer's .claude/settings.json into dest, raising on a cross-layer scalar
-    # conflict (ADR-0018). The walk SKIPS settings.json so this is the single
-    # writer. setup_settings_json later folds SAC's managed keys on top.
-    settings_provenance = deploy_settings_cascade(dest, settings_layer_dirs(config))
-    # ...then record WHICH layer armed each hook, to runtime (not to the home
-    # we just wrote). The deployed settings.json is the flattened result, so it
-    # cannot answer "where is this hook coming from?" — the origin only exists
-    # here, while the cascade is still un-flattened. Best-effort by design: an
-    # observability file must never be the reason a deploy fails.
-    write_hook_manifest(getattr(config, "name", "") or "unknown", settings_provenance)
-    # HOST DEEP-MERGE (developer agents only). For a FULL-DEVELOPER agent
-    # (metadata.labels.group==developer, or group-unset + a developer role),
-    # overlay the host operator's ~/.claude/{commands,skills,hooks} as per-file
-    # ABSOLUTE symlinks ON TOP of the agent layers just materialized — union,
-    # agent layer wins, host-session hooks deny-listed. Runs LAST so the walk's
-    # symlink-deref has already happened (our links are kept as symlinks) and
-    # the agent-layer real files exist for the agent-layer-wins check. A
-    # capsule/solitary agent is a no-op (no host bleed). The boot self-check
-    # re-materializes from scratch and fails loud on residual drift — never
-    # serves a stale/partial host view. See :mod:`_host_merge`.
-    _apply_host_merge_with_drift_guard(config, dest)
-    write_prompt_projection_manifest(config, dest, prompt_sources_before)
 
 
 def _command_source_pairs(dest: Path) -> list[tuple[Path, Path]]:
@@ -445,6 +465,7 @@ def _walk_and_apply(
     *,
     config: AgentConfig | None,
     composed_dsts: set[Path] | None = None,
+    skip: frozenset[str] = frozenset(),
 ) -> None:
     """Recursively replicate ``src_dir`` under ``dst_dir``.
 
@@ -459,6 +480,8 @@ def _walk_and_apply(
     content lands.
     """
     for child in sorted(src_dir.iterdir()):
+        if child.name in skip:
+            continue
         rel = child.relative_to(src_root)
         dst = dst_dir / child.name
 
@@ -474,7 +497,12 @@ def _walk_and_apply(
         if child.is_dir():
             dst.mkdir(parents=True, exist_ok=True)
             _walk_and_apply(
-                src_root, child, dst, config=config, composed_dsts=composed_dsts
+                src_root,
+                child,
+                dst,
+                config=config,
+                composed_dsts=composed_dsts,
+                skip=skip,
             )
             continue
 

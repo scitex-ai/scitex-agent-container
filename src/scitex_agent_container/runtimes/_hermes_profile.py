@@ -170,6 +170,7 @@ def _sac_profile_env(
     servers: dict[str, dict[str, Any]],
     *,
     state_dir: Path | None = None,
+    stage_token: bool = True,
 ) -> dict[str, str]:
     has_sac = any(
         name in {"sac", "scitex-agent-container"}
@@ -194,12 +195,18 @@ def _sac_profile_env(
         "SAC_NAME": config.name,
     }
     # Per-agent caller credential beside the host-wide bearer (see
-    # _listen.agent_tokens). STAGED only: the profile is also materialised by
-    # dry-run paths, so the real launch gate is what activates it.
+    # _listen.agent_tokens). STAGED only; the real launch gate activates it.
+    # A dry run stages nothing: a start beside it may be using the same file.
     if state_dir is not None:
-        from .._listen.agent_tokens import AGENT_TOKEN_ENV, stage_agent_token
+        from .._listen.agent_tokens import (
+            AGENT_TOKEN_ENV,
+            NOT_STAGED,
+            stage_agent_token,
+        )
 
-        env[AGENT_TOKEN_ENV] = stage_agent_token(state_dir)
+        env[AGENT_TOKEN_ENV] = (
+            stage_agent_token(state_dir) if stage_token else NOT_STAGED
+        )
     return env
 
 
@@ -457,9 +464,16 @@ def materialize_hermes_profile(
 
 
 def materialize_hermes_tui_profile(
-    config: AgentConfig, *, state_dir: Path, deploy_home: bool = True
+    config: AgentConfig,
+    *,
+    state_dir: Path,
+    deploy_home: bool = True,
+    stage_token: bool = True,
 ) -> list[Path]:
-    """Write the isolated profile consumed by an official Hermes TUI."""
+    """Write the isolated profile consumed by an official Hermes TUI.
+
+    ``stage_token=False`` (a dry run) makes no token for ``sac listen``.
+    """
     state_dir.mkdir(parents=True, exist_ok=True)
     ensure_api_key(state_dir)
     home = state_dir / "home"
@@ -518,7 +532,9 @@ def materialize_hermes_tui_profile(
     materialize_project_pgpass(config, home_backings=targets, servers=servers)
     profile_env = {
         plan.endpoint.auth_env: provider_key,
-        **_sac_profile_env(config, servers, state_dir=state_dir),
+        **_sac_profile_env(
+            config, servers, state_dir=state_dir, stage_token=stage_token
+        ),
         **cct_env,
         # CCT rail: Hermes resolves tool-child env through the profile
         # secret scope, which is built from <HERMES_HOME>/.env — i.e. THIS

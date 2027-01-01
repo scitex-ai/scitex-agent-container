@@ -45,7 +45,6 @@ def _cache_path() -> Path | None:
     try:
         root = os.environ.get("SCITEX_DIR") or (Path.home() / ".scitex")
         d = Path(root).expanduser() / "agent-container" / "runtime"
-        d.mkdir(parents=True, exist_ok=True)
         return d / "spec-parse-cache.pkl"
     except Exception:
         return None
@@ -118,6 +117,7 @@ def _store_all(entries: dict) -> None:
         p = _cache_path()
         if p is None:
             return
+        p.parent.mkdir(parents=True, exist_ok=True)
         # mkstemp: 0600 from the first byte, and a name of its own per writer.
         fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=p.name + ".")
         try:

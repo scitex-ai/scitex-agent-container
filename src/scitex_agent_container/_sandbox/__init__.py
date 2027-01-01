@@ -27,17 +27,25 @@ from ._env_policy import (
 )
 from ._run import (
     SandboxRunError,
+    admit_sealed_run,
     begin_run,
     current_run,
     end_run,
     finalize_run,
     prepare_run_dir,
 )
+from ._show import (
+    in_memory_argv,
+    no_log_files,
+    runs_in_memory,
+    show_in_memory_run,
+)
 from ._spec import SandboxSpec, parse_sandbox
 
 __all__ = [
     "SandboxRunError",
     "SandboxSpec",
+    "admit_sealed_run",
     "allowed_env_names",
     "begin_run",
     "current_run",
@@ -45,13 +53,17 @@ __all__ = [
     "end_run",
     "filter_env",
     "finalize_run",
+    "in_memory_argv",
     "is_sandboxed",
     "netgw_wrap",
     "parse_sandbox",
     "prepare_run_dir",
+    "no_log_files",
     "run_flags",
+    "runs_in_memory",
     "sandbox_flags",
     "seal_profile_env",
+    "show_in_memory_run",
     "supervised_argv",
     "validate_sandbox_config",
 ]

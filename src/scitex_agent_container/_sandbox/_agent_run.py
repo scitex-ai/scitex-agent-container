@@ -201,11 +201,14 @@ def admit_start(config: Any, config_path: str) -> None:
         _check_spec_source_drift_at_launch,
         _rotate_to_healthy_account,
     )
+    from ._run import admit_sealed_run
 
+    admit_sealed_run(config)
     _check_spec_source_drift_at_launch(config_path, config.name, None)
     check_to_home_layers_at_launch(config)
     # The stay on another engine is one of the long-running agent, not of a task.
     select_engine_at_start(config, None, follow_stay=False)
+    admit_sealed_run(config)  # again: the engine can bring a login of its own
     _rotate_to_healthy_account(config)
     enforce_spawn_gate(config.name)
 
@@ -314,12 +317,15 @@ def _supervise(config: Any, state_dir: Path, timeout_s: float) -> int:
     from ..runtimes._apptainer_codex_env import prepare_codex_home
     from ..runtimes._apptainer_runtime import ApptainerContainerRuntime
     from ._env_policy import allowed_env_names
-    from ._run import SandboxRunError
+    from ._memory import SandboxRunError
+    from ._run import check_in_memory
     from ._supervisor import SuperviseOptions, rewrite_run_paths, supervise
 
     image = ApptainerContainerRuntime().resolve_sif(config)
     if image is None or shutil.which("apptainer") is None:
         raise SandboxRunError("apptainer or the image is missing on this host")
+    # Refuse early; build_run_argv checks again where it writes the sign-in.
+    check_in_memory(config.sandbox, Path(os.readlink(run_link(state_dir))), state_dir)
     argv = build_run_argv(config, state_dir=state_dir, sif_path=image, tui=True)
     prepare_codex_home(config, state_dir)
     link = run_link(state_dir)
@@ -337,6 +343,7 @@ def _supervise(config: Any, state_dir: Path, timeout_s: float) -> int:
             egress_forward=sb.egress_forward_targets,
             allow_env=allowed_env_names(config),
             size_mb=sb.run_size_mb,
+            in_memory=sb.run_in_memory,
             scrub_roots=(state_dir.resolve(), rp.home.resolve()),
             timeout_s=timeout_s,
             tee=True,
@@ -350,10 +357,11 @@ def run_agent_task(task: AgentTask, *, launch: Any = _supervise) -> TaskResult:
     """Prepare, run and hand over ONE task; ``--out`` appears as the last step."""
     from ..runtimes._tui_session_support import state_dir_for_config
     from ..runtimes._tui_workspace import materialize_workspace
-    from ._run import begin_run, end_run
+    from ._run import admit_sealed_run, begin_run, end_run
 
     name = f"{task.config.name}-{secrets.token_hex(4)}"
     state_dir = state_dir_for_config(_named(task.config, name)).expanduser()
+    admit_sealed_run(task.config, state_dir=state_dir)
     part = task.out.with_name(f".{task.out.name}.part-{secrets.token_hex(3)}")
     hashes = input_hashes(task.input_dir)
     try:

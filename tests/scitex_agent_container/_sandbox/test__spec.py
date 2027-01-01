@@ -83,6 +83,39 @@ def test_tmp_run_root_is_refused(root):
         parse_sandbox(spec)
 
 
+def _memory_run(root, in_memory=True):
+    run = {"root": root, "size": "1G", "after": "remove", "in_memory": in_memory}
+    return _block(run=run)
+
+
+def test_a_run_root_in_memory_is_accepted_when_it_is_stated():
+    # Arrange
+    spec = _memory_run("/dev/shm/x")
+    # Act
+    sb = parse_sandbox(spec)
+    # Assert
+    assert sb.run_root == "/dev/shm/x"
+
+
+@pytest.mark.parametrize("root", ["/scratch/x", "/tmp/x", "/dev/shm", "/dev/shm/../x"])
+def test_an_in_memory_run_root_on_a_disk_is_refused(root):
+    # Arrange
+    spec = _memory_run(root)
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="below /dev/shm"):
+        parse_sandbox(spec)
+
+
+def test_in_memory_must_be_true_or_false():
+    # Arrange
+    spec = _memory_run("/dev/shm/x", in_memory="yes")
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="true or false"):
+        parse_sandbox(spec)
+
+
 def test_unknown_after_mode_is_refused():
     # Arrange
     spec = _block(run={"root": "/scratch/x", "size": "1G", "after": "keep"})

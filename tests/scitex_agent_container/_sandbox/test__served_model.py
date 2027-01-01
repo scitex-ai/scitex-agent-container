@@ -323,6 +323,7 @@ def written_record(provider_port, right_key, tmp_path):
     cfg = _config(f"http://127.0.0.1:{provider_port}/v1", identity_file=str(ident))
     sb = SimpleNamespace(
         run_root=str(tmp_path / "runs"),
+        run_in_memory=False,
         run_size_mb=1,
         run_after="remove",
         egress_allow_strings=[],
