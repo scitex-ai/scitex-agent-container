@@ -76,12 +76,15 @@ def _open_private(p: Path) -> int | None:
         fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:
         return None
-    st = os.fstat(fd)
-    private = stat.S_IMODE(st.st_mode) & 0o077 == 0
-    if stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid() and private:
-        return fd
-    os.close(fd)
-    return None
+    private = False
+    try:
+        st = os.fstat(fd)
+        ours = stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid()
+        private = ours and stat.S_IMODE(st.st_mode) & 0o077 == 0
+    finally:
+        if not private:
+            os.close(fd)
+    return fd if private else None
 
 
 def _load_all() -> dict:
