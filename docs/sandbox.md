@@ -40,6 +40,7 @@ same open folder; anything else is refused. Only Claude Code with `claude.token_
 a sealed agent begins with the same check (`admit_sealed_run`); when it refuses, no file has been written.
 For a run in memory, `--dry-run` and `explain` prepare no home and write no file at all: they print the command, with
 its secret values masked.
+Neither ever builds or pulls an image, for any agent: one that is not there is named as `would be built from ...`.
 Once as root: `mount -t tmpfs -o noswap,size=4g,mode=700,uid=1000,gid=1000 tmpfs /dev/shm/sac-runs`.
 
 **`tools`** is required for Claude Code and refused for every other harness.

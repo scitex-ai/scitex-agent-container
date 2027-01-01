@@ -26,7 +26,7 @@ from click.testing import CliRunner
 from scitex_agent_container._lifecycle._engine_select import check_engine_before_stop
 from scitex_agent_container._lifecycle._start import agent_start
 from scitex_agent_container._runners import _session_state  # noqa: F401 (see place)
-from scitex_agent_container._sandbox import _memory
+from scitex_agent_container._sandbox import _memory, in_memory_argv
 from scitex_agent_container._sandbox._agent_run import (
     AgentTask,
     admit_start,
@@ -334,3 +334,111 @@ def test_showing_a_valid_definition_shows_it_without_a_secret(prepared, capfd, n
     text = str(DRY[name](config, path)) + "".join(capfd.readouterr())
     # Assert
     assert ("A_PLAIN=shown" in text, VALUE in text) == (True, False)
+
+
+#: Each way to name an image -> (what the definition says, what is shown of it).
+#: ``{top}`` is the folder of the test, which is also the current folder.
+IMAGES = {
+    "ready file": ({"image": "{top}/ready.sif"}, "{top}/ready.sif"),
+    "link to a file": ({"image": "{top}/link.sif"}, "{top}/ready.sif"),
+    "missing file": ({"image": "{top}/gone.sif"}, None),
+    "broken link": ({"image": "{top}/broken.sif"}, None),
+    "link to itself": ({"image": "{top}/loop.sif"}, None),
+    "sac image, not installed": ({"image": "sac-base"}, None),
+    "sandbox folder": ({"image": "{top}/box"}, "{top}/box"),
+    "link to a sandbox folder": ({"image": "{top}/box-link"}, "{top}/box"),
+    "name of an ordinary folder": (
+        {"image": "plain"},
+        "<would be built from docker://plain>",
+    ),
+    "link to an ordinary folder": (
+        {"image": "plain-link"},
+        "<would be built from docker://plain-link>",
+    ),
+    "bare name": ({"image": "other"}, "<would be built from docker://other>"),
+    "docker": (
+        {"image": "docker://a.invalid/b:1"},
+        "<would be built from docker://a.invalid/b:1>",
+    ),
+    "oras": (
+        {"image": "oras://a.invalid/b:1"},
+        "<would be built from oras://a.invalid/b:1>",
+    ),
+    "recipe": (
+        {"def_file": "{top}/a.def", "image": "{top}/ready.sif"},
+        "<would be built from {top}/a.def>",
+    ),
+    "missing recipe": ({"def_file": "{top}/gone.def", "image": "x"}, None),
+}
+#: The ways to look at an agent, in memory (the first four) or on a disk.
+LOOKS = {
+    "in memory, sac agents start --dry-run": (True, DRY["sac agents start --dry-run"]),
+    "in memory, TUI dry run": (True, DRY["TUI dry run"]),
+    "in memory, explain": (True, DRY["explain"]),
+    "in memory, explain, short": (True, DRY["explain, short"]),
+    "TUI dry run": (False, DRY["TUI dry run"]),
+    "container dry run": (False, DRY["container dry run"]),
+    "explain": (False, DRY["explain"]),
+}
+
+
+@pytest.fixture
+def images(prepared, env_save_restore):
+    """The images above, and an ``apptainer`` that only notes that it was called."""
+    config, path, roots = prepared
+    top = roots[0]
+    (top / "box" / ".singularity.d").mkdir(parents=True)
+    (top / "plain").mkdir()
+    (top / "a.def").write_text("Bootstrap: docker\n")
+    for name, target in {
+        "link.sif": "ready.sif",
+        "broken.sif": "gone.sif",
+        "loop.sif": "loop.sif",
+        "box-link": "box",
+        "plain-link": "plain",
+    }.items():
+        (top / name).symlink_to(target)
+    (top / "bin").mkdir()
+    fake = top / "bin" / "apptainer"
+    fake.write_text(f'#!/bin/sh\necho "$@" >> {top}/calls\n')
+    fake.chmod(0o755)
+    env_save_restore.set("PATH", f"{top / 'bin'}:{os.environ['PATH']}")
+    shutil.rmtree(state_dir_for_config(config) / "images", ignore_errors=True)
+    here = os.getcwd()
+    os.chdir(top)
+    yield config, path, roots
+    os.chdir(here)
+    shutil.rmtree(state_dir_for_config(config) / "images", ignore_errors=True)
+
+
+@pytest.mark.parametrize("image", IMAGES)
+@pytest.mark.parametrize("look", LOOKS)
+def test_looking_at_an_agent_never_builds_or_pulls_its_image(images, look, image):
+    # Arrange
+    config, path, roots = images
+    in_memory, entry = LOOKS[look]
+    named = {k: v.format(top=roots[0]) for k, v in IMAGES[image][0].items()}
+    path = _definition(roots[:2], {"apptainer": named})
+    config = load_config(str(path))
+    config.sandbox = config.sandbox if in_memory else None
+    before = _everything(*roots)
+    # Act
+    entry(config, path)
+    # Assert
+    assert not (roots[0] / "calls").exists()
+    assert not (state_dir_for_config(config) / "images").exists()
+    assert not in_memory or _everything(*roots) == before
+
+
+@pytest.mark.parametrize("image", IMAGES)
+def test_an_image_that_is_not_there_is_named_as_such(images, image):
+    # Arrange
+    named, shown = IMAGES[image]
+    top = images[2][0]
+    named = {k: v.format(top=top) for k, v in named.items()}
+    config = load_config(str(_definition(images[2][:2], {"apptainer": named})))
+    wanted = shown or f"<not resolved: {next(iter(named.values()))}>"
+    # Act
+    argv = in_memory_argv(config)
+    # Assert
+    assert wanted.format(top=top) in argv

@@ -63,7 +63,7 @@ def build_run_argv(
     config: AgentConfig,
     *,
     state_dir: Path,
-    sif_path: Path,
+    sif_path: Path | str,
     runner_argv: list[str] | None = None,
     one_shot: bool = False,
     tui: bool = False,

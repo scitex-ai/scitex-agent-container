@@ -134,12 +134,13 @@ def _spec_path_for(name: str) -> Path | None:
 def _argv_for(config: AgentConfig) -> list[str]:
     """The real launch argv, resolved through the selected runtime adapter.
 
-    SIF resolution is best-effort — when no SIF resolves (apptainer absent) we
-    still render the plan with a visible ``<unresolved>`` placeholder rather
+    The image is only looked up, never built — when there is none we
+    still render the plan with a visible ``<not resolved: ...>`` rather
     than failing, so ``explain`` works anywhere.
     """
     from .._lifecycle._runtime_select import _get_runtime
     from .._sandbox import in_memory_argv, runs_in_memory
+    from ..runtimes._apptainer_build import not_resolved
 
     if runs_in_memory(config):
         return in_memory_argv(config)
@@ -168,9 +169,9 @@ def _argv_for(config: AgentConfig) -> list[str]:
             f"{type(runtime).__name__} cannot resolve its container runtime"
         )
 
-    resolve_sif = getattr(container, "resolve_sif", None)
+    preview_sif = getattr(container, "preview_sif", None)
     build_argv = getattr(container, "build_run_argv", None)
-    if not callable(resolve_sif) or not callable(build_argv):
+    if not callable(preview_sif) or not callable(build_argv):
         raise RuntimeError(
             f"{type(runtime).__name__} does not expose a launch-plan argv adapter"
         )
@@ -183,13 +184,21 @@ def _argv_for(config: AgentConfig) -> list[str]:
             f"{type(runtime).__name__} does not expose a state directory"
         )
 
-    sif = resolve_sif(config)
-    sif_path = sif if sif is not None else Path(config.image or "<unresolved>.sif")
+    sif = preview_sif(config)  # looks only: no build, no pull
+    sif_path = sif if sif is not None else not_resolved(config)
     return build_argv(
         config,
         state_dir=state_dir_fn(config),
         sif_path=sif_path,
         write_secrets=False,
+    )
+
+
+def _image_of(argv: list[str]) -> str:
+    """The image in the command, or the words that stand in its place."""
+    marks = ("<would be built", "<not resolved")
+    return next(
+        (a for a in argv if a.endswith(".sif") or a.startswith(marks)), "(none)"
     )
 
 
@@ -424,7 +433,7 @@ def render_plan_summary(config: AgentConfig, *, spec_path: Path | None = None) -
     argv = _argv_for(config)
     binds = _binds(argv)
     pwd = argv[argv.index("--pwd") + 1] if "--pwd" in argv else "(none)"
-    sif = next((a for a in argv if isinstance(a, str) and a.endswith(".sif")), "(none)")
+    sif = _image_of(argv)
     claude = getattr(config, "claude", None)
 
     lines = _identity_lines(config, spec_path=spec_path, sif=sif, claude=claude)
@@ -449,7 +458,7 @@ def render_plan(config: AgentConfig, *, spec_path: Path | None = None) -> str:
     argv = _argv_for(config)
     binds = _binds(argv)
     pwd = argv[argv.index("--pwd") + 1] if "--pwd" in argv else "(none)"
-    sif = next((a for a in argv if isinstance(a, str) and a.endswith(".sif")), "(none)")
+    sif = _image_of(argv)
     claude = getattr(config, "claude", None)
 
     lines = _identity_lines(config, spec_path=spec_path, sif=sif, claude=claude)

@@ -200,7 +200,7 @@ def test_argv_for_uses_the_selected_hermes_runtime(tmp_path) -> None:
     calls = []
 
     class SelectedRuntime:
-        def resolve_sif(self, value):
+        def preview_sif(self, value):
             calls.append(("resolve", value))
             return tmp_path / "hermes.sif"
 

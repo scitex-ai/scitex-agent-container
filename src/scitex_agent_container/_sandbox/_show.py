@@ -12,7 +12,6 @@ import sys
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
 from typing import Any
 
 __all__ = ["in_memory_argv", "no_log_files", "runs_in_memory", "show_in_memory_run"]
@@ -45,36 +44,21 @@ def no_log_files() -> Iterator[None]:
             handler.removeFilter(_other_thread)
 
 
-def _image(config: Any) -> Path:
-    """The image a start would use. One that must be built first is only named."""
-    from ..runtimes._apptainer_build import resolve_sif
-    from ..runtimes._apptainer_image_ref import managed_image_path
-
-    spec = config.apptainer
-    if spec.def_file:
-        return Path(spec.def_file)
-    image = (spec.image or config.image or "").strip()
-    local = (
-        managed_image_path(image) is not None
-        or image.endswith(".sif")
-        or Path(image).expanduser().is_dir()
-    )
-    # Only the branches for a local image: none of them uses the cache folder.
-    found = resolve_sif(config, Path("/nonexistent")) if image and local else None
-    return found or Path(image or "<unresolved>.sif")
-
-
 def in_memory_argv(config: Any) -> list[str]:
     """The command of a start. Nothing is written, and no secret is in it that
     the definition does not hold itself: mask it before it is shown."""
+    from ..runtimes._apptainer_build import not_resolved
     from ..runtimes._apptainer_build_argv import build_run_argv
+    from ..runtimes._apptainer_runtime import ApptainerContainerRuntime
     from ..runtimes._tui_session_support import state_dir_for_config
+
+    image = ApptainerContainerRuntime().preview_sif(config) or not_resolved(config)
 
     with no_log_files():
         return build_run_argv(
             config,
             state_dir=state_dir_for_config(config),
-            sif_path=_image(config),
+            sif_path=image,
             tui=True,
             write_secrets=False,
         )
