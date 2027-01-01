@@ -60,7 +60,14 @@ refreshes the runtime identity in that record. The agent may have changed to
 another topic branch since the last start, in a worktree that SAC made as well
 as in one that `spec.workdir` names: SAC starts with the worktree as it is and
 records the branch that is checked out. Agent, repository and worktree must
-still match. A protected branch is refused, and so is a detached HEAD, because
+still match. The record also holds a random token that SAC keeps in git's own
+folder for that worktree (`.git/worktrees/NAME/sac-worktree-id`), so another
+worktree that was moved to the same path is refused. Records from before the
+token get it at the next start: on the recorded branch or the one SAC made as
+before, on another branch only if git's log shows that this worktree was
+created on SAC's branch. For a worktree that `spec.workdir` names, a
+replacement counts as unowned: accepted clean, refused dirty.
+A protected branch is refused, and so is a detached HEAD, because
 commits made there belong to no branch.
 
 SAC never copies, deletes, commits, or resets existing work. It refuses a dirty

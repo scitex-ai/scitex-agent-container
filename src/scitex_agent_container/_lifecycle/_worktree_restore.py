@@ -15,12 +15,15 @@ import stat
 from pathlib import Path
 from typing import Any
 
+from ._worktree_identity import write_id
 from ._worktree_policy import (
     WorktreePolicyError,
+    _admin_dir,
     _dispatch,
     _git,
     _owner_path,
     _read_owner,
+    _recorded_id,
     _sha256,
     _text,
 )
@@ -196,6 +199,10 @@ def restore_owned_task_worktree(
             approval["restore_branch"],
         )
         _verify(approval, cli, timeout_s)
+        # The approved restore is the same worktree for the next start.
+        recorded = _recorded_id(_read_owner(Path(approval["owner_file"])))
+        if recorded:
+            write_id(_admin_dir(Path(approval["worktree"])), recorded)
     result["verified"] = True
     return result
 
