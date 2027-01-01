@@ -67,6 +67,23 @@ def _drop(name: Path) -> None:
         name.unlink()
 
 
+def _open_private(p: Path) -> int | None:
+    """A descriptor of *p*, or None unless it is a plain file that only we can read.
+
+    The opened file is asked, not the name: a name can change between two looks.
+    """
+    try:
+        fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError:
+        return None
+    st = os.fstat(fd)
+    private = stat.S_IMODE(st.st_mode) & 0o077 == 0
+    if stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid() and private:
+        return fd
+    os.close(fd)
+    return None
+
+
 def _load_all() -> dict:
     # stx-allow: fallback (reason: a corrupt/absent cache is a MISS, not a fault)
     try:
@@ -77,12 +94,11 @@ def _load_all() -> dict:
         _drop(p.with_suffix(".pkl.tmp"))
         # An older version also left the cache itself open to others. No rights are
         # changed here: a name can lead to a file that is not ours to change.
-        st = os.lstat(p)
-        private = stat.S_IMODE(st.st_mode) & 0o077 == 0
-        if not (stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid() and private):
+        fd = _open_private(p)
+        if fd is None:
             _drop(p)
             return {}
-        with open(p, "rb") as f:
+        with open(fd, "rb") as f:
             blob = pickle.load(f)
         if not isinstance(blob, dict) or blob.get("v") != _CACHE_VERSION:
             return {}
