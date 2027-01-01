@@ -8,6 +8,7 @@ mirrors the canonical scitex package convention (`scitex-dataset mcp …`).
 from __future__ import annotations
 
 import json as json_mod
+from pathlib import Path
 
 import click
 from scitex_dev.ecosystem import SpecCommand, deprecated_alias
@@ -210,6 +211,50 @@ def mcp_channel(
         turn_url=turn_url,
         send_only=send_only,
     )
+
+
+@mcp.command("save-greeting", hidden=True)
+@click.option(
+    "--into",
+    required=True,
+    type=click.Path(exists=True, file_okay=False, writable=True, path_type=Path),
+    help="The installed package folder, or an empty one to copy from.",
+)
+@click.option(
+    "--program",
+    type=click.Choice(["start", "channel"]),
+    default="start",
+    show_default=True,
+    help="Whose greeting: `sac mcp start` or `sac mcp channel --send-only`.",
+)
+def mcp_save_greeting(into: Path, program: str) -> None:
+    """Install step: keep the MCP greeting in the package, for all agents.
+
+    Serves the client on stdin and stdout like PROGRAM, always by the full
+    server, and keeps its answers in ``INTO/mcp-greeting``. Run it in a
+    throw-away container of the agents' image, with their client. See
+    ``docs/mcp-cold-start.md``.
+
+    \b
+    Example:
+      $ sac mcp save-greeting --into /out --program start < openings.jsonl
+    """
+    from .._mcp._stdio_front import RealServer, save_greeting
+
+    if program == "start":
+        server = RealServer("scitex_agent_container._mcp.server", "load_full_stdio")
+    else:
+        # No agent: the name is put in at every greeting, the address is not used.
+        server = RealServer(
+            "scitex_agent_container._mcp._channel_send_only",
+            "load_full_stdio",
+            ("greeting", "http://127.0.0.1:9", None),
+            name="sac-channel-greeting",
+        )
+    kept = save_greeting(server, into)
+    if "initialize" not in kept:
+        raise click.ClickException("the greeting was not kept: the client did not end it")
+    click.echo(f"kept in {into}/mcp-greeting: {', '.join(kept)}", err=True)
 
 
 @mcp.command("recover-connections")

@@ -25,9 +25,9 @@ versioning follows [SemVer](https://semver.org/).
 - The two helpers that stand idle beside every agent hold far less memory. `sac mcp start`
   (stdio) greets its client with kept answers of the real server and loads FastMCP at the
   first tool call: about 20 MB instead of 70 until then. The answers lie under
-  `~/.scitex/agent-container/runtime/mcp-greeting/` of the host. Agents in containers
-  share them; only an agent that cannot write to the host's folder keeps its own, and
-  then its own first start is the full server. The first start after a change of
+  `~/.scitex/agent-container/runtime/mcp-greeting/` of each agent. An install can put them
+  into the package as well (`sac mcp save-greeting`, see `docs/mcp-cold-start.md`); they
+  are used only where the agent cannot write them. Otherwise the first start after a change of
   the code, a library version or the client's offer is the full server and makes them
   anew. When the code has changed before the first call, the new server answers.
   Importing a small part of
