@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""The parsed-spec cache holds whole definitions, secrets included."""
+
+from __future__ import annotations
+
+import os
+import pickle
+import stat
+from pathlib import Path
+
+import pytest
+
+from scitex_agent_container.config import _spec_cache
+
+
+@pytest.fixture
+def cache(tmp_path: Path):
+    """The path of a cache of its own; the module's memory is empty before and after."""
+    before = os.environ.get("SCITEX_DIR")
+    disabled = os.environ.pop("SAC_SPEC_CACHE_DISABLE", None)
+    os.environ["SCITEX_DIR"] = str(tmp_path / "scitex")
+    _spec_cache._MEM.clear()
+    _spec_cache._DIRTY = False
+    old_mask = os.umask(0o002)
+    yield tmp_path / "scitex" / "agent-container" / "runtime" / "spec-parse-cache.pkl"
+    os.umask(old_mask)
+    _spec_cache._MEM.clear()
+    _spec_cache._DIRTY = False
+    os.environ.pop("SCITEX_DIR")
+    if before is not None:
+        os.environ["SCITEX_DIR"] = before
+    if disabled is not None:
+        os.environ["SAC_SPEC_CACHE_DISABLE"] = disabled
+
+
+@pytest.fixture
+def spec(tmp_path: Path) -> Path:
+    path = tmp_path / "spec.yaml"
+    path.write_text("name: invented\n", encoding="utf-8")
+    return path
+
+
+def _mode(path: Path) -> int:
+    return stat.S_IMODE(path.stat().st_mode)
+
+
+def test_a_new_cache_is_readable_by_its_owner_only(cache: Path, spec: Path) -> None:
+    # Arrange
+    _spec_cache.put(spec, {"name": "invented"})
+    # Act
+    _spec_cache.flush()
+    # Assert
+    assert _mode(cache) == 0o600
+
+
+def test_an_open_cache_of_an_older_version_is_closed_when_read(
+    cache: Path, spec: Path
+) -> None:
+    # Arrange
+    cache.parent.mkdir(parents=True)
+    cache.write_bytes(
+        pickle.dumps({"v": _spec_cache._CACHE_VERSION, "entries": {}}, protocol=4)
+    )
+    cache.chmod(0o664)
+    # Act
+    _spec_cache.get(spec)
+    # Assert
+    assert _mode(cache) == 0o600
+
+
+def test_what_was_stored_is_read_back_by_the_next_process(
+    cache: Path, spec: Path
+) -> None:
+    # Arrange
+    _spec_cache.put(spec, {"name": "invented"})
+    _spec_cache.flush()
+    _spec_cache._MEM.clear()
+    # Act
+    found = _spec_cache.get(spec)
+    # Assert
+    assert found == {"name": "invented"}
+
+
+def test_no_half_written_file_is_left_beside_the_cache(cache: Path, spec: Path) -> None:
+    # Arrange
+    _spec_cache.put(spec, {"name": "invented"})
+    # Act
+    _spec_cache.flush()
+    # Assert
+    assert [p.name for p in cache.parent.iterdir()] == [cache.name]
+
+
+def test_a_value_that_cannot_be_stored_leaves_no_file(cache: Path, spec: Path) -> None:
+    # Arrange
+    _spec_cache.put(spec, {"name": lambda: None})
+    # Act
+    _spec_cache.flush()
+    # Assert
+    assert list(cache.parent.iterdir()) == []
+
+
+def test_a_spec_edited_after_it_was_stored_is_a_miss(cache: Path, spec: Path) -> None:
+    # Arrange
+    _spec_cache.put(spec, {"name": "invented"})
+    spec.write_text("name: invented-two\n", encoding="utf-8")
+    # Act
+    found = _spec_cache.get(spec)
+    # Assert
+    assert found is None

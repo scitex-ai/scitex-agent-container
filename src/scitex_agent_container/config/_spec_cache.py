@@ -18,12 +18,18 @@ WHERE IT LIVES. `$SCITEX_DIR/agent-container/runtime/` per the ecosystem
 local-state rule (scitex-dev _skills 01_ecosystem/12_local-state-resolution.md):
 RUNTIME is per-host, regenerable and never tracked. Deleting this file costs one
 slow run.
+
+WHO MAY READ IT. Only its owner. The cache holds whole definitions, and a
+definition can hold a token.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import pickle
+import stat
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +68,9 @@ def _load_all() -> dict:
         if p is None or not p.exists():
             return {}
         with open(p, "rb") as f:
+            # A cache written by an older version is open to other users.
+            if stat.S_IMODE(os.fstat(f.fileno()).st_mode) & 0o077:
+                os.fchmod(f.fileno(), 0o600)
             blob = pickle.load(f)
         if not isinstance(blob, dict) or blob.get("v") != _CACHE_VERSION:
             return {}
@@ -78,10 +87,16 @@ def _store_all(entries: dict) -> None:
         p = _cache_path()
         if p is None:
             return
-        tmp = p.with_suffix(".pkl.tmp")
-        with open(tmp, "wb") as f:
-            pickle.dump({"v": _CACHE_VERSION, "entries": entries}, f, protocol=4)
-        os.replace(tmp, p)  # atomic: a reader never sees a half-written cache
+        # mkstemp: 0600 from the first byte, and a name of its own per writer.
+        fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=p.name + ".")
+        try:
+            with open(fd, "wb") as f:
+                pickle.dump({"v": _CACHE_VERSION, "entries": entries}, f, protocol=4)
+            os.replace(tmp, p)  # atomic: a reader never sees a half-written cache
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
     except Exception:
         pass
 
