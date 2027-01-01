@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Iterator, NamedTuple
@@ -597,6 +598,139 @@ def test_approval_refuses_a_folder_that_changed_since_the_look(made):
     error = _approval_error(made, between=lambda: late.write_text("x"))
     # Assert
     assert "changed since review" in error
+
+
+def _same_size_and_time(path: Path, text: str) -> None:
+    before = path.stat()
+    path.write_text(text, encoding="utf-8")
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+
+
+def _edit_untracked(made: Made) -> None:
+    _same_size_and_time(made.linked / "new.txt", "bbbb\n")
+
+
+def _edit_again(made: Made) -> None:
+    _same_size_and_time(made.linked / "tracked.txt", "two2\n")
+
+
+def _stage(made: Made) -> None:
+    _git(made.linked, "add", "tracked.txt")
+
+
+def _edit_binary(made: Made) -> None:
+    (made.linked / "data.bin").write_bytes(b"\x00\x02")
+
+
+def _turn_link(made: Made) -> None:
+    (made.linked / "link").unlink()
+    (made.linked / "link").symlink_to("tracked.txt")
+
+
+def _equal_copy_in_its_place(made: Made) -> None:
+    """Same files, same `.git`, same token; only the folder is another one."""
+    shutil.copytree(made.linked, made.repo.parent / "copy", symlinks=True)
+    made.linked.rename(made.repo.parent / "reviewed")
+    (made.repo.parent / "copy").rename(made.linked)
+
+
+def _other_branch_at_the_same_commit(made: Made) -> None:
+    _git(made.linked, "switch", "-q", "-c", "fix/same-commit")
+
+
+def _token_appears(made: Made) -> None:
+    (made.linked / CHECKOUT_FILE).write_text("a" * 32 + "\n", encoding="utf-8")
+
+
+@pytest.fixture
+def to_review(made: Made) -> Made:
+    """A folder that needs approval, with every kind of open change in it."""
+    (made.linked / CHECKOUT_FILE).unlink()
+    (made.linked / "tracked.txt").write_text("one1\n", encoding="utf-8")
+    (made.linked / "new.txt").write_text("aaaa\n", encoding="utf-8")
+    (made.linked / "data.bin").write_bytes(b"\x00\x01")
+    (made.linked / "link").symlink_to("new.txt")
+    return made
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        _edit_untracked,
+        _edit_again,
+        _stage,
+        _edit_binary,
+        _turn_link,
+        _equal_copy_in_its_place,
+        _other_branch_at_the_same_commit,
+        _token_appears,
+    ],
+)
+def test_approval_refuses_what_was_not_reviewed(to_review, change):
+    # Arrange
+    made = to_review
+    # Act
+    error = _approval_error(made, between=lambda: change(made))
+    # Assert
+    assert "changed since review; nothing was approved" in error
+
+
+def test_refused_approval_shows_the_receipt_of_now(to_review):
+    # Arrange
+    made = to_review
+    config = AgentConfig(name=AGENT, workdir=str(made.repo))
+    tip = _git(made.linked, "rev-parse", "HEAD")
+    # Act
+    error = _approval_error(made, between=lambda: _edit_untracked(made))
+    # Assert
+    now = restore_owned_task_worktree(config, expected_tip=tip)
+    assert now["receipt_sha256"] in error
+
+
+def test_refused_approval_writes_no_token_and_no_record(to_review):
+    # Arrange
+    made = to_review
+    before = (made.owner.read_bytes(), False)
+    # Act
+    _approval_error(made, between=lambda: _edit_untracked(made))
+    # Assert
+    assert (made.owner.read_bytes(), (made.linked / CHECKOUT_FILE).exists()) == before
+
+
+def test_unchanged_folder_with_open_changes_is_approved(to_review):
+    # Arrange
+    made = to_review
+    # Act
+    _approve(made)
+    # Assert
+    assert _start_error(made.repo) == ""
+
+
+def test_ignored_files_are_counted_and_do_not_stop_the_approval(to_review):
+    # Arrange
+    made = to_review
+    exclude = made.repo / ".git" / "info" / "exclude"
+    exclude.write_text(exclude.read_text() + "*.log\n", encoding="utf-8")
+    (made.linked / "one.log").write_text("x", encoding="utf-8")
+    # Act
+    result = _approve(
+        made, between=lambda: (made.linked / "one.log").write_text("changed")
+    )
+    # Assert
+    assert (result["verified"], result["not_covered"]["ignored_files"]) == (True, 1)
+
+
+def test_approval_waits_for_no_other_one(to_review):
+    # Arrange: a second approval of the same agent holds the lock
+    import fcntl
+
+    made = to_review
+    with open(made.owner.with_name("worktree-restore.lock"), "a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        # Act
+        error = _approval_error(made)
+    # Assert
+    assert "another official owned restore is in progress" in error
 
 
 def test_approval_refuses_another_commit(made):

@@ -80,7 +80,11 @@ sac agents restore-worktree NAME --expected-tip COMMIT --yes --receipt-sha256 SH
 ```
 
 The first command shows branch, commit and open changes; the second approves
-exactly that. Both leave the files of the agent as they are.
+exactly that. The SHA covers which folder it is (path, device, inode), the branch,
+the commit, the token, the index and the content of every tracked and untracked
+file. It is computed again right before the approval; if anything differs, nothing
+is approved and the new receipt is shown. Ignored files are counted, not covered.
+Stop the agent before you look. Both leave the files of the agent as they are.
 
 A protected branch is refused, and so is a detached HEAD, because
 commits made there belong to no branch.

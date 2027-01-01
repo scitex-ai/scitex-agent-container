@@ -10,14 +10,16 @@ It neither launches an agent nor adopts, rewrites, or deletes ownership.
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import hashlib
 import json
 import os
 import stat
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
+from ._worktree_contents import ContentsError, read_contents
 from ._worktree_identity import CHECKOUT_FILE, new_id, points_back
 from ._worktree_policy import (
     WorktreePolicyError,
@@ -142,8 +144,78 @@ def _verify(receipt, cli, timeout_s):
         )
 
 
-def _present_worktree(config, record, expected_tip) -> dict[str, Any]:
-    """What a person approves when they say: this folder is the agent's own."""
+@contextlib.contextmanager
+def _restore_lock(owner_file: Path) -> Iterator[None]:
+    """One official restore or approval of this agent at a time."""
+    lock_path = owner_file.with_name("worktree-restore.lock")
+    try:
+        descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    except OSError as exc:
+        raise WorktreePolicyError(f"cannot acquire owned restore lock: {exc}") from exc
+    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        os.close(descriptor)
+        raise WorktreePolicyError("owned restore lock must be a regular file")
+    with os.fdopen(descriptor, "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise WorktreePolicyError(
+                "another official owned restore is in progress"
+            ) from exc
+        yield
+
+
+def _review(config, expected_tip) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The receipt of the folder that is there, and what it does not cover."""
+    record = _read_owner(_owner_path(config))
+    if record is None:
+        raise WorktreePolicyError(
+            "owned restore requires the original ownership record"
+        )
+    receipt, ignored = _present_worktree(config, record, expected_tip)
+    return receipt, {
+        "ignored_files": ignored,
+        "note": f"{ignored} ignored files are not covered by this receipt; list them "
+        f"with `git -C {receipt['worktree']} status --ignored`",
+    }
+
+
+def _approve_present(config, expected_tip, receipt_sha256) -> dict[str, Any]:
+    """Mark the folder that is there, if it is still exactly the reviewed one."""
+    with _restore_lock(_owner_path(config).absolute()):
+        receipt, not_covered = _review(config, expected_tip)
+        digest = _digest(receipt)
+        if digest != receipt_sha256:
+            shown = json.dumps(
+                {"receipt": receipt, "receipt_sha256": digest, **not_covered},
+                indent=2,
+                sort_keys=True,
+            )
+            raise WorktreePolicyError(
+                f"{receipt['worktree']} changed since review; nothing was approved. "
+                f"Look at it again. The receipt is now:\n{shown}"
+            )
+        owner_file = Path(receipt["owner_file"])
+        token = new_id()
+        _bind(Path(receipt["git_dir"]), Path(receipt["worktree"]), token)
+        named = {key: receipt[key] for key in ("branch", "git_dir")}
+        record = {**(_read_owner(owner_file) or {}), **named, "worktree_id": token}
+        _write_owner(owner_file, record)
+    return {
+        "mode": "apply",
+        "receipt": receipt,
+        "receipt_sha256": digest,
+        "verified": True,
+        "not_covered": not_covered,
+    }
+
+
+def _present_worktree(config, record, expected_tip) -> tuple[dict[str, Any], int]:
+    """What a person approves when they say: this folder is the agent's own.
+
+    Everything in the receipt is under its SHA256: which folder it is (device and
+    inode too), what git and sac know of it, and the content of all files.
+    """
     repo = Path(_text(record, "repo_root"))
     target = Path(_text(record, "worktree"))
     if record.get("agent") != str(config.name):
@@ -165,7 +237,8 @@ def _present_worktree(config, record, expected_tip) -> dict[str, Any]:
         raise WorktreePolicyError(
             f"{target} is not a linked worktree of {repo} that git knows under this path"
         )
-    _tokens(target, admin)  # refuses a file that is no token or is tracked
+    # Refuses a file that is no token or is tracked.
+    in_git, in_checkout = _tokens(target, admin)
     head = _git(target, "rev-parse", "HEAD").stdout.strip()
     if head != expected_tip:
         raise WorktreePolicyError(
@@ -175,6 +248,8 @@ def _present_worktree(config, record, expected_tip) -> dict[str, Any]:
     status = _git(
         target,
         "--no-optional-locks",
+        "-c",
+        "core.quotePath=true",
         "status",
         "--porcelain=v1",
         "--untracked-files=all",
@@ -182,20 +257,34 @@ def _present_worktree(config, record, expected_tip) -> dict[str, Any]:
         ".",
         f":(exclude){CHECKOUT_FILE}",
     ).stdout
-    return {
+    try:
+        contents = read_contents(target, skip=(CHECKOUT_FILE,))
+    except ContentsError as exc:
+        raise WorktreePolicyError(f"{exc}; nothing was approved") from exc
+    place = target.lstat()
+    receipt = {
         "operation": "approve-present-worktree",
         "agent": str(config.name),
         "repo_root": str(repo),
         "worktree": str(target),
+        "real_path": str(target.resolve()),
+        "device": place.st_dev,
+        "inode": place.st_ino,
         "git_dir": str(admin),
+        "token_in_git": in_git or None,
+        "token_in_checkout": in_checkout or None,
         "branch": _git(target, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
         "recorded_branch": record.get("branch"),
         "expected_tip": head,
         "changes": status.splitlines(),
+        "contents_sha256": contents.sha256,
+        "files_read": contents.files,
+        "bytes_read": contents.size,
         "owner_file": str(owner_file),
         "owner_sha256": hashlib.sha256(owner_file.read_bytes()).hexdigest(),
         "reason": "the folder stays as it is; only the token and the record are written",
     }
+    return receipt, contents.ignored
 
 
 def restore_owned_task_worktree(
@@ -221,8 +310,11 @@ def restore_owned_task_worktree(
         raise WorktreePolicyError("apply requires the exact dry-run receipt SHA256")
     owner = _read_owner(_owner_path(config))
     present = owner is not None and (Path(_text(owner, "worktree")) / ".git").is_file()
+    if present and apply:
+        return _approve_present(config, expected_tip, receipt_sha256)
+    not_covered = None
     if present:
-        approval = _present_worktree(config, owner, expected_tip)
+        approval, not_covered = _review(config, expected_tip)
     else:
         approval = _approval(config, expected_tip, cli, timeout_s)
     digest = _digest(approval)
@@ -236,32 +328,11 @@ def restore_owned_task_worktree(
         "receipt_sha256": digest,
         "verified": False,
     }
+    if not_covered is not None:
+        result["not_covered"] = not_covered
     if not apply:
         return result
-    if present:
-        token = new_id()
-        _bind(Path(approval["git_dir"]), Path(approval["worktree"]), token)
-        named = {"branch": approval["branch"], "git_dir": approval["git_dir"]}
-        _write_owner(
-            Path(approval["owner_file"]), {**owner, **named, "worktree_id": token}
-        )
-        result["verified"] = True
-        return result
-    lock_path = Path(approval["owner_file"]).with_name("worktree-restore.lock")
-    try:
-        descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    except OSError as exc:
-        raise WorktreePolicyError(f"cannot acquire owned restore lock: {exc}") from exc
-    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-        os.close(descriptor)
-        raise WorktreePolicyError("owned restore lock must be a regular file")
-    with os.fdopen(descriptor, "a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise WorktreePolicyError(
-                "another official owned restore is in progress"
-            ) from exc
+    with _restore_lock(Path(approval["owner_file"])):
         current = _approval(config, expected_tip, cli, timeout_s)
         if current != approval:
             raise WorktreePolicyError(
