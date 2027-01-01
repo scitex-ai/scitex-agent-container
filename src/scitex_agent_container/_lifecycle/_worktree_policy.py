@@ -15,9 +15,11 @@ import re
 import shlex
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping
+
+import scitex_logging as slogging
 
 from .._runtime_paths import runtime_base_dir
 from ._worktree_policy_engine import WorktreePolicyError
@@ -34,6 +36,8 @@ __all__ = [
     "refresh_task_worktree_owner",
     "worktree_policy_artifact",
 ]
+
+logger = slogging.getLogger(__name__)
 
 PolicyCLI = Path | str | tuple[str, ...]
 # Legacy external-CLI location, kept as an explicit opt-in for operators who
@@ -278,19 +282,17 @@ def _assert_owner(config: Any, plan: WorktreePlan, *, allow_missing: bool) -> No
     if owner is None:
         raise WorktreePolicyError(
             f"worktree {plan.resolved_workdir} exists without SAC ownership; "
-            "refusing to adopt or overwrite it"
+            "refusing to adopt or overwrite it. Put the record "
+            f"{plan.owner_file} back or move that folder away, then start again"
         )
-    keys = ["agent", "repo_root", "worktree"]
-    if plan.action != "reuse-explicit":
-        # sac chose this branch itself. In a worktree that the spec names, the
-        # agent may have gone on to its next topic branch since the last start;
-        # the edit check still refuses develop, main and release branches.
-        keys.append("branch")
-    for key in keys:
+    # The branch is no part of the identity: an agent goes on to its next topic
+    # branch inside its own worktree. Protected branches are refused elsewhere.
+    for key in ("agent", "repo_root", "worktree"):
         if owner.get(key) != expected[key]:
             raise WorktreePolicyError(
                 f"worktree ownership conflict at {plan.owner_file}: "
-                f"{key}={owner.get(key)!r}, expected {expected[key]!r}"
+                f"{key}={owner.get(key)!r}, expected {expected[key]!r}. Find out "
+                "whose worktree it is and correct that record, then start again"
             )
 
 
@@ -310,7 +312,7 @@ def _planned_from_authority(config: Any, info: Mapping[str, Any]) -> WorktreePla
 
 
 def _adoptable_agent_worktree(
-    config: Any, repo_root: Path, *, timeout_s: float = 10.0
+    config: Any, repo_root: Path, owner: Mapping[str, Any] | None
 ) -> WorktreePlan | None:
     """Find a live ``sac-<slug>*`` worktree the plan can adopt.
 
@@ -319,7 +321,8 @@ def _adoptable_agent_worktree(
     the older naming is the agent's live directory — refusing the start
     strands it. Adoption requires: directory under ``repo/.worktrees/``
     starting with ``sac-<slug>``, a real linked worktree of this repo, and
-    a branch starting with ``feature/sac-<slug>``.
+    a branch starting with ``feature/sac-<slug>``. Once the ``owner`` record
+    names the checkout, the agent may be on any other branch there.
     """
     name = _slug(str(config.name))
     prefix = f"sac-{name}"
@@ -338,7 +341,11 @@ def _adoptable_agent_worktree(
             branch = _run_engine_git(entry, "branch")
         except WorktreePolicyError:
             continue
-        if not branch.startswith(branch_prefix):
+        recorded = owner is not None and (
+            owner.get("agent") == str(config.name)
+            and owner.get("worktree") == str(entry.resolve())
+        )
+        if not recorded and not branch.startswith(branch_prefix):
             continue
         try:
             common = _run_engine_git(entry, "common_dir")
@@ -464,6 +471,73 @@ def _authorize_create(
         raise WorktreePolicyError("worktree policy did not authorize provisioning")
 
 
+def _as_checked_out(
+    cli: Path | None,
+    plan: WorktreePlan,
+    info: Mapping[str, Any],
+    *,
+    log: bool,
+    timeout_s: float,
+    authority_branch: str | None = None,
+) -> WorktreePlan:
+    """The plan for an owned worktree, naming the branch it really is on.
+
+    Ownership is proven by the caller; this proves the Git identity. The
+    worktree is only read: never switched, reset or stashed.
+    """
+    target = plan.resolved_workdir
+    found = _dispatch(
+        cli,
+        ["inspect", "--repo", target],
+        timeout_s=timeout_s,
+        authority_branch=authority_branch,
+    )
+    move_away = (
+        "Look at what it holds and move that folder away, run "
+        f"`git -C {plan.repo_root} worktree prune`, then start again"
+    )
+    if _text(found, "git_common_dir") != _text(info, "git_common_dir"):
+        raise WorktreePolicyError(
+            f"owned worktree {target} belongs to another repository than "
+            f"{plan.repo_root}. {move_away}"
+        )
+    if _text(found, "surface") != "linked-worktree":
+        raise WorktreePolicyError(
+            f"{target} is not a linked worktree of {plan.repo_root}. {move_away}"
+        )
+    branch = _text(found, "branch")
+    made = f"feature/{Path(target).name}"  # folder and branch are made as a pair
+    if branch == made:
+        return plan
+    if branch == "HEAD":
+        raise WorktreePolicyError(
+            f"owned worktree {target} has no branch checked out (detached HEAD), "
+            "so new commits would belong to no branch. Finish or abort a rebase "
+            f"there, or run `git -C {target} switch -c fix/NAME`, then start again"
+        )
+    try:
+        _dispatch(
+            cli,
+            ["assert-context", "--repo", target, "--intent", "edit"],
+            timeout_s=timeout_s,
+            authority_branch=authority_branch,
+        )
+    except WorktreePolicyError as exc:
+        raise WorktreePolicyError(
+            f"owned worktree {target} is on branch {branch!r}: {exc}. Change to a "
+            f"topic branch there, for example `git -C {target} switch -c fix/NAME`, "
+            "then start again"
+        ) from exc
+    if log:
+        logger.info(
+            "worktree %s is on branch %s, not on %s; starting with it as it is",
+            target,
+            branch,
+            made,
+        )
+    return replace(plan, branch=branch)
+
+
 def _apply_runtime_workdir(config: Any, plan: WorktreePlan) -> None:
     config.workdir = plan.resolved_workdir
     setattr(config, "_worktree_plan", plan)
@@ -544,7 +618,7 @@ def plan_task_worktree(
     target = Path(plan.resolved_workdir)
     if not target.exists():
         adopted = _adoptable_agent_worktree(
-            config, Path(plan.repo_root), timeout_s=timeout_s
+            config, Path(plan.repo_root), _read_owner(Path(plan.owner_file))
         )
         if adopted is not None:
             plan = adopted
@@ -566,20 +640,14 @@ def plan_task_worktree(
             _assert_owner(config, plan, allow_missing=True)
         else:
             _assert_owner(config, plan, allow_missing=False)
-        target_info = _dispatch(
+        plan = _as_checked_out(
             cli,
-            ["inspect", "--repo", str(target)],
+            plan,
+            info,
+            log=provision,
             timeout_s=timeout_s,
             authority_branch=authority_branch,
         )
-        if (
-            _text(target_info, "git_common_dir") != _text(info, "git_common_dir")
-            or _text(target_info, "branch") != plan.branch
-            or _text(target_info, "surface") != "linked-worktree"
-        ):
-            raise WorktreePolicyError(
-                f"owned worktree {target} no longer matches its repository/branch"
-            )
         if provision:
             _write_owner(owner_path, _owner_record(config, plan))
     else:

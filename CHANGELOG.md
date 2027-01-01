@@ -37,6 +37,7 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- An agent that changed to another topic branch in its own worktree can be started again.
 - The cache of read definitions (`runtime/spec-parse-cache.pkl`) is readable by its owner
   only. A cache that an older version wrote is thrown away and made anew.
 - A conversation taken over from Claude Code to Codex no longer holds `reasoning` items

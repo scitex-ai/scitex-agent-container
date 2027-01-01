@@ -56,13 +56,15 @@ Ownership is recorded at
 `~/.scitex/agent-container/runtime/<agent>/worktree-owner.json`, including the
 spec, session/resume, and incarnation identity. A subsequent incarnation of
 the same agent reuses the owned worktree, including unfinished changes, and
-refreshes the runtime identity in that record. In a worktree that `spec.workdir`
-names, the agent may have changed to another topic branch since the last start:
-SAC accepts it and records the new branch. Agent, repository and worktree must
-still match, and protected branches are refused as before.
+refreshes the runtime identity in that record. The agent may have changed to
+another topic branch since the last start, in a worktree that SAC made as well
+as in one that `spec.workdir` names: SAC starts with the worktree as it is and
+records the branch that is checked out. Agent, repository and worktree must
+still match. A protected branch is refused, and so is a detached HEAD, because
+commits made there belong to no branch.
 
 SAC never copies, deletes, commits, or resets existing work. It refuses a dirty
-authority checkout, an unowned dirty linked worktree, a branch/owner mismatch in a worktree SAC chose,
+authority checkout, an unowned dirty linked worktree, an owner mismatch,
 or a target whose Git identity changed. This makes migration explicit: preserve
 or move existing authority-checkout changes first, then rerun
 `sac agents explain <name>` or `sac agents start <name> --dry-run`. A clean
@@ -87,7 +89,8 @@ fallback.
 dry-run operation on the agent's declared owning host. It reads the existing
 canonical runtime ownership record and asks the policy engine's
 `check-owned-restore` verb to approve only that recorded missing path and
-retained existing branch. The authored workdir must name either the recorded
+retained existing branch, which is the one SAC made. When the record names
+another branch, the receipt says so. The authored workdir must name either the recorded
 primary repository or the exact recorded checkout. The command emits JSON with
 the owner digest, primary branch/HEAD/status, retained full tip, worktree
 registration digest, policy/projection hashes, exact Git argv and receipt hash.

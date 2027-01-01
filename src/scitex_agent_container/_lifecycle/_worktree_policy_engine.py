@@ -597,13 +597,15 @@ def approve_owned_restore(
         "agent": agent,
         "repo_root": str(repository),
         "worktree": str(target),
-        "branch": branch,
     }
     if any(owner.get(key) != value for key, value in expected.items()):
         raise WorktreePolicyError(
             "ownership does not match the exact agent, repository, "
-            "checkout path, and branch"
+            "and checkout path"
         )
+    # The record names the branch of the last start, which the agent may have
+    # chosen itself. The branch SAC made is the one that is restored.
+    recorded_branch = owner.get("branch")
     _canonical(target, "owned checkout")
     if os.path.lexists(target):
         raise WorktreePolicyError("owned checkout target already exists")
@@ -684,6 +686,11 @@ def approve_owned_restore(
         "reason": (
             "recreate only the absent recorded checkout "
             "from its retained existing branch"
+            + (
+                ""
+                if recorded_branch == branch
+                else f"; the agent was last on {recorded_branch!r}"
+            )
         ),
     }
 
