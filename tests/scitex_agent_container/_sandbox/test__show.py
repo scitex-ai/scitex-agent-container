@@ -336,6 +336,22 @@ def test_showing_a_valid_definition_shows_it_without_a_secret(prepared, capfd, n
     assert ("A_PLAIN=shown" in text, VALUE in text) == (True, False)
 
 
+def test_keeping_log_files_out_makes_none_in_a_fresh_process(tmp_path):
+    # Arrange: a process that has not set up any logging yet
+    code = (
+        "import logging\n"
+        "from scitex_agent_container._sandbox import no_log_files\n"
+        "with no_log_files(): logging.getLogger('unit').warning('seen')\n"
+    )
+    source = str(Path(_memory.__file__).parents[2])
+    env = {**os.environ, "PYTHONPATH": source, "HOME": str(tmp_path)}
+    env["SCITEX_DIR"] = str(tmp_path / ".scitex")
+    # Act
+    subprocess.run([sys.executable, "-c", code], env=env, check=True)
+    # Assert
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
+
+
 #: Each way to name an image -> (what the definition says, what is shown of it).
 #: ``{top}`` is the folder of the test, which is also the current folder.
 IMAGES = {

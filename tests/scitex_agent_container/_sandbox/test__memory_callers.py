@@ -115,11 +115,17 @@ def test_a_refused_env_seal_leaves_the_sign_in_in_its_source_only(
     assert holders(tmp_path) == [str(source)]
 
 
+def _in_memory_or_not(config, in_memory: bool):
+    """``config`` as it was read, or the same one on a disk."""
+    if not in_memory:
+        object.__setattr__(config.sandbox, "run_in_memory", False)
+    return config
+
+
 @pytest.mark.parametrize("in_memory", [True, False])
 def test_the_supervisor_is_told_that_the_run_is_in_memory(tmp_path, shm, in_memory):
     # Arrange
-    config = in_memory_config(tmp_path, shm / "runs")
-    object.__setattr__(config.sandbox, "run_in_memory", in_memory)
+    config = _in_memory_or_not(in_memory_config(tmp_path, shm / "runs"), in_memory)
     # Act
     argv = supervised_argv(config, ["apptainer"], state_dir=shm, image="x.sif")
     # Assert
@@ -129,49 +135,54 @@ def test_the_supervisor_is_told_that_the_run_is_in_memory(tmp_path, shm, in_memo
 # ---- the agent's token for ``sac listen``
 
 
-@pytest.fixture
-def staged(shm, mounts) -> tuple[str, str, Path]:
-    """The token, the token when it is asked for again, and where it waits."""
+def _stage(shm, mounts, times: int) -> tuple[list[str], Path]:
+    """The token of each call, and where it waits after the last one."""
     mounts.write_text(good_mounts(shm))
-    first = stage_agent_token(shm, in_memory=True)
-    again = stage_agent_token(shm, in_memory=True)
-    return first, again, pending_token_path(shm)
+    tokens = [stage_agent_token(shm, in_memory=True) for _ in range(times)]
+    return tokens, pending_token_path(shm)
 
 
-def test_the_pending_token_is_written_on_a_noswap_tmpfs(staged):
+#: After the first call too: a second one could repair what the first left.
+TIMES = pytest.mark.parametrize("times", [1, 2])
+
+
+@TIMES
+def test_the_pending_token_is_written_on_a_noswap_tmpfs(shm, mounts, times):
     # Arrange
-    token, _again, pending = staged
+    wanted = (shm, mounts, times)
     # Act
-    text = pending.read_text()
+    tokens, pending = _stage(*wanted)
     # Assert
-    assert text == token
+    assert pending.read_text() == tokens[0]
 
 
-def test_the_pending_token_stays_the_same_when_asked_for_again(staged):
+def test_the_pending_token_stays_the_same_when_asked_for_again(shm, mounts):
     # Arrange
-    token, again, _pending = staged
+    times = 2
     # Act
-    same = again == token
+    tokens, _pending = _stage(shm, mounts, times)
     # Assert
-    assert same
+    assert tokens[1] == tokens[0]
 
 
-def test_the_pending_token_is_for_its_owner_only(staged):
+@TIMES
+def test_the_pending_token_is_for_its_owner_only(shm, mounts, times):
     # Arrange
-    _token, _again, pending = staged
+    wanted = (shm, mounts, times)
     # Act
-    mode = pending.stat().st_mode & 0o777
+    _tokens, pending = _stage(*wanted)
     # Assert
-    assert mode == 0o600
+    assert pending.stat().st_mode & 0o777 == 0o600
 
 
-def test_staging_the_pending_token_leaves_no_other_file(staged):
+@TIMES
+def test_staging_the_pending_token_leaves_no_other_file(shm, mounts, times):
     # Arrange
-    _token, _again, pending = staged
+    wanted = (shm, mounts, times)
     # Act
-    names = os.listdir(pending.parent)
+    _tokens, pending = _stage(*wanted)
     # Assert
-    assert names == [pending.name]
+    assert os.listdir(pending.parent) == [pending.name]
 
 
 def _pending_on_a_swapping_tmpfs(shm, mounts, already: str) -> Path:

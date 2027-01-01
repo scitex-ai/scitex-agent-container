@@ -25,17 +25,15 @@ def runs_in_memory(config: Any) -> bool:
 @contextmanager
 def no_log_files() -> Iterator[None]:
     """Keep the log lines of this thread on the screen and out of the log files."""
-    # Imported here: the import opens a log file, and only a preview needs it.
-    import scitex_logging as slogging
-
     here = threading.get_ident()
 
     def _other_thread(record: logging.LogRecord) -> bool:
         return record.thread != here
 
+    # The root logger as it is: importing scitex_logging would open a log file.
     files = [
         handler
-        for handler in slogging.getLogger().handlers
+        for handler in logging.root.handlers
         if isinstance(handler, logging.FileHandler)
     ]
     for handler in files:
