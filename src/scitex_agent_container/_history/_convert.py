@@ -19,6 +19,7 @@ from pathlib import Path
 
 from .._runners._session_candidates import encode_claude_project
 from ._cut import cut_claude, cut_codex
+from ._replayable import keep_replayable
 
 CONVERTER_VERSION = "0.14.4"
 CONVERTER_SHA256 = "df08b6212f89e379a6fb47af0e3ed6fdbca8bad194ad3ac73ce964bf4664a123"
@@ -65,7 +66,9 @@ def check_converter(path: Path, sha256: str = CONVERTER_SHA256) -> Path:
 def _read(session: Path) -> list[str]:
     """Complete lines only: a live session may be writing its last one."""
     text = session.read_bytes()
-    return text[: text.rfind(b"\n") + 1].decode("utf-8").splitlines()
+    complete = text[: text.rfind(b"\n") + 1].decode("utf-8")
+    # Not splitlines(): a text in a record may hold another line separator.
+    return [line for line in complete.split("\n") if line.strip()]
 
 
 @dataclass(frozen=True)
@@ -127,6 +130,9 @@ def convert_history(
 
     Claude Code finds a session only from the folder it was held in. Give
     ``workdir`` when the new agent works in another folder than the old one.
+
+    Raises ``ValueError`` when the converted session holds a kind of record that
+    the new harness could not send to its service again (:mod:`._replayable`).
     """
     program = check_converter(converter or default_converter(), sha256)
     short = shorten_history(session)
@@ -166,7 +172,8 @@ def convert_history(
         if workdir is not None and target == "claude":
             folder = encode_claude_project(str(workdir.expanduser().resolve()))
             destination = out.expanduser() / folder / files[0].name
-        session_id, content = short.session_id, files[0].read_bytes()
+        session_id = short.session_id
+        content = keep_replayable(files[0].read_bytes(), target)
         if new_id_if_taken and _id_taken(out.expanduser(), session_id):
             session_id = str(uuid.uuid4())
             content = content.replace(short.session_id.encode(), session_id.encode())
