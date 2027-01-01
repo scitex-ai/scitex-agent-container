@@ -198,7 +198,7 @@ def _refused_response(name: str, outcome: ForwardOutcome) -> JSONResponse:
     ``cli_pkg/_send.py`` — keep the two wordings in step.
     """
     return JSONResponse(
-        {  # stx-allow: STX-SAC001 (reason: a transport ERROR payload — name+url+a2a_port of the sidecar we failed to reach — NOT an A2A AgentCard; the v0-field heuristic false-positives on the name+url pair, exactly as it does on the send-reply contract in cli_pkg/_send.py)
+        {
             "name": name,
             "route": "live-runner",
             "kind": "refused",
@@ -229,7 +229,7 @@ def _timeout_response(
 ) -> JSONResponse:
     """504 for a sidecar that accepted the connection and went quiet."""
     return JSONResponse(
-        {  # stx-allow: STX-SAC001 (reason: a transport ERROR payload, not an A2A AgentCard — see the note on _refused_response)
+        {
             "name": name,
             "route": "live-runner",
             "kind": "timeout",
@@ -256,7 +256,7 @@ def _timeout_response(
 def _unreachable_response(name: str, outcome: ForwardOutcome) -> JSONResponse:
     """502 for a transport error that is neither refused nor timeout."""
     return JSONResponse(
-        {  # stx-allow: STX-SAC001 (reason: a transport ERROR payload, not an A2A AgentCard — see the note on _refused_response)
+        {
             "name": name,
             "route": "live-runner",
             "kind": "unreachable",
@@ -547,7 +547,7 @@ async def push_to_remote_runner(
         payload = _json.loads(lines[-1])
     except (ValueError, IndexError):
         return JSONResponse(
-            {  # stx-allow: STX-SAC001 (reason: a transport ERROR payload — name+host+port of the sidecar we failed to read — NOT an A2A AgentCard; the v0-field heuristic false-positives on the name+url pair, exactly as it does on the sibling error payloads in this module)
+            {
                 "name": name,
                 "route": "remote-runner",
                 "kind": "invalid_runner_response",
@@ -563,7 +563,7 @@ async def push_to_remote_runner(
         )
     if not isinstance(payload, dict):
         return JSONResponse(
-            {  # stx-allow: STX-SAC001 (reason: transport ERROR payload, not an AgentCard — see the note on the sibling branch above)
+            {
                 "name": name,
                 "route": "remote-runner",
                 "kind": "invalid_runner_response",
@@ -580,7 +580,7 @@ async def push_to_remote_runner(
         receipt = StatusCode.from_dict(payload.get("status_code", {}))
     except Exception as exc:
         return JSONResponse(
-            {  # stx-allow: STX-SAC001 (reason: transport ERROR payload, not an AgentCard — see the note on the sibling branch above)
+            {
                 "name": name,
                 "route": "remote-runner",
                 "kind": "invalid_turn_receipt",
@@ -600,7 +600,7 @@ async def push_to_remote_runner(
         and is_exchange_id(payload.get("exchange_id"))
     ):
         return JSONResponse(
-            {  # stx-allow: STX-SAC001 (reason: transport ERROR payload, not an AgentCard — see the note on the sibling branch above)
+            {
                 "name": name,
                 "route": "remote-runner",
                 "kind": "invalid_turn_receipt",
@@ -624,7 +624,7 @@ def _remote_transport_error(
     """Loud 502 for a failed cross-host push, naming host and port."""
     url = f"http://{peer_host}:{port}/v1/turn"
     return JSONResponse(
-        {  # stx-allow: STX-SAC001 (reason: a transport ERROR payload — name+host+port of the sidecar we failed to reach — NOT an A2A AgentCard; the v0-field heuristic false-positives on the name+url pair, exactly as it does on the sibling error payloads in this module)
+        {
             "name": name,
             "route": "remote-runner",
             "kind": "unreachable",

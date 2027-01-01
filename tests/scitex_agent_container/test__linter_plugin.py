@@ -76,7 +76,7 @@ def test_sac004_ships_at_warning_severity_not_error():
 
 def test_sac001_flags_dict_with_url_field():
     # Arrange
-    src = 'card = {"name": "alpha", "url": "http://x"}\n'
+    src = 'card = {"name": "alpha", "url": "http://x", "skills": []}\n'
     # Act
     issues = _run(_SacCardChecker, src)
     # Assert
@@ -85,7 +85,7 @@ def test_sac001_flags_dict_with_url_field():
 
 def test_sac001_flags_dict_with_authentication_field():
     # Arrange
-    src = 'card = {"name": "alpha", "authentication": "bearer"}\n'
+    src = 'card = {"name": "a", "authentication": "b", "capabilities": {}}\n'
     # Act
     issues = _run(_SacCardChecker, src)
     # Assert
@@ -106,6 +106,23 @@ def test_sac001_ignores_dict_without_name_marker():
     src = 'd = {"url": "http://x", "authentication": "none"}\n'
     # Act
     issues = _run(_SacCardChecker, src)
+    # Assert
+    assert issues == []
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        'd = {"id": 1, "name": "iris", "description": "x", "url": "http://x"}\n',
+        'd = {"error": "refused", "name": "alpha", "url": "http://x", "port": 1}\n',
+        'd = {"name": "alpha", "authentication": "none"}\n',
+    ],
+)
+def test_sac001_ignores_ordinary_record_with_name_and_url(src):
+    # Arrange
+    checker = _SacCardChecker
+    # Act
+    issues = _run(checker, src)
     # Assert
     assert issues == []
 
