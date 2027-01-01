@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from ._git_read import read_git
+from ._git_status import OpenChanges, open_changes
 
 __all__ = [
     "HARNESS_NAMES",
@@ -152,6 +153,16 @@ def _run_git(directory: Path, *args: str) -> str:
             )
         raise WorktreePolicyError(f"git inspection failed in {directory}: {detail}")
     return os.fsdecode(result.stdout).strip()
+
+
+def _open_changes(directory: Path, *args: str) -> OpenChanges:
+    """``git status``, with filtered files judged and no filter started."""
+    try:
+        return open_changes(directory, *args, timeout_s=10)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise WorktreePolicyError(
+            f"git inspection failed in {directory}: {exc}"
+        ) from exc
 
 
 def projection_hash(directory: Path | None = None) -> str | None:
@@ -641,11 +652,14 @@ def approve_owned_restore(
         ".",
         *(f":(exclude){path}" for path in sorted(exclusions)),
     ]
-    status = _run_git(repository, *status_argv)
+    found = _open_changes(repository, *status_argv[1:])
+    status = "\n".join(found.changes)
     if status:
         raise WorktreePolicyError(
             "primary checkout is dirty; owned restore preserves its contents"
         )
+    if found.unknown:
+        raise WorktreePolicyError(found.way_out())
     if _run_git(repository, "diff", "HEAD", "--", policy["worktree_directory"]):
         raise WorktreePolicyError("primary tracked worktree-storage contents are dirty")
     tip = _run_git(

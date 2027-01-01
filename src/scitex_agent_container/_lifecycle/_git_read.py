@@ -5,8 +5,12 @@ of the worktree gate, the restore and the approval goes through :func:`read_git`
 which lets only these verbs pass:
 
 - ``rev-parse``, ``show-ref``, ``branch --show-current``, ``worktree list``,
-  ``config --get-regexp``: read refs, settings and git's own folder. No file of
+  ``config --null``: read refs, settings and git's own folder. No file of
   the checkout is read, no object is converted.
+- ``check-attr``: reads the attribute files and prints the name of a filter; it
+  does not look whether there is a program behind it.
+- ``cat-file --batch`` and ``--batch-check``: print an object as it is stored.
+  Only ``--filters`` and ``--textconv`` would convert it; they are not let in.
 - ``ls-files``: lists the index and the folders. The one program it could start is
   the filesystem monitor, which is off.
 - ``diff-index --cached``: compares a commit with the index, object name against
@@ -14,6 +18,10 @@ which lets only these verbs pass:
 - ``status`` and ``diff``: read files whose time changed, and would send them
   through the ``clean`` or ``process`` filter. Every filter that the settings of
   that repository name is overridden with an empty one, which git treats as none.
+  What git converts by itself (line endings, ``ident``) stays on, with the
+  attributes of the user too: they can only name a filter, never bring one. A
+  file with a filter is called modified for that reason; :mod:`._git_status`
+  judges it.
   Submodules have settings of their own, so git does not look for changes inside
   them here; the caller asks each one separately.
 
@@ -36,21 +44,24 @@ _SETTINGS = (
     "core.fsmonitor=false",
     "core.untrackedCache=false",
     "core.hooksPath=/dev/null",
-    "core.attributesFile=/dev/null",
     "core.pager=cat",
     "diff.external=",
 )
-#: verb -> the word that has to follow it, or ``None`` for any.
+#: These convert line endings, which the attributes of the user can ask for.
+_WITH_USER_ATTRIBUTES = ("check-attr", "diff", "status")
+#: verb -> the words of which one has to follow it, or ``None`` for any.
 _VERBS = {
-    "branch": "--show-current",
-    "config": "--null",
+    "branch": ("--show-current",),
+    "cat-file": ("--batch", "--batch-check"),
+    "check-attr": ("-z",),
+    "config": ("--null",),
     "diff": None,
-    "diff-index": "--cached",
+    "diff-index": ("--cached",),
     "ls-files": None,
     "rev-parse": None,
     "show-ref": None,
     "status": None,
-    "worktree": "list",
+    "worktree": ("list",),
 }
 _NO_PROGRAMS = ("--no-ext-diff", "--no-textconv")
 _ADDED = {
@@ -73,13 +84,19 @@ def _environment() -> dict[str, str]:
 
 
 def _run(
-    directory: Path, args: tuple[str, ...], env: dict[str, str], timeout_s: float
+    directory: Path,
+    args: tuple[str, ...],
+    env: dict[str, str],
+    timeout_s: float,
+    stdin: bytes = b"",
 ) -> subprocess.CompletedProcess:
     settings = [word for setting in _SETTINGS for word in ("-c", setting)]
+    if args[0] not in _WITH_USER_ATTRIBUTES:
+        settings += ["-c", "core.attributesFile=/dev/null"]
     return subprocess.run(
         ["git", "--no-optional-locks", *settings, "-C", str(directory), *args],
         check=False,
-        stdin=subprocess.DEVNULL,
+        input=stdin,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         env=env,
@@ -112,17 +129,21 @@ def _without_filters(
 
 
 def read_git(
-    directory: Path | str, *args: str, timeout_s: float
+    directory: Path | str, *args: str, timeout_s: float, stdin: bytes = b""
 ) -> subprocess.CompletedProcess:
     """Run one reading verb of git; output in bytes, the exit code unchecked.
 
     Raises ``OSError`` or ``subprocess.TimeoutExpired`` like ``subprocess.run``.
     """
     verb, rest = args[0], args[1:]
-    if verb not in _VERBS or (_VERBS[verb] and rest[:1] != (_VERBS[verb],)):
+    words = _VERBS.get(verb)
+    if verb not in _VERBS or (words and rest[:1] not in [(w,) for w in words]):
         raise ValueError(f"git {' '.join(args[:2])} is not one of the reading verbs")
+    if verb == "cat-file" and len(rest) > 1:
+        raise ValueError("git cat-file takes no more options here")
     directory = Path(directory)
     env = _environment()
     if verb in ("status", "diff"):
         env = _without_filters(directory, env, timeout_s)
-    return _run(directory, (verb, *_ADDED.get(verb, ()), *rest), env, timeout_s)
+    args = (verb, *_ADDED.get(verb, ()), *rest)
+    return _run(directory, args, env, timeout_s, stdin)

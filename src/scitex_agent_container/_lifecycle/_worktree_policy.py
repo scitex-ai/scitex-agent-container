@@ -35,7 +35,7 @@ from ._worktree_identity import (
     read_id,
     rewritten_since_creation,
 )
-from ._worktree_policy_engine import WorktreePolicyError
+from ._worktree_policy_engine import WorktreePolicyError, _open_changes
 from ._worktree_policy_engine import invoke as _engine_invoke
 
 __all__ = [
@@ -303,18 +303,17 @@ def _write_owner(path: Path, record: Mapping[str, Any]) -> None:
 
 
 def _dirty(repo: Path) -> list[str]:
-    output = _git(repo, "status", "--porcelain=v1").stdout
-    found = [
-        line
-        for line in output.splitlines()
-        if line and line.strip() != "?? .worktrees/"
-    ]
+    """The open changes. Raises when a file cannot be judged without its filter."""
+    status = _open_changes(repo)
+    found = [line for line in status.changes if line != "?? .worktrees/"]
     # Each submodule has its own settings, so each one is asked by itself.
     for entry in _git(repo, "ls-files", "-z", "--stage").stdout.split("\0"):
         if entry.startswith("160000 "):
             name = entry.partition("\t")[2]
             if (repo / name / ".git").exists() and _dirty(repo / name):
                 found.append(f" m {name}")
+    if status.unknown and not found:
+        raise WorktreePolicyError(status.way_out())
     return found
 
 

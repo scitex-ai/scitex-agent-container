@@ -28,6 +28,7 @@ from ._worktree_policy import (
     _bind,
     _dispatch,
     _git,
+    _open_changes,
     _owner_path,
     _read_owner,
     _recorded_id,
@@ -118,7 +119,9 @@ def _verify(receipt, cli, timeout_s):
     repo = Path(receipt["repo_root"])
     target = Path(receipt["worktree"])
     info = _dispatch(cli, ["inspect", "--repo", str(target)], timeout_s=timeout_s)
-    status = _git(repo, *receipt["primary_status_argv"]).stdout.strip()
+    status = "\n".join(
+        _open_changes(repo, *receipt["primary_status_argv"][1:]).changes
+    ).strip()
     unchanged = (
         hashlib.sha256(Path(receipt["owner_file"]).read_bytes()).hexdigest()
         == receipt["owner_sha256"]
@@ -137,7 +140,9 @@ def _verify(receipt, cli, timeout_s):
             repo, "rev-parse", "refs/heads/" + receipt["restore_branch"]
         ).stdout.strip()
         == receipt["expected_tip"]
-        and not _git(target, "status", "--porcelain=v1").stdout.strip()
+        # Git wrote this folder a moment ago, so a file that only its filter
+        # could judge is as git made it.
+        and not _open_changes(target).changes
     )
     if not unchanged:
         raise WorktreePolicyError(

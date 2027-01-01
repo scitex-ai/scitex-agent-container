@@ -31,13 +31,13 @@ from pathlib import Path
 
 from ._git_read import read_git
 
-__all__ = ["CheckoutContents", "ContentsError", "read_contents"]
+__all__ = ["CheckoutContents", "ContentsError", "read_contents", "read_file"]
 
 _PIECE = 1 << 20
 _GIT_TIMEOUT_S = 600
 
 
-class ContentsError(RuntimeError):
+class ContentsError(OSError):
     """The checkout could not be read completely, so nothing can be said of it."""
 
 
@@ -74,6 +74,26 @@ def _staged(directory: Path, head: bytes) -> dict[bytes, str]:
         directory, "diff-index", "--cached", "--name-status", "--no-renames", "-z", "HEAD"
     ).split(b"\0")
     return {path: os.fsdecode(how) for how, path in zip(found[::2], found[1::2])}
+
+
+def read_file(path: bytes, kind: str = "sha1") -> tuple[bytes, int, bytes]:
+    """SHA256 of the file, its size, and the name git gives its content."""
+    content = hashlib.sha256()
+    size = 0
+    with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+        before = os.fstat(stream.fileno())
+        blob = hashlib.new(kind, b"blob %d\0" % before.st_size)
+        while piece := stream.read(_PIECE):
+            content.update(piece)
+            blob.update(piece)
+            size += len(piece)
+        after = os.fstat(stream.fileno())
+    if (before.st_ctime_ns, before.st_size) != (after.st_ctime_ns, size):
+        raise ContentsError(
+            f"{os.fsdecode(path)} was written while it was read; stop what "
+            "writes there, then try again"
+        )
+    return content.digest(), size, blob.hexdigest().encode()
 
 
 class _Reader:
@@ -131,11 +151,11 @@ class _Reader:
         if not os.path.lexists(path):
             self.add(b"no index")
             return
-        self.add(b"index", self.read(path)[0])
+        self.add(b"index", read_file(path)[0])
         shared = _git(root, "rev-parse", "--shared-index-path").removesuffix(b"\n")
         if shared:
             path = os.path.join(os.fsencode(root), shared)
-            self.add(b"shared index", os.path.basename(path), self.read(path)[0])
+            self.add(b"shared index", os.path.basename(path), read_file(path)[0])
 
     def entry(
         self,
@@ -165,7 +185,7 @@ class _Reader:
             content = b"blob %d\0%b" % (len(target), target)
             return b"120000", hashlib.new(kind, content).hexdigest().encode()
         if stat.S_ISREG(status.st_mode):
-            digest, size, blob = self.read(path, kind)
+            digest, size, blob = read_file(path, kind)
             self.files += 1
             self.size += size
             self.add(b"%d" % size, digest)
@@ -178,25 +198,6 @@ class _Reader:
                 return b"160000", self.checkout(inside, frozenset(), shown + "/")
             return None
         return b"", b""  # a pipe or a socket has no content; its mode names it
-
-    def read(self, path: bytes, kind: str = "sha1") -> tuple[bytes, int, bytes]:
-        """SHA256 of the file, its size, and the name git gives its content."""
-        content = hashlib.sha256()
-        size = 0
-        with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
-            before = os.fstat(stream.fileno())
-            blob = hashlib.new(kind, b"blob %d\0" % before.st_size)
-            while piece := stream.read(_PIECE):
-                content.update(piece)
-                blob.update(piece)
-                size += len(piece)
-            after = os.fstat(stream.fileno())
-        if (before.st_ctime_ns, before.st_size) != (after.st_ctime_ns, size):
-            raise ContentsError(
-                f"{os.fsdecode(path)} was written while it was read; stop what "
-                "writes there, then try again"
-            )
-        return content.digest(), size, blob.hexdigest().encode()
 
 
 def _below_real_folders(root: bytes, name: bytes, known: dict[bytes, bool]) -> bool:
