@@ -25,10 +25,11 @@ spec:
       root: /scratch/$USER/sac-runs      # durable disk; /tmp, /var/tmp, /dev/shm, /run are refused
       size: 4G                           # cap on the whole run dir (overlay + $HOME + /tmp + /uvwork)
       after: remove                      # remove | archive
+      # in_memory: true                  # root below /dev/shm: no copy of the sign-in on a disk
 ```
 
 Every key is required once the block is present (except the optional
-`egress.forward`, below, and `tools`); unknown keys are refused.
+`egress.forward`, below, `tools` and `run.in_memory`); unknown keys are refused.
 
 **`tools`** is required for Claude Code and refused for every other harness.
 `ToolSearch` is refused because it loads tools that are not in the list.

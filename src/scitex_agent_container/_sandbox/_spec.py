@@ -58,18 +58,21 @@ _KEYS = {
     "": {"egress", "env", "run", "tools"},
     "egress": {"allow", "forward"},
     "env": {"allow", "model_key"},
-    "run": {"root", "size", "after"},
+    "run": {"root", "size", "after", "in_memory"},
     "egress.forward[]": {"listen", "to"},
 }
 #: Keys that may be left out: a forward only ever ADDS a declared exact target;
 #: a missing ``tools`` is refused later, where the harness is known.
-_OPTIONAL = {"": {"tools"}, "egress": {"forward"}}
+_OPTIONAL = {"": {"tools"}, "egress": {"forward"}, "run": {"in_memory"}}
 #: The only address a forward listens on inside the sealed namespace.
 FORWARD_LISTEN_HOST = "127.0.0.1"
 #: In-container ports a forward may not take (netgw's own proxy relay).
 _RESERVED_LISTEN_PORTS = frozenset({3128})
 #: A run root must be durable, host-private disk — never a RAM/tmp mount.
 _FORBIDDEN_ROOTS = ("/tmp", "/var/tmp", "/dev/shm", "/run")
+#: ``run.in_memory: true`` states the opposite on purpose: nothing of the run,
+#: above all its sign-in, may be written to a disk. The caller takes the results.
+_MEMORY_ROOT = "/dev/shm"
 
 
 @dataclass(frozen=True)
@@ -267,14 +270,25 @@ def _names(raw, path: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(out))
 
 
-def parse_run_root(raw) -> str:
-    """An absolute run root on durable disk; tmp/RAM mounts are refused."""
+def parse_run_root(raw, *, in_memory: bool = False) -> str:
+    """An absolute run root on durable disk; tmp/RAM mounts are refused.
+
+    With ``in_memory`` the root must be below ``/dev/shm`` instead.
+    """
     if not isinstance(raw, str) or not raw.strip():
         raise _fail("run.root", "must be an absolute path string")
     root = os.path.expanduser(os.path.expandvars(raw.strip()))
     if not os.path.isabs(root):
         raise _fail("run.root", f"{raw!r} must be absolute")
     real = os.path.realpath(root)
+    if in_memory:
+        if not real.startswith(_MEMORY_ROOT + "/"):
+            raise _fail(
+                "run.root",
+                f"{raw!r} resolves to {real!r}, but run.in_memory needs a folder "
+                f"below {_MEMORY_ROOT}",
+            )
+        return os.path.normpath(root)
     for bad in _FORBIDDEN_ROOTS:
         if real == bad or real.startswith(bad + "/"):
             raise _fail(
@@ -315,11 +329,15 @@ def parse_sandbox(spec: dict) -> SandboxSpec | None:
     if after not in AFTER_MODES:
         raise _fail("run.after", f"{after!r} must be one of {list(AFTER_MODES)}")
 
+    in_memory = run.get("in_memory", False)
+    if not isinstance(in_memory, bool):
+        raise _fail("run.in_memory", f"{in_memory!r} must be true or false")
+
     return SandboxSpec(
         egress_allow=allow,
         env_allow=_names(env["allow"], "env.allow"),
         model_key=model_key,
-        run_root=parse_run_root(run["root"]),
+        run_root=parse_run_root(run["root"], in_memory=in_memory),
         run_size_mb=parse_size_mb(run["size"]),
         run_after=after,
         egress_forward=forward,
