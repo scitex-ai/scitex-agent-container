@@ -27,6 +27,7 @@ from ._env_policy import (
 )
 from ._run import (
     SandboxRunError,
+    admit_sealed_run,
     begin_run,
     current_run,
     end_run,
@@ -38,6 +39,7 @@ from ._spec import SandboxSpec, parse_sandbox
 __all__ = [
     "SandboxRunError",
     "SandboxSpec",
+    "admit_sealed_run",
     "allowed_env_names",
     "begin_run",
     "current_run",

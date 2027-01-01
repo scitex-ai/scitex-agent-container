@@ -9,6 +9,7 @@ from __future__ import annotations
 import threading
 import time
 import traceback
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -156,7 +157,8 @@ def agent_start(
     Truthy on success, False on failure; the already-running no-op
     returns the tagged ``_start_outcome.NOOP_ALREADY_RUNNING``.
     """
-    _audit_lifecycle(
+    audit = partial(
+        _audit_lifecycle,
         "agent-start",
         None,
         config_path=config_path,
@@ -167,13 +169,27 @@ def agent_start(
         foreground=foreground,
         one_shot=one_shot,
     )
-    config_path = resolve_config(config_path)
-    registry = registry or Registry()
-    config = load_config(config_path)
+    try:
+        config_path = resolve_config(config_path)
+        config = load_config(config_path)
+    except Exception:
+        audit()
+        raise
 
     # Nested apptainer launches are unsupported: broker them to the host,
     # which checks spawn authority and records lineage. Dry-run stays local.
+    from .._sandbox import admit_sealed_run
+    from ..runtimes._tui_session_support import state_dir_for_config
     from ._in_sif_broker import is_in_sif, maybe_broker_in_sif_spawn
+
+    # A refused sealed run leaves no file behind, not even the audit's. Inside a
+    # container the folders are the host's to check, when the start gets there.
+    starts_here = not dry_run and not is_in_sif()
+    admit_sealed_run(
+        config, state_dir=state_dir_for_config(config) if starts_here else None
+    )
+    audit()
+    registry = registry or Registry()
 
     # The spawn broker refuses obsolete replacement requests; container-side
     # restarts use the dedicated restart endpoint. Foreground/one-shot/consent

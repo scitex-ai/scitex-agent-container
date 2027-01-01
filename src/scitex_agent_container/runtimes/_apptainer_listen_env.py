@@ -55,10 +55,14 @@ def agent_token_env_flags(
     """
     if state_dir is None:
         return []
-    from .._listen.agent_tokens import AGENT_TOKEN_ENV, stage_agent_token
+    from .._listen.agent_tokens import (
+        AGENT_TOKEN_ENV,
+        NOT_STAGED,
+        stage_agent_token,
+    )
 
     if not write_secrets:
-        return ["--env", f"{AGENT_TOKEN_ENV}=made-at-the-start"]
+        return ["--env", f"{AGENT_TOKEN_ENV}={NOT_STAGED}"]
     token = stage_agent_token(state_dir, in_memory=in_memory)
     return ["--env", f"{AGENT_TOKEN_ENV}={token}"]
 

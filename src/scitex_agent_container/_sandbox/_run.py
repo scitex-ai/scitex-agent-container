@@ -49,6 +49,7 @@ from ._served_model import served_model_entry
 
 __all__ = [
     "SandboxRunError",
+    "admit_sealed_run",
     "begin_run",
     "check_in_memory",
     "current_run",
@@ -113,6 +114,27 @@ def check_in_memory(sb: Any, *folders: Path, mountinfo: str | None = None) -> No
         fault = memory_fault(folder, mountinfo)
         if fault:
             raise SandboxRunError(f"run.in_memory: {fault}")
+
+
+def admit_sealed_run(
+    config: Any, *, state_dir: Path | None = None, mountinfo: str | None = None
+) -> None:
+    """Refuse a sealed definition that may not run. No-op for any other agent.
+
+    The ONE check, and the FIRST step of every entry: ``agent_start``, the
+    runtimes' ``start`` (also as a dry run), ``sac sandbox exec-agent`` and
+    ``sac agents explain``. Nothing of the agent is written before it, and no
+    secret is read. ``state_dir`` is given by an entry that really starts: with
+    ``run.in_memory`` that folder and ``run.root`` must then be in memory. An
+    entry that only shows the run writes no secret of it and leaves it out.
+    """
+    sb = getattr(config, "sandbox", None)
+    if sb is None:
+        return
+    validate_sandbox_config(config)
+    if state_dir is not None:
+        folders = (Path(sb.run_root), Path(state_dir).expanduser())
+        check_in_memory(sb, *folders, mountinfo=mountinfo)
 
 
 def prepare_run_dir(
@@ -197,9 +219,8 @@ def begin_run(
     sb = getattr(config, "sandbox", None)
     if sb is None:
         return None
-    validate_sandbox_config(config)
     state_dir = Path(state_dir).expanduser()
-    check_in_memory(sb, Path(sb.run_root), state_dir, mountinfo=mountinfo)
+    admit_sealed_run(config, state_dir=state_dir, mountinfo=mountinfo)
     previous = current_run(state_dir)
     if previous is not None:
         end_run(config, state_dir)

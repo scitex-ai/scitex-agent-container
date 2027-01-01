@@ -318,6 +318,10 @@ class ClaudeSessionRuntime(RuntimeBase):
         future support there works without another signature
         change.
         """
+        from .._sandbox import admit_sealed_run
+
+        admit_sealed_run(config, state_dir=None if dry_run else self._state_dir(config))
+
         # Operator directive 12870 (lead a2a b58dd5d3): emit the legacy
         # ``runtime: apptainer`` deprecation HERE (real start path), not
         # in ``_get_runtime`` (status / list / discovery walks).

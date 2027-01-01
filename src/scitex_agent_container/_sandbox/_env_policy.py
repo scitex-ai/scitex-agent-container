@@ -88,6 +88,7 @@ def validate_sandbox_config(config: Any) -> None:
     sb = getattr(config, "sandbox", None)
     if sb is None:
         return
+    validate_in_memory(config)
     name = getattr(config, "name", "?")
     ap = getattr(config, "apptainer", None)
     if ap is not None and str(getattr(ap, "overlay", "") or ""):
@@ -119,7 +120,6 @@ def validate_sandbox_config(config: Any) -> None:
             )
     _require_tui_runtime(config, name)
     validate_tools(config)
-    validate_in_memory(config)
     failover = getattr(config, "hermes_failover", None)
     accounts = getattr(failover, "accounts", None) or {}
     pool = sorted({str(k) for keys in accounts.values() for k in (keys or [])})

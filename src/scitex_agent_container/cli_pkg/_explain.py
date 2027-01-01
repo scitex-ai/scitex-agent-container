@@ -407,6 +407,9 @@ def render_plan_summary(config: AgentConfig, *, spec_path: Path | None = None) -
     deep-merge. Use ``sac agents explain <name>`` (``render_plan``) for the
     full detail.
     """
+    from .._sandbox import admit_sealed_run
+
+    admit_sealed_run(config)
     policy_lines = _worktree_policy_lines(config)
     argv = _argv_for(config)
     binds = _binds(argv)
@@ -429,6 +432,9 @@ def render_plan_summary(config: AgentConfig, *, spec_path: Path | None = None) -
 
 def render_plan(config: AgentConfig, *, spec_path: Path | None = None) -> str:
     """Return the human-readable effective launch plan for ``config``."""
+    from .._sandbox import admit_sealed_run
+
+    admit_sealed_run(config)
     policy_lines = _worktree_policy_lines(config)
     argv = _argv_for(config)
     binds = _binds(argv)

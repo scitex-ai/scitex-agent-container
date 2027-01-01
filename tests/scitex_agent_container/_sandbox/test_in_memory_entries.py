@@ -1,0 +1,230 @@
+"""Every way to start or show a ``run.in_memory`` agent refuses before it writes.
+
+Each entry meets each definition that may not run. Afterwards every folder,
+file and link of the workspace, the state and the runtime folder must be what
+it was. The token file named in the definition does not exist: an entry that
+reads the sign-in before it refuses fails with another message.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+import pytest
+import yaml
+from click.testing import CliRunner
+
+from scitex_agent_container._lifecycle._engine_select import check_engine_before_stop
+from scitex_agent_container._lifecycle._start import agent_start
+from scitex_agent_container._runners import _session_state  # noqa: F401 (see place)
+from scitex_agent_container._sandbox import _memory
+from scitex_agent_container._sandbox._agent_run import (
+    AgentTask,
+    admit_start,
+    run_agent_task,
+)
+from scitex_agent_container.cli_pkg._explain import render_plan, render_plan_summary
+from scitex_agent_container.cli_pkg.sandbox_group import sandbox_exec_agent
+from scitex_agent_container.config import load_config
+from scitex_agent_container.runtimes._apptainer_runtime import ApptainerContainerRuntime
+from scitex_agent_container.runtimes._tui_session_support import state_dir_for_config
+from scitex_agent_container.runtimes.claude_session import ClaudeSessionRuntime
+from scitex_agent_container.runtimes.hermes_tui import HermesTuiSessionRuntime
+from scitex_agent_container.runtimes.openai_session import OpenAISessionRuntime
+from scitex_agent_container.runtimes.opencode_tui import OpencodeTuiSessionRuntime
+from scitex_agent_container.runtimes.tui_session import TuiSessionRuntime
+from tests.scitex_agent_container._helpers.explicit_spec import deep_merge, explicit_doc
+
+VALUE = "invented-sign-in-4711"
+
+
+def _login(**login) -> dict:
+    """Another login in the place of the token file; both together never load."""
+    return {"claude": {"token_file": "", **login}}
+
+
+#: A definition that may not run in memory -> what the refusal names.
+DEFINITIONS = {
+    "mcp": (
+        {"mcp_servers": {"a": {"command": "a"}}, "apptainer": {"env": {"A": VALUE}}},
+        "mcp_servers is set",
+    ),
+    "home files": ({"to_home_layers": ["per-agent"]}, "to_home_layers is not"),
+    "no token file": ({"claude": {"token_file": ""}}, "token_file is not set"),
+    "account": (_login(account="a"), "account is set"),
+    "login file": (_login(credentials_file="/x/c"), "credentials_file is set"),
+    "login files": (
+        _login(credentials_files=["/x/c"]),
+        "credentials_files is set",
+    ),
+    "provider": (
+        _login(provider={"base_url": "http://x.invalid", "auth_token_env": "A_KEY"}),
+        "provider is set",
+    ),
+    "hermes": ({"harness": "hermes"}, "harness hermes"),
+    "codex": ({"harness": "codex"}, "harness codex"),
+    "headless": ({"runtime": "headless"}, "needs a tmux-supervised TUI runtime"),
+}
+#: Where a run that really starts may not lie.
+PLACES = {
+    "disk": ("ext4", "rw", "not in memory"),
+    "swap": ("tmpfs", "rw", "without noswap"),
+}
+
+
+def _task(config, path: Path) -> AgentTask:
+    (path.parent / "input").mkdir(exist_ok=True)
+    return AgentTask(
+        config=config,
+        input_dir=path.parent / "input",
+        prompt="Do it.",
+        expect=("a.md",),
+        out=path.parent / "out",
+        timeout_s=5.0,
+    )
+
+
+def _exec_agent(config, path: Path) -> None:
+    """The command itself; its refusal is a printed line and status 96."""
+    del config
+    out = str(path.parent / "out")
+    args = [str(path), "--input", str(path.parent / "input"), "--expect", "a.md"]
+    args += ["--prompt-file", str(path.parent / "task.txt"), "--out", out]
+    done = CliRunner().invoke(sandbox_exec_agent, [*args, "--timeout", "5"])
+    assert done.exit_code == 96, done.output
+    raise ValueError(done.output)
+
+
+#: Entries that really start: they also refuse the wrong place.
+STARTS = {
+    "sac agents start": lambda c, p: agent_start(str(p)),
+    "TUI start": lambda c, p: TuiSessionRuntime().start(c),
+    "Hermes TUI start": lambda c, p: HermesTuiSessionRuntime().start(c),
+    "OpenCode TUI start": lambda c, p: OpencodeTuiSessionRuntime().start(c),
+    "headless start": lambda c, p: ClaudeSessionRuntime().start(c),
+    "headless OpenAI start": lambda c, p: OpenAISessionRuntime().start(c),
+    "container start": lambda c, p: ApptainerContainerRuntime().start(c),
+    "one task": lambda c, p: run_agent_task(_task(c, p)),
+}
+#: Entries that show the agent, or that come before one that starts it.
+SHOWS = {
+    "sac agents start --dry-run": lambda c, p: agent_start(str(p), dry_run=True),
+    "TUI dry run": lambda c, p: TuiSessionRuntime().start(c, dry_run=True),
+    "Hermes TUI dry run": lambda c, p: HermesTuiSessionRuntime().start(c, dry_run=True),
+    "OpenCode TUI dry run": (
+        lambda c, p: OpencodeTuiSessionRuntime().start(c, dry_run=True)
+    ),
+    "headless dry run": lambda c, p: ClaudeSessionRuntime().start(c, dry_run=True),
+    "headless OpenAI dry run": (
+        lambda c, p: OpenAISessionRuntime().start(c, dry_run=True)
+    ),
+    "container dry run": (
+        lambda c, p: ApptainerContainerRuntime().start(c, dry_run=True)
+    ),
+    "explain": lambda c, p: render_plan(c, spec_path=p),
+    "explain, short": lambda c, p: render_plan_summary(c, spec_path=p),
+    "sac sandbox exec-agent": _exec_agent,
+    "admission of one task": lambda c, p: admit_start(c, str(p)),
+    "before a restart stops it": lambda c, p: check_engine_before_stop(str(p)),
+}
+
+
+@pytest.fixture
+def place(tmp_path, env_save_restore):
+    """An own HOME, runtime folder and work folder, and a run root in memory.
+
+    ``_session_state`` is imported above, because it keeps the runtime folder it
+    finds on import.
+    """
+    shm = Path(tempfile.mkdtemp(prefix="sac-unit-", dir="/dev/shm"))
+    env_save_restore.set("HOME", str(tmp_path / "home"))
+    env_save_restore.set("SCITEX_AGENT_CONTAINER_RUNTIME_DIR", str(tmp_path / "rt"))
+    for name in ("home", "rt", "work", "agents/sealed/input"):
+        (tmp_path / name).mkdir(parents=True)
+    kernel, _memory.MOUNTINFO = _memory.MOUNTINFO, tmp_path / "mountinfo"
+    _memory.MOUNTINFO.write_text("")
+    yield tmp_path, shm
+    _memory.MOUNTINFO = kernel
+    shutil.rmtree(shm, ignore_errors=True)
+
+
+def _definition(place, changes: dict) -> Path:
+    top, shm = place
+    spec = {
+        "host": "${HOSTNAME}",
+        "runtime": "tui",
+        "harness": "anthropic",
+        "workdir": str(top / "work"),
+        "to_home_layers": [],
+        "mcp_servers": {},
+        "claude": {"token_file": str(top / "no-such-token")},
+        "apptainer": {"image": str(top / "ready.sif")},
+        "sandbox": {
+            "tools": ["Read"],
+            "egress": {"allow": ["api.anthropic.com:443"]},
+            "env": {"allow": [], "model_key": "CLAUDE_CODE_OAUTH_TOKEN"},
+            "run": {
+                "root": str(shm / "runs"),
+                "in_memory": True,
+                "size": "1M",
+                "after": "remove",
+            },
+        },
+    }
+    (top / "ready.sif").write_bytes(b"\0")
+    path = top / "agents" / "sealed" / "spec.yaml"
+    path.write_text(yaml.safe_dump(explicit_doc(deep_merge(spec, changes))))
+    return path
+
+
+def _everything(*roots: Path) -> dict[str, tuple]:
+    """Each folder, file and link below ``roots``, with what a change would alter."""
+    seen = {}
+    for root in roots:
+        for path in [root, *root.rglob("*")]:
+            at = path.lstat()
+            seen[str(path)] = (at.st_ino, at.st_mode, at.st_size, at.st_mtime_ns)
+    return seen
+
+
+def _refused(entry, config, path: Path, place, word: str) -> tuple[dict, dict]:
+    """Run ``entry``; what was there before and after its refusal."""
+    roots = (*place, state_dir_for_config(config).parent)
+    (path.parent / "task.txt").write_text("Do it.")
+    before = _everything(*(r for r in roots if r.exists()))
+    with pytest.raises((ValueError, RuntimeError), match=word):
+        entry(config, path)
+    return before, _everything(*(r for r in roots if r.exists()))
+
+
+@pytest.mark.parametrize("case", DEFINITIONS)
+@pytest.mark.parametrize("name", [*STARTS, *SHOWS])
+def test_a_refused_definition_leaves_every_folder_as_it_was(place, name, case):
+    # Arrange
+    changes, word = DEFINITIONS[case]
+    path = _definition(place, changes)
+    config = load_config(str(path))
+    # Act
+    before, after = _refused({**STARTS, **SHOWS}[name], config, path, place, word)
+    # Assert
+    assert after == before
+
+
+@pytest.mark.parametrize("case", PLACES)
+@pytest.mark.parametrize("name", STARTS)
+def test_a_refused_place_leaves_every_folder_as_it_was(place, name, case):
+    # Arrange
+    kind, options, word = PLACES[case]
+    path = _definition(place, {})
+    config = load_config(str(path))
+    fd = os.open(place[1], os.O_RDONLY)
+    number = _memory.mount_id(fd)
+    os.close(fd)
+    _memory.MOUNTINFO.write_text(f"{number} 1 0:7 / /x rw - {kind} {kind} {options}\n")
+    # Act
+    before, after = _refused(STARTS[name], config, path, place, word)
+    # Assert
+    assert after == before

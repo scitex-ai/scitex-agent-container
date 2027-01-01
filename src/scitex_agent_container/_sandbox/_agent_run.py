@@ -201,11 +201,14 @@ def admit_start(config: Any, config_path: str) -> None:
         _check_spec_source_drift_at_launch,
         _rotate_to_healthy_account,
     )
+    from ._run import admit_sealed_run
 
+    admit_sealed_run(config)
     _check_spec_source_drift_at_launch(config_path, config.name, None)
     check_to_home_layers_at_launch(config)
     # The stay on another engine is one of the long-running agent, not of a task.
     select_engine_at_start(config, None, follow_stay=False)
+    admit_sealed_run(config)  # again: the engine can bring a login of its own
     _rotate_to_healthy_account(config)
     enforce_spawn_gate(config.name)
 
@@ -354,10 +357,11 @@ def run_agent_task(task: AgentTask, *, launch: Any = _supervise) -> TaskResult:
     """Prepare, run and hand over ONE task; ``--out`` appears as the last step."""
     from ..runtimes._tui_session_support import state_dir_for_config
     from ..runtimes._tui_workspace import materialize_workspace
-    from ._run import begin_run, end_run
+    from ._run import admit_sealed_run, begin_run, end_run
 
     name = f"{task.config.name}-{secrets.token_hex(4)}"
     state_dir = state_dir_for_config(_named(task.config, name)).expanduser()
+    admit_sealed_run(task.config, state_dir=state_dir)
     part = task.out.with_name(f".{task.out.name}.part-{secrets.token_hex(3)}")
     hashes = input_hashes(task.input_dir)
     try:

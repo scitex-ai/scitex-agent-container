@@ -285,6 +285,7 @@ class TuiSessionRuntime(
                 config,
                 state_dir=state_dir_for_config(config),
                 deploy_home=False,
+                stage_token=not getattr(self, "_dry_run", False),
             )
         return home
 

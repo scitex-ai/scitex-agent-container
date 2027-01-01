@@ -36,7 +36,8 @@ Every key is required once the block is present (except the optional
 a machine without swap. Each file with the sign-in or with the agent's token for `sac listen` is written by one
 function, which opens the folder, asks the kernel which mount that open folder is on, and creates the file in that
 same open folder; anything else is refused. Only Claude Code with `claude.token_file`, `to_home_layers: []` and
-`mcp_servers: {}` may use it. `sac agents explain` writes neither file, and `--dry-run` leaves neither behind.
+`mcp_servers: {}` may use it. `sac agents explain` and `--dry-run` write neither file. Every way to start or to show
+a sealed agent begins with the same check (`admit_sealed_run`); when it refuses, no file has been written.
 Once as root: `mount -t tmpfs -o noswap,size=4g,mode=700,uid=1000,gid=1000 tmpfs /dev/shm/sac-runs`.
 
 **`tools`** is required for Claude Code and refused for every other harness.

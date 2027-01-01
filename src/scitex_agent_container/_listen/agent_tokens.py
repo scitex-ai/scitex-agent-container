@@ -20,8 +20,7 @@ STAGE, THEN COMMIT
 The env emitters (``listen_env_flags``, Hermes ``_sac_profile_env``) run
 inside argv / profile assembly, which ``sac agents explain`` and
 ``--dry-run`` also execute without starting anything. Those two stage
-nothing (the Hermes profile of a dry run is put back afterwards), and
-emitting and activating are separate steps:
+nothing, and emitting and activating are separate steps:
 
 * :func:`stage_agent_token` (called by the emitters) returns the agent's
   PENDING token, creating one if none is pending. A pending token
@@ -80,6 +79,9 @@ AGENT_TOKEN_ENV = "SAC_AGENT_TOKEN"
 
 #: Request header the in-container client presents the token in.
 AGENT_TOKEN_HEADER = "X-SAC-Agent-Token"
+
+#: What a dry run and ``explain`` show in the place of a token.
+NOT_STAGED = "made-at-the-start"
 
 _REGISTRY_SUBDIR = ".agent-tokens"
 _PENDING_SUBDIR = "secret-env"
@@ -241,6 +243,7 @@ def revoke_agent_token(name: str, *, registry_dir: Path | None = None) -> None:
 __all__ = [
     "AGENT_TOKEN_ENV",
     "AGENT_TOKEN_HEADER",
+    "NOT_STAGED",
     "commit_agent_token",
     "default_registry_dir",
     "pending_token_path",

@@ -228,6 +228,7 @@ def sandbox_exec_agent(
     """
     from pathlib import Path
 
+    from .._sandbox import admit_sealed_run
     from .._sandbox._agent_run import (
         EXIT_CODES,
         admit_start,
@@ -240,27 +241,34 @@ def sandbox_exec_agent(
     status = "could-not-start"
     try:
         path = resolve_config(name)
-        task = build_task(
-            load_config(path),
-            input_dir=input_dir,
-            prompt=Path(prompt_file).read_text(encoding="utf-8"),
-            expect=expect,
-            out=out,
-            timeout_s=timeout_s,
-        )
+        config = load_config(path)
     except (ValueError, FileNotFoundError) as exc:
         raise click.UsageError(str(exc)) from exc
     try:
-        admit_start(task.config, path)
+        admit_sealed_run(config)
+        try:
+            task = build_task(
+                config,
+                input_dir=input_dir,
+                prompt=Path(prompt_file).read_text(encoding="utf-8"),
+                expect=expect,
+                out=out,
+                timeout_s=timeout_s,
+            )
+        except (ValueError, FileNotFoundError) as exc:
+            raise click.UsageError(str(exc)) from exc
+        admit_start(config, path)
         result = run_agent_task(task)
         status, reason, record = result.status, result.reason, result.record
+    except click.UsageError:
+        raise
     except Exception as exc:  # every refusal reaches the caller as a record
         reason = str(exc)
         record = {
             "status": status,
             "exit_code": EXIT_CODES[status],
             "reason": reason,
-            "agent": task.config.name,
+            "agent": config.name,
         }
     if as_json:
         click.echo(json.dumps(record, indent=2))
