@@ -73,6 +73,61 @@ def test_dropped_names_are_reported_without_values(tmp_path):
     assert names == {"passed": [], "dropped": ["GITHUB_TOKEN", "X"]}
 
 
+def test_users_own_e_flag_reaches_the_program(tmp_path):
+    # Arrange
+    argv = ["apptainer", "exec", "--env", "FLEET_ID=x", "img", "test", "-e", "a.txt"]
+    # Act
+    out, _ = seal_env_flags(argv, ALLOWED, tmp_path, image="img")
+    # Assert
+    assert out == ["apptainer", "exec", "img", "test", "-e", "a.txt"]
+
+
+def test_users_own_env_file_is_passed_on(tmp_path):
+    # Arrange
+    src = tmp_path / "home" / "app.env"
+    src.parent.mkdir()
+    src.write_text("GITHUB_TOKEN=x\n")
+    argv = ["apptainer", "exec", "img", "tool", "--env-file", str(src)]
+    # Act
+    out, _ = seal_env_flags(
+        argv, ALLOWED, tmp_path / "s", scrub_roots=(src.parent,), image="img"
+    )
+    # Assert
+    assert out == argv
+
+
+def test_users_own_env_file_is_left_on_the_host(tmp_path):
+    # Arrange
+    src = tmp_path / "home" / "app.env"
+    src.parent.mkdir()
+    src.write_text("GITHUB_TOKEN=x\n")
+    argv = ["apptainer", "exec", "img", "tool", "--env-file", str(src)]
+    # Act
+    seal_env_flags(
+        argv, ALLOWED, tmp_path / "s", scrub_roots=(src.parent,), image="img"
+    )
+    # Assert
+    assert src.read_text() == "GITHUB_TOKEN=x\n"
+
+
+def test_image_path_as_a_bind_value_does_not_end_the_seal(tmp_path):
+    # Arrange
+    argv = ["apptainer", "exec", "--bind", "img", "--env", "FLEET_ID=x", "img", "ls"]
+    # Act
+    out, _ = seal_env_flags(argv, ALLOWED, tmp_path, image="img")
+    # Assert
+    assert out == ["apptainer", "exec", "--bind", "img", "img", "ls"]
+
+
+def test_everything_is_sealed_when_the_image_is_not_found(tmp_path):
+    # Arrange
+    argv = ["apptainer", "exec", "other", "tool", "-e", "FLEET_ID=x"]
+    # Act
+    out, _ = seal_env_flags(argv, ALLOWED, tmp_path, image="img")
+    # Assert
+    assert out == ["apptainer", "exec", "other", "tool"]
+
+
 def test_run_link_paths_are_rewritten_at_boundaries():
     # Arrange
     argv = [
