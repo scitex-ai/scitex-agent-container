@@ -411,23 +411,50 @@ def images(prepared, env_save_restore):
     shutil.rmtree(state_dir_for_config(config) / "images", ignore_errors=True)
 
 
-@pytest.mark.parametrize("image", IMAGES)
-@pytest.mark.parametrize("look", LOOKS)
-def test_looking_at_an_agent_never_builds_or_pulls_its_image(images, look, image):
-    # Arrange
-    config, path, roots = images
+def _looked(images, look: str, image: str) -> tuple[dict, dict, Path]:
+    """Look at an agent with ``image``: all files before and after, its state."""
+    _config, _path, roots = images
     in_memory, entry = LOOKS[look]
     named = {k: v.format(top=roots[0]) for k, v in IMAGES[image][0].items()}
     path = _definition(roots[:2], {"apptainer": named})
     config = load_config(str(path))
     config.sandbox = config.sandbox if in_memory else None
     before = _everything(*roots)
-    # Act
     entry(config, path)
+    return before, _everything(*roots), state_dir_for_config(config)
+
+
+@pytest.mark.parametrize("image", IMAGES)
+@pytest.mark.parametrize("look", LOOKS)
+def test_looking_at_an_agent_never_builds_or_pulls_its_image(images, look, image):
+    # Arrange
+    calls = images[2][0] / "calls"
+    # Act
+    _looked(images, look, image)
     # Assert
-    assert not (roots[0] / "calls").exists()
-    assert not (state_dir_for_config(config) / "images").exists()
-    assert not in_memory or _everything(*roots) == before
+    assert not calls.exists()
+
+
+@pytest.mark.parametrize("image", IMAGES)
+@pytest.mark.parametrize("look", LOOKS)
+def test_looking_at_an_agent_makes_no_image_folder(images, look, image):
+    # Arrange
+    wanted = (images, look, image)
+    # Act
+    _before, _after, state = _looked(*wanted)
+    # Assert
+    assert not (state / "images").exists()
+
+
+@pytest.mark.parametrize("image", IMAGES)
+@pytest.mark.parametrize("look", [name for name in LOOKS if LOOKS[name][0]])
+def test_looking_at_an_agent_in_memory_changes_no_file(images, look, image):
+    # Arrange
+    wanted = (images, look, image)
+    # Act
+    before, after, _state = _looked(*wanted)
+    # Assert
+    assert after == before
 
 
 @pytest.mark.parametrize("image", IMAGES)
