@@ -37,6 +37,9 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- `sac sandbox exec`: `-e`, `--env` and `--env-file` in the command behind the image are passed
+  on as they are. They were removed there, so that `-- test -e FILE` always answered 1, and an
+  `--env-file X` of the command could rewrite a file X of the host.
 - Claude Code's window that suggests a language-server plugin no longer opens in front of
   an agent's input line: a start switches it off in `~/.claude.json`, in existing files too.
 - `sac listen` no longer burns a whole core on the heartbeats of Codex agents. With 81 of
