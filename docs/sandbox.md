@@ -25,11 +25,16 @@ spec:
       root: /scratch/$USER/sac-runs      # durable disk; /tmp, /var/tmp, /dev/shm, /run are refused
       size: 4G                           # cap on the whole run dir (overlay + $HOME + /tmp + /uvwork)
       after: remove                      # remove | archive
-      # in_memory: true                  # root below /dev/shm: no copy of the sign-in on a disk
+      # in_memory: true                  # root below /dev/shm: no copy of the sign-in on a disk (see below)
 ```
 
 Every key is required once the block is present (except the optional
 `egress.forward`, below, `tools` and `run.in_memory`); unknown keys are refused.
+
+**`run.in_memory: true`**: `run.root` and sac's state folder (`SCITEX_AGENT_CONTAINER_RUNTIME_DIR`)
+must lie on a tmpfs mounted with `noswap` (Linux 6.4 or newer), also on a machine without swap. Right before
+it writes, the launcher reads `/proc/self/mountinfo` and refuses anything else, and a path that became a link.
+Once as root: `mount -t tmpfs -o noswap,size=4g,mode=700,uid=1000,gid=1000 tmpfs /dev/shm/sac-runs`.
 
 **`tools`** is required for Claude Code and refused for every other harness.
 `ToolSearch` is refused because it loads tools that are not in the list.

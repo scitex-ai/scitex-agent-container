@@ -314,12 +314,14 @@ def _supervise(config: Any, state_dir: Path, timeout_s: float) -> int:
     from ..runtimes._apptainer_codex_env import prepare_codex_home
     from ..runtimes._apptainer_runtime import ApptainerContainerRuntime
     from ._env_policy import allowed_env_names
-    from ._run import SandboxRunError
+    from ._run import SandboxRunError, check_in_memory
     from ._supervisor import SuperviseOptions, rewrite_run_paths, supervise
 
     image = ApptainerContainerRuntime().resolve_sif(config)
     if image is None or shutil.which("apptainer") is None:
         raise SandboxRunError("apptainer or the image is missing on this host")
+    # build_run_argv writes the sign-in: nothing may have been swapped until now.
+    check_in_memory(config.sandbox, Path(os.readlink(run_link(state_dir))), state_dir)
     argv = build_run_argv(config, state_dir=state_dir, sif_path=image, tui=True)
     prepare_codex_home(config, state_dir)
     link = run_link(state_dir)

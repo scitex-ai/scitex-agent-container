@@ -94,6 +94,8 @@ class SandboxSpec:
     egress_forward: tuple[tuple[int, str, int], ...] = ()
     #: Built-in tools the harness registers; ``()`` = not declared.
     tools: tuple[str, ...] = ()
+    #: ``run_root`` must be on a tmpfs mounted with noswap (:mod:`._memory`).
+    run_in_memory: bool = False
 
     @property
     def egress_allow_strings(self) -> list[str]:
@@ -273,7 +275,9 @@ def _names(raw, path: str) -> tuple[str, ...]:
 def parse_run_root(raw, *, in_memory: bool = False) -> str:
     """An absolute run root on durable disk; tmp/RAM mounts are refused.
 
-    With ``in_memory`` the root must be below ``/dev/shm`` instead.
+    With ``in_memory`` the root must be below ``/dev/shm`` instead, and the
+    resolved path is returned. Which mount it is on is the launcher's question
+    (:mod:`._memory`): a definition is also read on other machines.
     """
     if not isinstance(raw, str) or not raw.strip():
         raise _fail("run.root", "must be an absolute path string")
@@ -288,7 +292,7 @@ def parse_run_root(raw, *, in_memory: bool = False) -> str:
                 f"{raw!r} resolves to {real!r}, but run.in_memory needs a folder "
                 f"below {_MEMORY_ROOT}",
             )
-        return os.path.normpath(root)
+        return real  # the checked path itself; the launcher checks it again
     for bad in _FORBIDDEN_ROOTS:
         if real == bad or real.startswith(bad + "/"):
             raise _fail(
@@ -342,4 +346,5 @@ def parse_sandbox(spec: dict) -> SandboxSpec | None:
         run_after=after,
         egress_forward=forward,
         tools=parse_tools(top.get("tools")),
+        run_in_memory=in_memory,
     )

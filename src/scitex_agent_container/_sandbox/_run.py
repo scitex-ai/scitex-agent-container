@@ -34,6 +34,7 @@ from typing import Any
 from .._lifecycle._model_reachability import model_reachability
 from ._env_policy import validate_sandbox_config
 from ._layout import RunPaths, run_link
+from ._memory import memory_fault
 from ._outcome import (
     SCHEMA,
     atomic_write_json,
@@ -49,6 +50,7 @@ from ._served_model import served_model_entry
 __all__ = [
     "SandboxRunError",
     "begin_run",
+    "check_in_memory",
     "current_run",
     "end_run",
     "finalize_run",
@@ -107,16 +109,30 @@ def _symlink(target: Path, link: Path) -> None:
     os.replace(tmp, link)
 
 
-def prepare_run_dir(sb: Any, name: str, *, record: dict | None = None) -> Path:
+def check_in_memory(sb: Any, *folders: Path, mountinfo: str | None = None) -> None:
+    """Refuse a ``run.in_memory`` run unless every folder is on a noswap tmpfs."""
+    if not sb.run_in_memory:
+        return
+    for folder in folders:
+        fault = memory_fault(folder, mountinfo)
+        if fault:
+            raise SandboxRunError(f"run.in_memory: {fault}")
+
+
+def prepare_run_dir(
+    sb: Any, name: str, *, record: dict | None = None, mountinfo: str | None = None
+) -> Path:
     """Create ONE fresh run dir ``<run.root>/<name>/<run_id>/`` and its record.
 
     The run's layers (``$HOME``, overlay, workdir, ``/uvwork``), the
     read-only launchers, ``out/`` and ``outcome.json`` (``status:
     prepared``). Touches nothing outside the run dir: the agent launch adds
     its state-dir links (:func:`begin_run`); ``sac sandbox exec`` uses the
-    run dir directly. ``record`` adds keys to the prepared record.
+    run dir directly. ``record`` adds keys to the prepared record;
+    ``mountinfo`` stands in for the kernel's list of mounts (``in_memory``).
     """
     root = Path(sb.run_root)
+    check_in_memory(sb, root / name, mountinfo=mountinfo)
     root.mkdir(parents=True, exist_ok=True)
     free_mb = shutil.disk_usage(root).free // (1 << 20)
     if free_mb < sb.run_size_mb:
@@ -127,6 +143,8 @@ def prepare_run_dir(sb: Any, name: str, *, record: dict | None = None) -> Path:
     run_dir = root / name / run_id
     rp = RunPaths(run_dir)
     run_dir.mkdir(parents=True, mode=0o700)
+    # Once more on the folder that now exists, while it is still empty.
+    check_in_memory(sb, run_dir, mountinfo=mountinfo)
     for d in (
         rp.home,
         rp.overlay,
@@ -172,20 +190,28 @@ def prepare_run_dir(sb: Any, name: str, *, record: dict | None = None) -> Path:
     return run_dir
 
 
-def begin_run(config: Any, state_dir: Path) -> Path | None:
-    """Prepare a fresh run for a sandboxed ``config``; ``None`` when not sandboxed."""
+def begin_run(
+    config: Any, state_dir: Path, *, mountinfo: str | None = None
+) -> Path | None:
+    """Prepare a fresh run for a sandboxed ``config``; ``None`` when not sandboxed.
+
+    With ``run.in_memory`` the state folder must be in memory as well: the
+    sign-in is written there too, for the container's start.
+    """
     sb = getattr(config, "sandbox", None)
     if sb is None:
         return None
     validate_sandbox_config(config)
     state_dir = Path(state_dir).expanduser()
+    check_in_memory(sb, Path(sb.run_root), state_dir, mountinfo=mountinfo)
     previous = current_run(state_dir)
     if previous is not None:
         end_run(config, state_dir)
     # Which model actually serves this run, asked of the provider itself.
     record = served_model_entry(config)
     record["harness"] = getattr(config, "harness", None)
-    run_dir = prepare_run_dir(sb, str(getattr(config, "name", "agent")), record=record)
+    name = str(getattr(config, "name", "agent"))
+    run_dir = prepare_run_dir(sb, name, record=record, mountinfo=mountinfo)
     _home_aside(state_dir / "home")
     _symlink(RunPaths(run_dir).home, state_dir / "home")
     _symlink(run_dir, run_link(state_dir))
