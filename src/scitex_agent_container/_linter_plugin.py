@@ -168,13 +168,27 @@ def _source_at(source_lines, lineno: int) -> str:
 class _SacCardChecker(ast.NodeVisitor):
     """SAC001 — flag v0 AgentCard fields in dict literals.
 
-    Heuristic: only flag dicts that ALSO carry a ``name`` string key, so
-    non-card dicts that happen to use ``url`` (e.g. config dicts) don't
-    false-positive fire.
+    ``name`` with ``url`` describes half the records in any code base (a
+    dataset, a repository, an error payload), so that pair alone says
+    nothing. A dict counts as a card only when it also carries a key that
+    belongs to an AgentCard. ``stateTransitionHistory`` is such a key itself.
     """
 
     _V0_KEYS = frozenset({"url", "authentication", "stateTransitionHistory"})
-    _CARD_MARKER = "name"
+    _CARD_KEYS = frozenset(
+        {
+            "capabilities",
+            "defaultInputModes",
+            "defaultOutputModes",
+            "preferredTransport",
+            "protocolVersion",
+            "securitySchemes",
+            "skills",
+            "stateTransitionHistory",
+            "supportedInterfaces",
+            "supportsAuthenticatedExtendedCard",
+        }
+    )
 
     def __init__(self, source_lines, config):
         self.source_lines = source_lines
@@ -187,7 +201,7 @@ class _SacCardChecker(ast.NodeVisitor):
             for k in node.keys
             if isinstance(k, ast.Constant) and isinstance(k.value, str)
         }
-        if self._CARD_MARKER in keys and keys & self._V0_KEYS:
+        if "name" in keys and keys & self._V0_KEYS and keys & self._CARD_KEYS:
             rule = _get_rule("STX-SAC001")
             if rule is not None:
                 src = _source_at(self.source_lines, node.lineno)
