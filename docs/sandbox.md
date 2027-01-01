@@ -31,9 +31,12 @@ spec:
 Every key is required once the block is present (except the optional
 `egress.forward`, below, `tools` and `run.in_memory`); unknown keys are refused.
 
-**`run.in_memory: true`**: `run.root` and sac's state folder (`SCITEX_AGENT_CONTAINER_RUNTIME_DIR`)
-must lie on a tmpfs mounted with `noswap` (Linux 6.4 or newer), also on a machine without swap. Right before
-it writes, the launcher reads `/proc/self/mountinfo` and refuses anything else, and a path that became a link.
+**`run.in_memory: true`** keeps the run and its sign-in off every disk. `run.root` and sac's state folder
+(`SCITEX_AGENT_CONTAINER_RUNTIME_DIR`) must lie on a tmpfs mounted with `noswap` (Linux 6.4 or newer), also on
+a machine without swap. Each file with the sign-in is written by one function, which opens the folder, asks the
+kernel which mount that open folder is on, and creates the file in that same open folder; anything else is refused.
+Only Claude Code with `claude.token_file` and `to_home_layers: []` may use it. `--dry-run` and `sac agents explain`
+never write the sign-in file, for any agent.
 Once as root: `mount -t tmpfs -o noswap,size=4g,mode=700,uid=1000,gid=1000 tmpfs /dev/shm/sac-runs`.
 
 **`tools`** is required for Claude Code and refused for every other harness.

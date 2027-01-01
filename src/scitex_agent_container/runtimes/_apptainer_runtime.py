@@ -112,6 +112,7 @@ class ApptainerContainerRuntime(RuntimeBase):
         state_dir: Path,
         sif_path: Path,
         runner_argv: list[str] | None = None,
+        write_secrets: bool = True,
     ) -> list[str]:
         """Render the ``apptainer exec`` argv.
 
@@ -127,6 +128,7 @@ class ApptainerContainerRuntime(RuntimeBase):
             sif_path=sif_path,
             runner_argv=runner_argv,
             one_shot=getattr(self, "_one_shot", False),
+            write_secrets=write_secrets,
         )
 
     # ------------------------------------------------------------------
@@ -242,7 +244,12 @@ class ApptainerContainerRuntime(RuntimeBase):
                 )
                 return False
 
-        argv = self.build_run_argv(config, state_dir=state_dir, sif_path=sif_path)
+        argv = self.build_run_argv(
+            config,
+            state_dir=state_dir,
+            sif_path=sif_path,
+            write_secrets=not dry_run,
+        )
         if dry_run:
             _write_redacted_argv(state_dir / "apptainer_run.argv.txt", argv)
             return True

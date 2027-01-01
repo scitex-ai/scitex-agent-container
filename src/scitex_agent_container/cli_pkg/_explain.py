@@ -179,7 +179,13 @@ def _argv_for(config: AgentConfig) -> list[str]:
 
     sif = resolve_sif(config)
     sif_path = sif if sif is not None else Path(config.image or "<unresolved>.sif")
-    return build_argv(config, state_dir=state_dir_fn(config), sif_path=sif_path)
+    # Shown, never started: the sign-in is not written to a file for it.
+    return build_argv(
+        config,
+        state_dir=state_dir_fn(config),
+        sif_path=sif_path,
+        write_secrets=False,
+    )
 
 
 def _binds(argv: list[str]) -> list[tuple[str, str, str]]:

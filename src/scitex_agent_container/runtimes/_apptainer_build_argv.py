@@ -67,6 +67,7 @@ def build_run_argv(
     runner_argv: list[str] | None = None,
     one_shot: bool = False,
     tui: bool = False,
+    write_secrets: bool = True,
 ) -> list[str]:
     """Render the ``apptainer exec`` argv.
 
@@ -81,6 +82,9 @@ def build_run_argv(
     binds / overlay / auth / to_home as the SDK path — only the inner
     process differs). The caller (``TuiSessionRuntime``) launches the
     returned argv inside a tmux PTY rather than backgrounding it.
+
+    ``write_secrets=False`` renders only (a dry run, ``explain``): the env
+    file with the sign-in is named in the argv but not written.
     """
     # v4 STEP-2 LOUDNESS (card sac-v4-layering-refactor-harness-runtime-
     # inference-20260813): every shape of this argv launches the CLAUDE
@@ -453,6 +457,7 @@ def build_run_argv(
         home_host=home_host,
         upper_home=_upper_home,
         spec_raw_args=spec_raw_args,
+        write_secrets=write_secrets,
     )
 
     argv.append(str(sif_path))

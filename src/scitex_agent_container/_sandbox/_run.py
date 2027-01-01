@@ -34,7 +34,7 @@ from typing import Any
 from .._lifecycle._model_reachability import model_reachability
 from ._env_policy import validate_sandbox_config
 from ._layout import RunPaths, run_link
-from ._memory import memory_fault
+from ._memory import SandboxRunError, memory_fault
 from ._outcome import (
     SCHEMA,
     atomic_write_json,
@@ -59,10 +59,6 @@ __all__ = [
     "prepare_run_dir",
     "stop_attribution",
 ]
-
-
-class SandboxRunError(RuntimeError):
-    """A sealed run cannot be prepared; the start is refused."""
 
 
 def new_run_id() -> str:

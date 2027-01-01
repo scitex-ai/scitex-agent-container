@@ -131,6 +131,8 @@ def supervised_argv(
         "--size-mb",
         str(sb.run_size_mb),
     ]
+    if sb.run_in_memory:
+        out.append("--in-memory")
     for entry in sb.egress_allow_strings:
         out += ["--egress-allow", entry]
     for host, port in sb.egress_forward_targets:

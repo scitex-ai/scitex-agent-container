@@ -59,6 +59,7 @@ class TuiSessionStartMixin:
         returns ``False`` so ``agent_start`` surfaces the real boot failure.
         """
         del no_preflight, foreground, one_shot
+        self._dry_run = dry_run  # the argv builder then writes no sign-in
         name = session_name_for(config)
         live_now = [
             c for c in candidate_session_names_for(config) if self._mux.exists(c)

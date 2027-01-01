@@ -208,7 +208,8 @@ def test_argv_for_uses_the_selected_hermes_runtime(tmp_path) -> None:
             calls.append(("state", value))
             return tmp_path / "state"
 
-        def build_run_argv(self, value, *, state_dir, sif_path):
+        def build_run_argv(self, value, *, state_dir, sif_path, write_secrets):
+            assert write_secrets is False
             calls.append(("build", value, state_dir, sif_path))
             return ["apptainer", "exec", str(sif_path), "hermes", "gateway", "run"]
 

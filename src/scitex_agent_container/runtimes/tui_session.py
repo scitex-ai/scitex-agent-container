@@ -230,7 +230,13 @@ class TuiSessionRuntime(
             return None
         self._resolved_sif_path = sif_path
         state_dir = state_dir_for_config(config)
-        argv = build_run_argv(config, state_dir=state_dir, sif_path=sif_path, tui=True)
+        argv = build_run_argv(
+            config,
+            state_dir=state_dir,
+            sif_path=sif_path,
+            tui=True,
+            write_secrets=not getattr(self, "_dry_run", False),
+        )
         if getattr(config, "harness", "") == "hermes":
             from ._hermes_profile import validate_hermes_tui_profile
 
