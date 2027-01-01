@@ -93,6 +93,46 @@ def _only_a_flag_in_the_index(root: Path) -> None:
     _git(root, "update-index", "--skip-worktree", "picture.bin")
 
 
+def _how_a_conflict_was_resolved(root: Path) -> None:
+    """Forget what git keeps to undo a resolution; no file and no entry changes."""
+    _git(root, "update-index", "--clear-resolve-undo")
+
+
+def _shared_file_of_a_split_index(root: Path) -> None:
+    """One byte in the time of the first entry, which git itself does not notice."""
+    found = _git(root, "rev-parse", "--shared-index-path")
+    path = root / found
+    content = bytearray(path.read_bytes())
+    content[12] ^= 1  # after the header of twelve bytes
+    path.chmod(0o600)
+    path.write_bytes(content)
+
+
+def _resolve_a_conflict(root: Path) -> None:
+    for branch, text in (("one", "1\n"), ("two", "2\n")):
+        _git(root, "switch", "-q", "-c", branch, "develop")
+        (root / "tracked.txt").write_text(text, encoding="utf-8")
+        _git(root, "commit", "-qm", branch, "tracked.txt")
+    subprocess.run(["git", "-C", str(root), "merge", "-q", "one"], capture_output=True)
+    (root / "tracked.txt").write_text("both\n", encoding="utf-8")
+    _git(root, "add", "tracked.txt")
+    if not _git(root, "ls-files", "--resolve-undo"):
+        raise AssertionError("the fixture has no resolve-undo entry")
+
+
+def _split_the_index(root: Path) -> None:
+    _git(root, "update-index", "--split-index")
+
+
+PREPARE = {
+    "_tracked_marked_as_unchanged": lambda root: _git(
+        root, "update-index", "--assume-unchanged", "tracked.txt"
+    ),
+    "_how_a_conflict_was_resolved": _resolve_a_conflict,
+    "_shared_file_of_a_split_index": _split_the_index,
+}
+
+
 def _link_target(root: Path) -> None:
     (root / "link").unlink()
     (root / "link").symlink_to("tracked.txt")
@@ -138,6 +178,8 @@ def _commit_of_the_same_files(root: Path) -> None:
         _last_byte_of_a_big_file,
         _only_the_index,
         _only_a_flag_in_the_index,
+        _how_a_conflict_was_resolved,
+        _shared_file_of_a_split_index,
         _link_target,
         _link_becomes_the_file,
         _mode,
@@ -150,8 +192,7 @@ def _commit_of_the_same_files(root: Path) -> None:
 )
 def test_change_gives_another_hash(checkout, change):
     # Arrange
-    if change is _tracked_marked_as_unchanged:
-        _git(checkout, "update-index", "--assume-unchanged", "tracked.txt")
+    PREPARE.get(change.__name__, lambda root: None)(checkout)
     before = read_contents(checkout).sha256
     # Act
     change(checkout)
@@ -162,11 +203,40 @@ def test_change_gives_another_hash(checkout, change):
 def test_unchanged_checkout_gives_the_same_result(checkout):
     # Arrange
     before = read_contents(checkout)
-    _git(checkout, "status")  # refreshes the times in the index
     # Act
     after = read_contents(checkout)
     # Assert
     assert after == before
+
+
+def test_changes_are_listed_as_git_status_lists_them(checkout):
+    # Arrange: staged, staged and edited again, deleted, renamed mode, untracked
+    (checkout / "tracked.txt").write_text("staged\n", encoding="utf-8")
+    _git(checkout, "add", "tracked.txt")
+    (checkout / "tracked.txt").write_text("again\n", encoding="utf-8")
+    (checkout / "picture.bin").unlink()
+    _git(checkout, "rm", "-q", "--cached", "folder/inside.txt")
+    (checkout / "added.txt").write_text("x\n", encoding="utf-8")
+    _git(checkout, "add", "added.txt")
+    expected = subprocess.run(
+        ["git", "-C", str(checkout), "status", "--porcelain", "-uall"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.splitlines()
+    # Act
+    changes = read_contents(checkout).changes
+    # Assert: and it looks into the nested repository, which git only names
+    assert sorted(changes) == sorted([*expected, "?? nested/deep.txt"])
+
+
+def test_mode_of_a_tracked_file_is_listed(checkout):
+    # Arrange
+    (checkout / "tracked.txt").chmod(0o755)
+    # Act
+    changes = read_contents(checkout).changes
+    # Assert
+    assert " M tracked.txt" in changes
 
 
 def test_target_of_a_link_outside_is_not_read(checkout, tmp_path):

@@ -84,6 +84,11 @@ exactly that. The SHA covers which folder it is (path, device, inode), the branc
 the commit, the token, the index and the content of every tracked and untracked
 file. It is computed again right before the approval; if anything differs, nothing
 is approved and the new receipt is shown. Ignored files are counted, not covered.
+The index counts by its bytes: a `git status` in that folder between the two
+commands can write it anew, and then the new receipt is the one to approve.
+Looking starts no program that the repository names (filter, hook, monitor,
+external diff). Files that git stores in another form, as with LFS, are
+therefore always listed as changed.
 Stop the agent before you look. Both leave the files of the agent as they are.
 
 A protected branch is refused, and so is a detached HEAD, because

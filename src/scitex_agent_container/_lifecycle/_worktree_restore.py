@@ -23,6 +23,7 @@ from ._worktree_contents import ContentsError, read_contents
 from ._worktree_identity import CHECKOUT_FILE, new_id, points_back
 from ._worktree_policy import (
     WorktreePolicyError,
+    _add_worktree,
     _admin_dir,
     _bind,
     _dispatch,
@@ -245,18 +246,6 @@ def _present_worktree(config, record, expected_tip) -> tuple[dict[str, Any], int
             f"{target} is at {head}, not at the expected commit {expected_tip}"
         )
     owner_file = _owner_path(config).absolute()
-    status = _git(
-        target,
-        "--no-optional-locks",
-        "-c",
-        "core.quotePath=true",
-        "status",
-        "--porcelain=v1",
-        "--untracked-files=all",
-        "--",
-        ".",
-        f":(exclude){CHECKOUT_FILE}",
-    ).stdout
     try:
         contents = read_contents(target, skip=(CHECKOUT_FILE,))
     except ContentsError as exc:
@@ -276,7 +265,7 @@ def _present_worktree(config, record, expected_tip) -> tuple[dict[str, Any], int
         "branch": _git(target, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
         "recorded_branch": record.get("branch"),
         "expected_tip": head,
-        "changes": status.splitlines(),
+        "changes": list(contents.changes),
         "contents_sha256": contents.sha256,
         "files_read": contents.files,
         "bytes_read": contents.size,
@@ -338,10 +327,8 @@ def restore_owned_task_worktree(
             raise WorktreePolicyError(
                 "restore state raced after approval; no worktree was added"
             )
-        _git(
+        _add_worktree(
             Path(approval["repo_root"]),
-            "worktree",
-            "add",
             approval["worktree"],
             approval["restore_branch"],
         )

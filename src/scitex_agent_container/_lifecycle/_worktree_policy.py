@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -22,6 +23,7 @@ from typing import Any, Mapping
 import scitex_logging as slogging
 
 from .._runtime_paths import runtime_base_dir
+from ._git_read import read_git
 from ._worktree_identity import (
     CHECKOUT_FILE,
     UnsafeToken,
@@ -188,15 +190,11 @@ def _config_authority_branch(config: Any) -> str | None:
 def _git(
     directory: Path, *args: str, check: bool = True
 ) -> subprocess.CompletedProcess:
+    """Read from git without starting a program that the repository names."""
     try:
-        result = subprocess.run(
-            ["git", "-C", str(directory), *args],
-            check=False,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=10,
-        )
+        result = read_git(directory, *args, timeout_s=10)
+        result.stdout = os.fsdecode(result.stdout)
+        result.stderr = os.fsdecode(result.stderr)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise WorktreePolicyError(
             f"git inspection failed in {directory}: {exc}"
@@ -206,6 +204,31 @@ def _git(
             f"git {' '.join(args)} failed in {directory}: {_diagnostic(result.stderr)}"
         )
     return result
+
+
+def _add_worktree(repo: Path, *args: str) -> None:
+    """``git worktree add``: the one call here that writes a checkout.
+
+    Hooks and filters of the repository run as for anybody who calls it, because
+    large files (LFS) only arrive through their filter. The repository is the one
+    the spec names, never the checkout in question.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repo), "worktree", "add", *args],
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise WorktreePolicyError(f"git worktree add failed in {repo}: {exc}") from exc
+    if result.returncode != 0:
+        raise WorktreePolicyError(
+            f"git worktree add {' '.join(args)} failed in {repo}: "
+            f"{_diagnostic(result.stderr)}"
+        )
 
 
 def _sha256(payload: Mapping[str, Any], key: str) -> str:
@@ -280,13 +303,19 @@ def _write_owner(path: Path, record: Mapping[str, Any]) -> None:
 
 
 def _dirty(repo: Path) -> list[str]:
-    # Without the option, ``status`` also rewrites the index of the checkout.
-    output = _git(repo, "--no-optional-locks", "status", "--porcelain=v1").stdout
-    return [
+    output = _git(repo, "status", "--porcelain=v1").stdout
+    found = [
         line
         for line in output.splitlines()
         if line and line.strip() != "?? .worktrees/"
     ]
+    # Each submodule has its own settings, so each one is asked by itself.
+    for entry in _git(repo, "ls-files", "-z", "--stage").stdout.split("\0"):
+        if entry.startswith("160000 "):
+            name = entry.partition("\t")[2]
+            if (repo / name / ".git").exists() and _dirty(repo / name):
+                found.append(f" m {name}")
+    return found
 
 
 def _assert_owner(config: Any, plan: WorktreePlan, *, allow_missing: bool) -> None:
@@ -798,8 +827,8 @@ def plan_task_worktree(
     if not target.exists() and provision:
         if owner is not None:
             _assert_owner(config, plan, allow_missing=False)
-        command = _worktree_add_argv(plan, branch_exists=branch_exists)[1:]
-        _git(Path(plan.repo_root), *command)
+        command = _worktree_add_argv(plan, branch_exists=branch_exists)[3:]
+        _add_worktree(Path(plan.repo_root), *command)
         plan = _with_identity(plan)
         _write_owner(owner_path, _owner_record(config, plan))
     _apply_runtime_workdir(config, plan)

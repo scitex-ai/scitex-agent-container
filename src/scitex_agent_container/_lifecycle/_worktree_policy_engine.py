@@ -32,6 +32,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from ._git_read import read_git
+
 __all__ = [
     "HARNESS_NAMES",
     "WorktreePolicyError",
@@ -135,27 +137,21 @@ def load_policy(path: Path | None = None) -> tuple[dict[str, Any], str]:
 
 def _run_git(directory: Path, *args: str) -> str:
     try:
-        result = subprocess.run(
-            ["git", "-C", str(directory), *args],
-            check=False,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=5,
-        )
+        result = read_git(directory, *args, timeout_s=5)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise WorktreePolicyError(
             f"git inspection failed in {directory}: {exc}"
         ) from exc
     if result.returncode != 0:
-        detail = result.stderr.strip() or f"git exited {result.returncode}"
+        detail = os.fsdecode(result.stderr).strip()
+        detail = detail or f"git exited {result.returncode}"
         if "not a git repository" in detail:
             raise WorktreePolicyError(
                 f"{directory} is not a git repository; clone the project there, or "
                 f"run `git init {directory}` and make a first commit"
             )
         raise WorktreePolicyError(f"git inspection failed in {directory}: {detail}")
-    return result.stdout.strip()
+    return os.fsdecode(result.stdout).strip()
 
 
 def projection_hash(directory: Path | None = None) -> str | None:
