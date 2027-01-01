@@ -46,8 +46,9 @@ def convert_history_cmd(
     `sac agents start NAME --resume ID`.
 
     The copy is shortened: from Claude Code, everything since the last
-    compaction; from Codex, all messages and the newest tool calls. An existing
-    session is never replaced.
+    compaction; from Codex, all messages and the newest tool calls. Claude's
+    thinking goes to Codex as text marked as a thought. An existing session is
+    never replaced.
 
     \b
     Example:

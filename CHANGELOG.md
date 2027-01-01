@@ -37,6 +37,14 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- A conversation taken over from Claude Code to Codex no longer holds `reasoning` items
+  without their encrypted part, the likely reason why the service refused to continue one
+  (`unsupported_persisted_item_context`). Claude's thinking goes on as text marked as a
+  thought; empty thinking is left out. In both directions a kind of record that is not
+  known to be safe to send again refuses the change of engine before the old agent stops.
+- When the service refuses to continue a conversation, the error of a headless agent says
+  so and names the way out: `sac agents restart NAME --fresh`, then the handoff.
+- A Unicode line separator inside a text no longer breaks the conversion of a history.
 - `sac sandbox exec`: `-e`, `--env` and `--env-file` in the command behind the image are passed
   on as they are. They were removed there, so that `-- test -e FILE` always answered 1, and an
   `--env-file X` of the command could rewrite a file X of the host.
