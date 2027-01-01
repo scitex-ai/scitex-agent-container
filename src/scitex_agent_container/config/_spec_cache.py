@@ -61,6 +61,12 @@ def _stat_key(path: Path) -> tuple[int, int] | None:
         return None
 
 
+def _drop(name: Path) -> None:
+    """Take the name away. What a link leads to stays, and so does a folder."""
+    with contextlib.suppress(OSError):
+        name.unlink()
+
+
 def _load_all() -> dict:
     # stx-allow: fallback (reason: a corrupt/absent cache is a MISS, not a fault)
     try:
@@ -68,16 +74,15 @@ def _load_all() -> dict:
         if p is None:
             return {}
         # An older version stopped while writing left this one, open to others.
-        with contextlib.suppress(OSError):
-            p.with_suffix(".pkl.tmp").unlink()
-        # Only a regular file of our own is read or closed, never what a link names.
-        with open(os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
-            st = os.fstat(f.fileno())
-            if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid():
-                return {}
-            # A cache written by an older version is open to other users.
-            if stat.S_IMODE(st.st_mode) & 0o077:
-                os.fchmod(f.fileno(), 0o600)
+        _drop(p.with_suffix(".pkl.tmp"))
+        # An older version also left the cache itself open to others. No rights are
+        # changed here: a name can lead to a file that is not ours to change.
+        st = os.lstat(p)
+        private = stat.S_IMODE(st.st_mode) & 0o077 == 0
+        if not (stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid() and private):
+            _drop(p)
+            return {}
+        with open(p, "rb") as f:
             blob = pickle.load(f)
         if not isinstance(blob, dict) or blob.get("v") != _CACHE_VERSION:
             return {}

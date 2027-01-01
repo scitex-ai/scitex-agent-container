@@ -38,7 +38,7 @@ versioning follows [SemVer](https://semver.org/).
 ### Fixed
 
 - The cache of read definitions (`runtime/spec-parse-cache.pkl`) is readable by its owner
-  only. A cache that an older version wrote is closed the next time it is read.
+  only. A cache that an older version wrote is thrown away and made anew.
 - `sac sandbox exec`: `-e`, `--env` and `--env-file` in the command behind the image are passed
   on as they are. They were removed there, so that `-- test -e FILE` always answered 1, and an
   `--env-file X` of the command could rewrite a file X of the host.

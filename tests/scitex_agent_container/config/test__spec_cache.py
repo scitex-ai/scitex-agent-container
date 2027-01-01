@@ -53,19 +53,18 @@ def test_a_new_cache_is_readable_by_its_owner_only(cache: Path, spec: Path) -> N
     assert _mode(cache) == 0o600
 
 
-def test_an_open_cache_of_an_older_version_is_closed_when_read(
+def test_an_open_cache_of_an_older_version_is_thrown_away_when_read(
     cache: Path, spec: Path
 ) -> None:
     # Arrange
-    cache.parent.mkdir(parents=True)
-    cache.write_bytes(
-        pickle.dumps({"v": _spec_cache._CACHE_VERSION, "entries": {}}, protocol=4)
-    )
+    _spec_cache.put(spec, {"name": "invented"})
+    _spec_cache.flush()
+    _spec_cache._MEM.clear()
     cache.chmod(0o664)
     # Act
-    _spec_cache.get(spec)
+    found = _spec_cache.get(spec)
     # Assert
-    assert _mode(cache) == 0o600
+    assert (found, cache.exists()) == (None, False)
 
 
 @pytest.fixture
@@ -101,29 +100,32 @@ def stranger(tmp_path: Path) -> Path:
 
 
 @pytest.mark.parametrize("name", ["spec-parse-cache.pkl", "spec-parse-cache.pkl.tmp"])
+@pytest.mark.parametrize("link", [os.symlink, os.link])
 def test_a_link_in_the_place_of_the_cache_leaves_its_target_as_it_is(
-    cache: Path, spec: Path, stranger: Path, name: str
+    cache: Path, spec: Path, stranger: Path, name: str, link
 ) -> None:
     # Arrange
     cache.parent.mkdir(parents=True)
-    (cache.parent / name).symlink_to(stranger)
+    link(stranger, cache.parent / name)
     # Act
     _spec_cache.get(spec)
     # Assert
     assert _mode(stranger) == 0o644
 
 
-def test_a_folder_in_the_place_of_the_half_written_file_stays_as_it_is(
-    cache: Path, spec: Path
+@pytest.mark.parametrize("name", ["spec-parse-cache.pkl", "spec-parse-cache.pkl.tmp"])
+def test_a_folder_in_the_place_of_the_cache_stays_and_no_file_stays_open(
+    cache: Path, spec: Path, name: str
 ) -> None:
     # Arrange
-    folder = cache.with_suffix(".pkl.tmp")
+    folder = cache.parent / name
     folder.mkdir(parents=True)
     folder.chmod(0o755)
+    before = len(os.listdir("/proc/self/fd"))
     # Act
     _spec_cache.get(spec)
     # Assert
-    assert _mode(folder) == 0o755
+    assert (_mode(folder), len(os.listdir("/proc/self/fd"))) == (0o755, before)
 
 
 def test_what_was_stored_is_read_back_by_the_next_process(
