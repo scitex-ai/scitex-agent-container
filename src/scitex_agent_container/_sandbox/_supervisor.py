@@ -134,7 +134,7 @@ def _user_command_start(argv: list[str], image: str | None) -> int:
         return len(argv)
     i = 0
     while i < len(argv):
-        if argv[i] in _VALUE_FLAGS or argv[i] in ("--env", "-e", "--env-file"):
+        if argv[i] in _VALUE_FLAGS or argv[i] in ("--env", "--env-file"):
             i += 2
         elif argv[i] == image:
             return i + 1
@@ -173,7 +173,7 @@ def seal_env_flags(
     while i < end:
         a = argv[i]
         value, width = None, 1
-        if a in ("--env", "-e", "--env-file") and i + 1 < end:
+        if a in ("--env", "--env-file") and i + 1 < end:  # -e is --cleanenv: no value
             value, width = argv[i + 1], 2
             flag = "--env-file" if a == "--env-file" else "--env"
         elif a.startswith("--env="):

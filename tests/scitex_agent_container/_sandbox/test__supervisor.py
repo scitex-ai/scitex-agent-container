@@ -121,7 +121,7 @@ def test_image_path_as_a_bind_value_does_not_end_the_seal(tmp_path):
 
 def test_everything_is_sealed_when_the_image_is_not_found(tmp_path):
     # Arrange
-    argv = ["apptainer", "exec", "other", "tool", "-e", "FLEET_ID=x"]
+    argv = ["apptainer", "exec", "other", "tool", "--env", "FLEET_ID=x"]
     # Act
     out, _ = seal_env_flags(argv, ALLOWED, tmp_path, image="img")
     # Assert
@@ -471,3 +471,12 @@ def test_caller_stop_is_attributed_to_the_caller(tmp_path):
     proc.communicate(timeout=60)
     # Assert
     assert _outcome(run)["exit"]["stopped_by"] == "caller"
+
+
+def test_cleanenv_short_flag_takes_no_value(tmp_path):
+    # Arrange: apptainer's -e is --cleanenv; the flag after it must be sealed
+    argv = ["apptainer", "exec", "-e", "--env", "FLEET_ID=x", "img", "ls"]
+    # Act
+    out, _ = seal_env_flags(argv, ALLOWED, tmp_path, image="img")
+    # Assert
+    assert out == ["apptainer", "exec", "-e", "img", "ls"]
