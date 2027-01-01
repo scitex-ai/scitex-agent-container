@@ -409,7 +409,10 @@ def build_run_argv(
     from ._apptainer_listen_env import listen_env_flags
 
     argv += listen_env_flags(
-        config, include_listener=harness_key != HERMES_TUI, state_dir=state_dir
+        config,
+        include_listener=harness_key != HERMES_TUI,
+        state_dir=state_dir,
+        write_secrets=write_secrets,
     )
 
     # TUI parity with the SDK's telegrammer wake (apply_channels →

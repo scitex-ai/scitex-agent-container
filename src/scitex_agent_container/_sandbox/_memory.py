@@ -13,8 +13,9 @@ of an ordinary tmpfs go to the swap file. So no path is trusted here:
 
 The directory that was checked is therefore the one that is written to.
 :func:`write_secret` is the ONE way a sealed run's sign-in gets into a file.
-Its callers: the env file for apptainer (``runtimes/_apptainer_secret_env``)
-and the two files of the supervisor's env seal (``_supervisor``).
+Its callers: the env file for apptainer (``runtimes/_apptainer_secret_env``),
+the two files of the supervisor's env seal (``_supervisor``) and the agent's
+pending token for ``sac listen`` (``_listen/agent_tokens``).
 :func:`validate_in_memory` refuses every definition with another way.
 """
 
@@ -140,7 +141,8 @@ def validate_in_memory(config: Any) -> None:
     Only Claude Code with ``claude.token_file`` hands its sign-in over in the
     environment alone. A shared login file is renewed where it is stored;
     Hermes, OpenCode and Codex keep the key or login in a profile of their own;
-    an ``.env`` / ``.envrc`` of a to_home layer is written to ``$HOME/.env``.
+    an ``.env`` / ``.envrc`` of a to_home layer is written to ``$HOME/.env``;
+    an MCP entry gets the values of ``spec.env`` in ``$HOME/.mcp.json``.
     """
     if not config.sandbox.run_in_memory:
         return
@@ -155,9 +157,11 @@ def validate_in_memory(config: Any) -> None:
             wrong.append(f"claude.{name} is set")
     if config.to_home_layers != []:
         wrong.append("to_home_layers is not []")
+    if config.mcp_servers:
+        wrong.append("mcp_servers is set")
     if wrong:
         raise ValueError(
             f"{config.name}: spec.sandbox.run.in_memory needs Claude Code with "
-            "claude.token_file as its only login and to_home_layers: []; "
-            + "; ".join(wrong)
+            "claude.token_file as its only login, to_home_layers: [] and "
+            "mcp_servers: {}; " + "; ".join(wrong)
         )

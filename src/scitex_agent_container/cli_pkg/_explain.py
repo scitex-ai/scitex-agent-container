@@ -146,7 +146,8 @@ def _argv_for(config: AgentConfig) -> list[str]:
     # path as start without teaching this module Claude/Codex argv details.
     default_argv = getattr(runtime, "_default_argv", None)
     if callable(default_argv):
-        argv = default_argv(config)
+        # Shown, never started: no sign-in and no token is written for it.
+        argv = default_argv(config, write_secrets=False)
         if argv is not None:
             return argv
 
@@ -179,7 +180,6 @@ def _argv_for(config: AgentConfig) -> list[str]:
 
     sif = resolve_sif(config)
     sif_path = sif if sif is not None else Path(config.image or "<unresolved>.sif")
-    # Shown, never started: the sign-in is not written to a file for it.
     return build_argv(
         config,
         state_dir=state_dir_fn(config),
@@ -283,7 +283,7 @@ def _materialized_hooks_and_sections(
     tmp = tempfile.mkdtemp(prefix="sac-explain-")
     try:
         setup_claude_md(config, tmp)
-        deploy_to_home(config, tmp)
+        deploy_to_home(config, tmp, write_secrets=False)
         setup_settings_json(config, tmp, filename="settings.json")
         claude_dir = Path(tmp) / ".claude"
 
@@ -582,7 +582,7 @@ def _host_merge_lines(config: AgentConfig) -> "list[str]":
         return out
     tmp = tempfile.mkdtemp(prefix="sac-hostmerge-")
     try:
-        deploy_to_home(config, tmp)
+        deploy_to_home(config, tmp, write_secrets=False)
         created = apply_host_merge(config, tmp)
         by_dir: dict[str, int] = {}
         for link in created:

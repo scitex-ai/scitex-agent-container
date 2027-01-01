@@ -206,16 +206,21 @@ class TuiSessionRuntime(
         self._mux.send_keys(name, normalized)
         return True
 
-    def _default_argv(self, config: AgentConfig) -> list[str] | None:
+    def _default_argv(
+        self, config: AgentConfig, *, write_secrets: bool = True
+    ) -> list[str] | None:
         """Resolve the SIF and render the ``apptainer exec ... claude`` argv
         (``tui=True``) — the production launch command. Returns ``None`` when no
         SIF resolves (:meth:`start` turns that into a fail-loud error). Reuses
         ``ApptainerContainerRuntime`` so SIF resolution stays SDK-identical.
+        ``write_secrets=False`` (``explain``) renders the argv and writes no secret.
         """
         from ._apptainer_runtime import ApptainerContainerRuntime
 
         container_rt = ApptainerContainerRuntime()
-        return self._argv_for(config, container_rt.resolve_sif(config))
+        return self._argv_for(
+            config, container_rt.resolve_sif(config), write_secrets=write_secrets
+        )
 
     def _argv_without_apptainer(self, config: AgentConfig) -> list[str] | None:
         """The command a dry run shows on a host that has no ``apptainer``."""
@@ -225,7 +230,9 @@ class TuiSessionRuntime(
         cache_dir.mkdir(parents=True, exist_ok=True)
         return self._argv_for(config, _resolve_sif(config, cache_dir))
 
-    def _argv_for(self, config: AgentConfig, sif_path) -> list[str] | None:
+    def _argv_for(
+        self, config: AgentConfig, sif_path, *, write_secrets: bool = True
+    ) -> list[str] | None:
         if sif_path is None:
             return None
         self._resolved_sif_path = sif_path
@@ -235,7 +242,7 @@ class TuiSessionRuntime(
             state_dir=state_dir,
             sif_path=sif_path,
             tui=True,
-            write_secrets=not getattr(self, "_dry_run", False),
+            write_secrets=write_secrets and not getattr(self, "_dry_run", False),
         )
         if getattr(config, "harness", "") == "hermes":
             from ._hermes_profile import validate_hermes_tui_profile

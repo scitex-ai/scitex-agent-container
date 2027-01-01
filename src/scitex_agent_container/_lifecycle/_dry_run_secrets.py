@@ -23,9 +23,14 @@ __all__ = ["secrets_put_back", "secret_files"]
 
 def secret_files(config) -> list[Path]:
     """Every file into which preparing ``config`` writes a secret value."""
+    from .._listen.agent_tokens import pending_token_path
     from ..runtimes._apptainer_secret_env import secret_env_file_path
     from ..runtimes._hermes_profile import API_KEY_FILE
-    from ..runtimes._opencode_profile import PROFILE_DIRNAME, PROFILE_ENV_FILENAME
+    from ..runtimes._opencode_profile import (
+        PROFILE_DIRNAME,
+        PROFILE_ENV_FILENAME,
+        PROFILE_FILENAME,
+    )
     from ..runtimes._pg_identity_credentials import DEFAULT_CONTAINER_PGPASSFILE
     from ..runtimes._pg_identity_credentials import _marker as ownership_marker
     from ..runtimes._to_home_overlay import resolve_overlay_upper_home
@@ -36,7 +41,11 @@ def secret_files(config) -> list[Path]:
     overlay_home = resolve_overlay_upper_home(config)
     if overlay_home is not None:
         homes.append(overlay_home)
-    files = [secret_env_file_path(state_dir), state_dir / API_KEY_FILE]
+    files = [
+        secret_env_file_path(state_dir),
+        pending_token_path(state_dir),
+        state_dir / API_KEY_FILE,
+    ]
     pgpass = Path(DEFAULT_CONTAINER_PGPASSFILE).relative_to("/home/agent")
     for home in homes:
         # Writing the new login file retires the old one, so both count.
@@ -44,6 +53,10 @@ def secret_files(config) -> list[Path]:
             files += [login, ownership_marker(login)]
         files += [
             home / ".env",
+            # An MCP entry carries its values with it, here and below.
+            home / ".mcp.json",
+            home / ".hermes" / "config.yaml",
+            home / PROFILE_DIRNAME / PROFILE_FILENAME,
             home / ".hermes" / ".env",
             home / ".hermes" / "auth.json",
             home / PROFILE_DIRNAME / PROFILE_ENV_FILENAME,

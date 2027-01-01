@@ -274,3 +274,36 @@ def test_explain_names_fail_closed_launch() -> None:
         True,
         True,
     )
+
+
+def test_the_throwaway_homes_of_explain_get_no_secret_value(
+    tmp_path, env_save_restore
+) -> None:
+    # Arrange: a definition whose home files take a value from the environment
+    from scitex_agent_container.runtimes._to_home import deploy_to_home
+
+    agent = tmp_path / "agents" / "worker"
+    files = {
+        ".env": "KEY_A=${SAC_TEST_VALUE}\n",
+        ".envrc": f"touch {tmp_path}/ran\nexport KEY_B=$SAC_TEST_VALUE\n",
+        ".mcp.json": '{"mcpServers": {"a": {"env": {"KEY_C": "${SAC_TEST_VALUE}"}}}}',
+        ".claude/CLAUDE.md": "<!-- x -->\n",
+        "sub/.env": "KEY_D=${SAC_TEST_VALUE}\n",
+    }
+    for name, text in files.items():
+        path = agent / "to_home" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    env_save_restore.set("HOME", str(tmp_path / "home"))
+    env_save_restore.set("SAC_TEST_VALUE", "invented-value-4711")
+    env_save_restore.set("GITHUB_TOKEN", "invented-value-4711")
+    config = AgentConfig(name="worker", config_path=str(agent / "spec.yaml"))
+    config.to_home_layers = ["per-agent"]
+    out = tmp_path / "out"
+    # Act
+    deploy_to_home(config, str(out), write_secrets=False)
+    # Assert
+    written = [p for p in out.rglob("*") if p.is_file()]
+    assert (out / ".claude" / "CLAUDE.md") in written
+    assert [p for p in written if "invented-value-4711" in p.read_text()] == []
+    assert not (tmp_path / "ran").exists()

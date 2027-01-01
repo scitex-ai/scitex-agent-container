@@ -15,6 +15,11 @@ from pathlib import Path
 
 import pytest
 
+from scitex_agent_container._listen.agent_tokens import (
+    pending_token_path,
+    stage_agent_token,
+)
+from scitex_agent_container._listen.tokens import default_token_path
 from scitex_agent_container._sandbox import _memory, supervised_argv
 from scitex_agent_container._sandbox._memory import (
     SandboxRunError,
@@ -25,6 +30,7 @@ from scitex_agent_container._sandbox._memory import (
 from scitex_agent_container._sandbox._run import begin_run, prepare_run_dir
 from scitex_agent_container._sandbox._spec import parse_sandbox
 from scitex_agent_container._sandbox._supervisor import seal_env_flags
+from scitex_agent_container.cli_pkg._explain import _argv_for
 from scitex_agent_container.config import AgentConfig
 from scitex_agent_container.runtimes._apptainer_runtime import ApptainerContainerRuntime
 from scitex_agent_container.runtimes._apptainer_secret_env import (
@@ -295,6 +301,7 @@ def test_the_supervisor_is_told_that_the_run_is_in_memory(tmp_path, shm, in_memo
         ({"account": "a"}, "account is set"),
         ({"to_home_layers": None}, "to_home_layers is not"),
         ({"to_home_layers": ["user-shared"]}, "to_home_layers is not"),
+        ({"mcp_servers": {"a": {"command": "a"}}}, "mcp_servers is set"),
     ],
 )
 def test_a_definition_with_another_way_to_a_disk_is_refused(
@@ -308,7 +315,85 @@ def test_a_definition_with_another_way_to_a_disk_is_refused(
         _memory.validate_in_memory(config)
 
 
-# ---- a dry run
+# ---- the agent's token for ``sac listen``
+
+
+@pytest.fixture
+def mounts(tmp_path):
+    """An invented list of mounts in the place of the kernel's."""
+    kernel, _memory.MOUNTINFO = _memory.MOUNTINFO, tmp_path / "mountinfo"
+    _memory.MOUNTINFO.write_text("")
+    yield _memory.MOUNTINFO
+    _memory.MOUNTINFO = kernel
+
+
+def test_the_pending_token_is_written_on_a_noswap_tmpfs(shm, mounts):
+    # Arrange
+    mounts.write_text(_good(shm))
+    # Act
+    token = stage_agent_token(shm, in_memory=True)
+    # Assert
+    pending = pending_token_path(shm)
+    assert pending.read_text() == token == stage_agent_token(shm, in_memory=True)
+    assert pending.stat().st_mode & 0o777 == 0o600
+    assert os.listdir(pending.parent) == [pending.name]
+
+
+@pytest.mark.parametrize("already", ["", "invented-pending-token"])
+def test_the_pending_token_is_refused_anywhere_else(shm, mounts, already):
+    # Arrange: a token that waits already does not go round the check
+    mounts.write_text(_mount(_number(shm), options="rw"))
+    pending = pending_token_path(shm)
+    pending.parent.mkdir()
+    if already:
+        pending.write_text(already)
+    # Act
+    with pytest.raises(SandboxRunError, match="without noswap"):
+        stage_agent_token(shm, in_memory=True)
+    # Assert
+    assert os.listdir(pending.parent) == ([pending.name] if already else [])
+
+
+def test_a_start_in_memory_gives_the_pending_token_to_the_writer(
+    dry, shm, tmp_path, mounts, listener
+):
+    # Arrange: the state folder is on a disk
+    state = tmp_path / "state"
+    mounts.write_text(_mount(_number(tmp_path), "/", "ext4", "rw"))
+    # Act
+    with pytest.raises(SandboxRunError, match="not in memory"):
+        ApptainerContainerRuntime().build_run_argv(
+            dry, state_dir=state, sif_path=tmp_path / "ready.sif"
+        )
+    # Assert
+    assert os.listdir(state / "secret-env") == []
+
+
+def test_a_start_in_memory_writes_both_files_there(
+    dry, shm, tmp_path, mounts, listener
+):
+    # Arrange
+    mounts.write_text(_good(shm))
+    # Act
+    ApptainerContainerRuntime().build_run_argv(
+        dry, state_dir=shm / "state", sif_path=tmp_path / "ready.sif"
+    )
+    # Assert
+    token = pending_token_path(shm / "state").read_text()
+    assert token in (shm / "state" / "secret-env" / "apptainer.env").read_text()
+
+
+# ---- a dry run and ``sac agents explain``
+
+
+@pytest.fixture
+def listener(tmp_path, env_save_restore):
+    """This host runs ``sac listen``: a start makes a token for the agent."""
+    env_save_restore.set("HOME", str(tmp_path / "home"))
+    key = default_token_path()
+    key.parent.mkdir(parents=True)
+    key.write_text("invented-listener-key")
+    return key
 
 
 @pytest.fixture
@@ -335,6 +420,47 @@ def test_a_tui_dry_run_never_writes_the_sign_in(dry, tmp_path, shm):
     assert "secret-env/apptainer.env" in (state / "apptainer_run.argv.txt").read_text()
     assert _holders(tmp_path, shm, state) == [str(tmp_path / "token")]
     assert not (state / "secret-env").exists()
+
+
+def _render(way, config):
+    """Show ``config`` the way ``--dry-run`` or ``sac agents explain`` does."""
+    if way == "dry run":
+        assert TuiSessionRuntime().start(config, dry_run=True) is True
+        return (state_dir_for_config(config) / "apptainer_run.argv.txt").read_text()
+    return "\n".join(_argv_for(config))
+
+
+@pytest.mark.parametrize("sealed", [True, False])
+@pytest.mark.parametrize("way", ["dry run", "explain"])
+def test_showing_a_tui_agent_makes_and_writes_no_token(
+    dry, tmp_path, shm, listener, way, sealed
+):
+    # Arrange
+    if not sealed:
+        dry.sandbox = None
+    state = state_dir_for_config(dry)
+    # Act
+    shown = _render(way, dry)
+    # Assert
+    assert "secret-env/apptainer.env" in shown and "AGENT_TOKEN" not in shown
+    assert _holders(tmp_path, shm, state) == [str(tmp_path / "token")]
+    assert not (state / "secret-env").exists()
+
+
+@pytest.mark.parametrize("way", ["dry run", "explain"])
+def test_showing_a_running_tui_agent_leaves_its_files(dry, listener, way):
+    # Arrange
+    folder = state_dir_for_config(dry) / "secret-env"
+    folder.mkdir(parents=True)
+    for name in ("apptainer.env", "agent.token.pending"):
+        (folder / name).write_text("in use\n")
+    # Act
+    _render(way, dry)
+    # Assert
+    assert {p.name: p.read_text() for p in folder.iterdir()} == {
+        "apptainer.env": "in use\n",
+        "agent.token.pending": "in use\n",
+    }
 
 
 def test_a_dry_run_shows_the_same_argv_and_leaves_a_running_agents_file(dry, tmp_path):
