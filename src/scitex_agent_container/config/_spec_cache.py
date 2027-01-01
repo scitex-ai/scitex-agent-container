@@ -65,7 +65,12 @@ def _load_all() -> dict:
     # stx-allow: fallback (reason: a corrupt/absent cache is a MISS, not a fault)
     try:
         p = _cache_path()
-        if p is None or not p.exists():
+        if p is None:
+            return {}
+        # An older version stopped while writing left this one, open to others.
+        with contextlib.suppress(FileNotFoundError):
+            p.with_suffix(".pkl.tmp").chmod(0o600)
+        if not p.exists():
             return {}
         with open(p, "rb") as f:
             # A cache written by an older version is open to other users.
@@ -87,6 +92,8 @@ def _store_all(entries: dict) -> None:
         p = _cache_path()
         if p is None:
             return
+        # An older version stopped while writing left this one, open to others.
+        p.with_suffix(".pkl.tmp").unlink(missing_ok=True)
         # mkstemp: 0600 from the first byte, and a name of its own per writer.
         fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=p.name + ".")
         try:

@@ -68,6 +68,38 @@ def test_an_open_cache_of_an_older_version_is_closed_when_read(
     assert _mode(cache) == 0o600
 
 
+@pytest.fixture
+def left_over(cache: Path) -> Path:
+    """What an older version leaves when it is stopped while it writes."""
+    cache.parent.mkdir(parents=True)
+    path = cache.with_suffix(".pkl.tmp")
+    path.write_bytes(b"half of a definition")
+    path.chmod(0o644)
+    return path
+
+
+def test_a_half_written_file_of_an_older_version_is_closed_when_read(
+    left_over: Path, spec: Path
+) -> None:
+    # Arrange
+    before = _mode(left_over)
+    # Act
+    _spec_cache.get(spec)
+    # Assert
+    assert (before, _mode(left_over)) == (0o644, 0o600)
+
+
+def test_a_half_written_file_of_an_older_version_is_gone_after_the_next_write(
+    left_over: Path, spec: Path
+) -> None:
+    # Arrange
+    _spec_cache.put(spec, {"name": "invented"})
+    # Act
+    _spec_cache.flush()
+    # Assert
+    assert not left_over.exists()
+
+
 def test_what_was_stored_is_read_back_by_the_next_process(
     cache: Path, spec: Path
 ) -> None:
