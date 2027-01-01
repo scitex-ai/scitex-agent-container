@@ -2,7 +2,7 @@
 name: scitex-agent-container
 description: |
   [WHAT] `spec.yaml` selects Claude, Codex, Hermes or OpenCode in Apptainer; A2A inbound (`POST /v1/turn`), SSH deploy and JSON status.
-  [WHEN] Agents, fleets, Hermes profiles, goal_judge/subscription errors, MCP, A2A; `sac agents start`, `scitex-agent-container`, `spec.yaml`.
+  [WHEN] Agents, fleets, Hermes profiles, goal_judge/subscription errors, MCP, A2A; untrusted code (`sac sandbox exec`); `sac agents start`, `spec.yaml`.
   [HOW] `pip install scitex-agent-container`; `sac agents start <name>` or `import scitex_agent_container`.
 tags: [scitex-agent-container]
 primary_interface: cli

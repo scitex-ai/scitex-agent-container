@@ -62,7 +62,8 @@ def sandbox_group() -> None:
     "--egress-allow",
     multiple=True,
     metavar="HOST:PORT",
-    help="Reachable host:port (repeatable). Default: no egress at all.",
+    help="Reachable host:port (repeatable); a name, not an IP address. "
+    "Default: no egress at all.",
 )
 @click.option(
     "--egress-forward",
