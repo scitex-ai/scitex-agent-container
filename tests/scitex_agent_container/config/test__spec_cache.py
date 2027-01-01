@@ -78,26 +78,52 @@ def left_over(cache: Path) -> Path:
     return path
 
 
-def test_a_half_written_file_of_an_older_version_is_closed_when_read(
+def test_a_half_written_file_of_an_older_version_is_gone_after_a_read(
     left_over: Path, spec: Path
 ) -> None:
     # Arrange
-    before = _mode(left_over)
+    reader = _spec_cache.get
+    # Act
+    reader(spec)
+    # Assert
+    assert not left_over.exists()
+
+
+@pytest.fixture
+def stranger(tmp_path: Path) -> Path:
+    """A file that has nothing to do with the cache."""
+    path = tmp_path / "stranger"
+    path.write_bytes(
+        pickle.dumps({"v": _spec_cache._CACHE_VERSION, "entries": {}}, protocol=4)
+    )
+    path.chmod(0o644)
+    return path
+
+
+@pytest.mark.parametrize("name", ["spec-parse-cache.pkl", "spec-parse-cache.pkl.tmp"])
+def test_a_link_in_the_place_of_the_cache_leaves_its_target_as_it_is(
+    cache: Path, spec: Path, stranger: Path, name: str
+) -> None:
+    # Arrange
+    cache.parent.mkdir(parents=True)
+    (cache.parent / name).symlink_to(stranger)
     # Act
     _spec_cache.get(spec)
     # Assert
-    assert (before, _mode(left_over)) == (0o644, 0o600)
+    assert _mode(stranger) == 0o644
 
 
-def test_a_half_written_file_of_an_older_version_is_gone_after_the_next_write(
-    left_over: Path, spec: Path
+def test_a_folder_in_the_place_of_the_half_written_file_stays_as_it_is(
+    cache: Path, spec: Path
 ) -> None:
     # Arrange
-    _spec_cache.put(spec, {"name": "invented"})
+    folder = cache.with_suffix(".pkl.tmp")
+    folder.mkdir(parents=True)
+    folder.chmod(0o755)
     # Act
-    _spec_cache.flush()
+    _spec_cache.get(spec)
     # Assert
-    assert not left_over.exists()
+    assert _mode(folder) == 0o755
 
 
 def test_what_was_stored_is_read_back_by_the_next_process(
