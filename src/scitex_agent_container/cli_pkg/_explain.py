@@ -10,11 +10,12 @@ reality. Resolution honours the project-over-user cascade (a repo's
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import click
 
-from .._logging import get_logger
+from .._logging import get_logger, write_stream
 from .._state._meta.secrets import _SECRET_ENV  # noqa: F401 (re-exported, back-compat)
 from .._state._meta.secrets import _redact_env_entry as _redact
 from ..config import AgentConfig, load_config
@@ -133,11 +134,16 @@ def _spec_path_for(name: str) -> Path | None:
 def _argv_for(config: AgentConfig) -> list[str]:
     """The real launch argv, resolved through the selected runtime adapter.
 
-    SIF resolution is best-effort — when no SIF resolves (apptainer absent) we
-    still render the plan with a visible ``<unresolved>`` placeholder rather
+    The image is only looked up, never built — when there is none we
+    still render the plan with a visible ``<not resolved: ...>`` rather
     than failing, so ``explain`` works anywhere.
     """
     from .._lifecycle._runtime_select import _get_runtime
+    from .._sandbox import in_memory_argv, runs_in_memory
+    from ..runtimes._apptainer_build import not_resolved
+
+    if runs_in_memory(config):
+        return in_memory_argv(config)
 
     runtime = _get_runtime(config)
 
@@ -146,7 +152,8 @@ def _argv_for(config: AgentConfig) -> list[str]:
     # path as start without teaching this module Claude/Codex argv details.
     default_argv = getattr(runtime, "_default_argv", None)
     if callable(default_argv):
-        argv = default_argv(config)
+        # Shown, never started: no sign-in and no token is written for it.
+        argv = default_argv(config, write_secrets=False)
         if argv is not None:
             return argv
 
@@ -162,9 +169,9 @@ def _argv_for(config: AgentConfig) -> list[str]:
             f"{type(runtime).__name__} cannot resolve its container runtime"
         )
 
-    resolve_sif = getattr(container, "resolve_sif", None)
+    preview_sif = getattr(container, "preview_sif", None)
     build_argv = getattr(container, "build_run_argv", None)
-    if not callable(resolve_sif) or not callable(build_argv):
+    if not callable(preview_sif) or not callable(build_argv):
         raise RuntimeError(
             f"{type(runtime).__name__} does not expose a launch-plan argv adapter"
         )
@@ -177,9 +184,22 @@ def _argv_for(config: AgentConfig) -> list[str]:
             f"{type(runtime).__name__} does not expose a state directory"
         )
 
-    sif = resolve_sif(config)
-    sif_path = sif if sif is not None else Path(config.image or "<unresolved>.sif")
-    return build_argv(config, state_dir=state_dir_fn(config), sif_path=sif_path)
+    sif = preview_sif(config)  # looks only: no build, no pull
+    sif_path = sif if sif is not None else not_resolved(config)
+    return build_argv(
+        config,
+        state_dir=state_dir_fn(config),
+        sif_path=sif_path,
+        write_secrets=False,
+    )
+
+
+def _image_of(argv: list[str]) -> str:
+    """The image in the command, or the words that stand in its place."""
+    marks = ("<would be built", "<not resolved")
+    return next(
+        (a for a in argv if a.endswith(".sif") or a.startswith(marks)), "(none)"
+    )
 
 
 def _binds(argv: list[str]) -> list[tuple[str, str, str]]:
@@ -277,7 +297,7 @@ def _materialized_hooks_and_sections(
     tmp = tempfile.mkdtemp(prefix="sac-explain-")
     try:
         setup_claude_md(config, tmp)
-        deploy_to_home(config, tmp)
+        deploy_to_home(config, tmp, write_secrets=False)
         setup_settings_json(config, tmp, filename="settings.json")
         claude_dir = Path(tmp) / ".claude"
 
@@ -380,6 +400,11 @@ def _delegation_line(config: AgentConfig) -> str:
 def _a2a_line(config: AgentConfig, *, port_reader=None) -> str:
     """Render configured intent beside the durable resolved bridge port."""
     from .._lifecycle._status import _a2a_status
+    from .._sandbox import runs_in_memory
+
+    if runs_in_memory(config):  # the store of the claims is not opened
+        asked = getattr(config.a2a, "port", None)
+        return f"A2A port: configured={asked or 'none'}; resolved=not looked up"
 
     status = _a2a_status(config.name, config, port_reader=port_reader)
     configured = status["configured_port"]
@@ -401,11 +426,14 @@ def render_plan_summary(config: AgentConfig, *, spec_path: Path | None = None) -
     deep-merge. Use ``sac agents explain <name>`` (``render_plan``) for the
     full detail.
     """
+    from .._sandbox import admit_sealed_run
+
+    admit_sealed_run(config)
     policy_lines = _worktree_policy_lines(config)
     argv = _argv_for(config)
     binds = _binds(argv)
     pwd = argv[argv.index("--pwd") + 1] if "--pwd" in argv else "(none)"
-    sif = next((a for a in argv if isinstance(a, str) and a.endswith(".sif")), "(none)")
+    sif = _image_of(argv)
     claude = getattr(config, "claude", None)
 
     lines = _identity_lines(config, spec_path=spec_path, sif=sif, claude=claude)
@@ -423,11 +451,14 @@ def render_plan_summary(config: AgentConfig, *, spec_path: Path | None = None) -
 
 def render_plan(config: AgentConfig, *, spec_path: Path | None = None) -> str:
     """Return the human-readable effective launch plan for ``config``."""
+    from .._sandbox import admit_sealed_run, runs_in_memory
+
+    admit_sealed_run(config)
     policy_lines = _worktree_policy_lines(config)
     argv = _argv_for(config)
     binds = _binds(argv)
     pwd = argv[argv.index("--pwd") + 1] if "--pwd" in argv else "(none)"
-    sif = next((a for a in argv if isinstance(a, str) and a.endswith(".sif")), "(none)")
+    sif = _image_of(argv)
     claude = getattr(config, "claude", None)
 
     lines = _identity_lines(config, spec_path=spec_path, sif=sif, claude=claude)
@@ -499,6 +530,15 @@ def render_plan(config: AgentConfig, *, spec_path: Path | None = None) -> str:
             lines.append(
                 f"  [{idx}] {len(n)} chars / {n.count(chr(10)) + 1} lines{tag}"
             )
+
+    if runs_in_memory(config):
+        # What follows is read back from a home built in the temp folder.
+        lines.append("")
+        lines.append(
+            "Hooks, instruction sections and settings: not shown for a run in "
+            "memory; they would have to be written to a file first."
+        )
+        return "\n".join(lines)
 
     # Hooks + instruction sections that materialize into the agent's $HOME —
     # the part that used to be invisible. Read back from a throwaway
@@ -576,7 +616,7 @@ def _host_merge_lines(config: AgentConfig) -> "list[str]":
         return out
     tmp = tempfile.mkdtemp(prefix="sac-hostmerge-")
     try:
-        deploy_to_home(config, tmp)
+        deploy_to_home(config, tmp, write_secrets=False)
         created = apply_host_merge(config, tmp)
         by_dir: dict[str, int] = {}
         for link in created:
@@ -614,4 +654,13 @@ def explain(name: str) -> None:
             "~/.scitex/agent-container/agents/). Run `sac agents list`."
         )
     config = load_config(str(spec))
-    get_logger(__name__).info(render_plan(config, spec_path=spec))
+    from ._helpers._no_log_files import no_log_files_for
+
+    no_log_files_for(config)
+    plan = render_plan(config, spec_path=spec)
+    from .._sandbox import runs_in_memory
+
+    if runs_in_memory(config):
+        write_stream(plan, sys.stderr)
+        return
+    get_logger(__name__).info(plan)

@@ -58,6 +58,7 @@ def finalize_flag_argv(
     home_host: Path,
     upper_home: Path | None,
     spec_raw_args: list[str],
+    write_secrets: bool = True,
 ) -> list[str]:
     """Run the ordering-sensitive tail passes over the flag argv.
 
@@ -164,7 +165,13 @@ def finalize_flag_argv(
     # _apptainer_secret_env.
     from ._apptainer_secret_env import redact_secret_env_to_file
 
-    argv = redact_secret_env_to_file(argv, state_dir=state_dir)
+    sandbox = getattr(config, "sandbox", None)
+    argv = redact_secret_env_to_file(
+        argv,
+        state_dir=state_dir,
+        write_secrets=write_secrets,
+        in_memory=sandbox is not None and sandbox.run_in_memory,
+    )
 
     # This explicit empty value is intentionally added AFTER the secret sweep.
     # It contains no secret, and Apptainer's --env precedence makes it the

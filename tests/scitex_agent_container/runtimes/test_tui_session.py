@@ -420,16 +420,19 @@ def test_tui_runtime_start_never_stages_heartbeat_over_initial_turn(
     )
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
 def test_tui_runtime_materializes_hermes_profile_on_production_workspace_path(
-    tmp_path,
+    tmp_path, dry_run
 ) -> None:
     # Arrange
     config = AgentConfig(name="project-gui", harness="hermes", runtime="tui")
     home = tmp_path / "home"
-    calls: list[tuple[str, Path, bool]] = []
+    calls: list[tuple[str, Path, bool, bool]] = []
+    runtime = TuiSessionRuntime()
+    runtime._dry_run = dry_run
 
-    def materialize(value, *, state_dir, deploy_home):
-        calls.append((value.name, state_dir, deploy_home))
+    def materialize(value, *, state_dir, deploy_home, stage_token):
+        calls.append((value.name, state_dir, deploy_home, stage_token))
         return [home]
 
     replacements = [
@@ -439,9 +442,9 @@ def test_tui_runtime_materializes_hermes_profile_on_production_workspace_path(
     ]
     # Act
     with _replace_attributes(replacements):
-        result = TuiSessionRuntime().materialize_workspace(config)
+        result = runtime.materialize_workspace(config)
     # Assert
-    assert (result, calls) == (home, [("project-gui", tmp_path, False)])
+    assert (result, calls) == (home, [("project-gui", tmp_path, False, not dry_run)])
 
 
 def test_default_tui_argv_validates_hermes_profile_against_final_argv(tmp_path):

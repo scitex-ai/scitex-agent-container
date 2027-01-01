@@ -31,6 +31,7 @@ from ...config._host import resolve_hostname
 from ...config._resolve import AmbiguousAgent, resolve_with_prefix
 from ...runtimes._apptainer_bind_guard import BindCapabilityError
 from .._helpers import system_msg
+from .._helpers._no_log_files import no_log_files_for
 from ._common import _multiplex_foreground_tails, _resolve_singleton_skip
 from ._dispatch import try_dispatch
 from ._resume_preflight import ResumePreflightError
@@ -173,6 +174,8 @@ def run_single_targets(
             try:
                 config_path = resolve_with_prefix(raw_target)
                 config = load_config(config_path)
+                if dry_run:
+                    no_log_files_for(config)
                 if engine:
                     from ..._lifecycle._engine_select import select_engine_at_start
 
@@ -285,6 +288,7 @@ def run_single_targets(
                 ):
                     from .._explain import render_plan, render_plan_summary
 
+                    no_log_files_for(config)
                     plan = (
                         render_plan(config, spec_path=Path(config_path))
                         if verbose

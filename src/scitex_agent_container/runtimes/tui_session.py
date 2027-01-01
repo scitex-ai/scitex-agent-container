@@ -206,31 +206,47 @@ class TuiSessionRuntime(
         self._mux.send_keys(name, normalized)
         return True
 
-    def _default_argv(self, config: AgentConfig) -> list[str] | None:
+    def _default_argv(
+        self, config: AgentConfig, *, write_secrets: bool = True
+    ) -> list[str] | None:
         """Resolve the SIF and render the ``apptainer exec ... claude`` argv
         (``tui=True``) — the production launch command. Returns ``None`` when no
         SIF resolves (:meth:`start` turns that into a fail-loud error). Reuses
         ``ApptainerContainerRuntime`` so SIF resolution stays SDK-identical.
+        ``write_secrets=False`` (``explain``) renders the argv and writes no secret.
         """
         from ._apptainer_runtime import ApptainerContainerRuntime
 
         container_rt = ApptainerContainerRuntime()
-        return self._argv_for(config, container_rt.resolve_sif(config))
+        shown = not write_secrets or getattr(self, "_dry_run", False)
+        find = container_rt.preview_sif if shown else container_rt.resolve_sif
+        image = find(config)
+        if image is None and not write_secrets:  # explain still shows the rest
+            from ._apptainer_build import not_resolved
+
+            image = not_resolved(config)
+        return self._argv_for(config, image, write_secrets=write_secrets)
 
     def _argv_without_apptainer(self, config: AgentConfig) -> list[str] | None:
         """The command a dry run shows on a host that has no ``apptainer``."""
-        from ._apptainer_runtime import ApptainerContainerRuntime, _resolve_sif
+        from ._apptainer_runtime import ApptainerContainerRuntime
 
-        cache_dir = ApptainerContainerRuntime()._image_cache_dir(config)
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        return self._argv_for(config, _resolve_sif(config, cache_dir))
+        return self._argv_for(config, ApptainerContainerRuntime().preview_sif(config))
 
-    def _argv_for(self, config: AgentConfig, sif_path) -> list[str] | None:
+    def _argv_for(
+        self, config: AgentConfig, sif_path, *, write_secrets: bool = True
+    ) -> list[str] | None:
         if sif_path is None:
             return None
         self._resolved_sif_path = sif_path
         state_dir = state_dir_for_config(config)
-        argv = build_run_argv(config, state_dir=state_dir, sif_path=sif_path, tui=True)
+        argv = build_run_argv(
+            config,
+            state_dir=state_dir,
+            sif_path=sif_path,
+            tui=True,
+            write_secrets=write_secrets and not getattr(self, "_dry_run", False),
+        )
         if getattr(config, "harness", "") == "hermes":
             from ._hermes_profile import validate_hermes_tui_profile
 
@@ -272,6 +288,7 @@ class TuiSessionRuntime(
                 config,
                 state_dir=state_dir_for_config(config),
                 deploy_home=False,
+                stage_token=not getattr(self, "_dry_run", False),
             )
         return home
 

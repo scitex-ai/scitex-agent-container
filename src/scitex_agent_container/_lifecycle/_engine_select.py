@@ -321,3 +321,7 @@ def check_engine_before_stop(
 
     config = load_config(config_path)
     select_engine_at_start(config, requested, probe=probe, timeout_s=timeout_s, log=log)
+    # The start leg would refuse a sealed definition too: refuse it up here.
+    from .._sandbox import admit_sealed_run
+
+    admit_sealed_run(config)

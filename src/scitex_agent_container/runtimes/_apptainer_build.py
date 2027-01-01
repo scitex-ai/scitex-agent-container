@@ -123,12 +123,14 @@ def _build_argv_prefix() -> list[str]:
     return argv
 
 
-def resolve_sif(config: AgentConfig, cache_dir: Path) -> Path | None:
-    """Resolve the local SIF path for ``config`` against ``cache_dir``.
+def _look_up_sif(
+    config: AgentConfig, cache_dir: Path
+) -> tuple[Path | None, Path | str | None]:
+    """Where the image of ``config`` is, by looking only: ``(path, source)``.
 
-    Pure resolution logic extracted from
-    :meth:`ApptainerContainerRuntime.resolve_sif` (the method owns the
-    apptainer-on-PATH guard + cache-dir creation, then delegates here).
+    With a ``source`` (a .def file or a URI) the image is not there yet:
+    ``path`` is where a start builds it. Without one, ``path`` is the image,
+    or ``None`` when there is none and nothing to build it from.
 
     Resolution order:
       1. ``spec.apptainer.def_file`` — build from this .def.
@@ -136,20 +138,15 @@ def resolve_sif(config: AgentConfig, cache_dir: Path) -> Path | None:
       3. ``spec.image`` is a ``--sandbox`` dir — use directly.
       4. ``spec.image`` starts with ``docker://`` / ``oras://`` — cache + build.
       5. Bare image name — assume ``docker://``.
-
-    Returns ``None`` on any unrecoverable error (build failed,
-    unparseable image reference).
     """
     ap = getattr(config, "apptainer", None)
     def_file_str = getattr(ap, "def_file", "") if ap is not None else ""
     if def_file_str:
         def_file = Path(def_file_str).expanduser().resolve()
         if not def_file.is_file():
-            return None
+            return None, None
         sif_path = cache_dir / f"{_safe_image_tag(str(def_file))}.sif"
-        if sif_path.is_file():
-            return sif_path
-        return sif_path if _build_sif_from_def(sif_path, def_file) else None
+        return sif_path, None if sif_path.is_file() else def_file
 
     # v3-realign: prefer spec.apptainer.image; fall back to legacy
     # AgentConfig.image (kept populated for back-compat) and finally
@@ -157,7 +154,7 @@ def resolve_sif(config: AgentConfig, cache_dir: Path) -> Path | None:
     ap_image = getattr(ap, "image", "") if ap is not None else ""
     image = (ap_image or config.image or "").strip()
     if not image:
-        return None
+        return None, None
 
     # SAC-owned images are declared by logical name.  The name is portable;
     # each host's atomically switched live link selects the installed build.
@@ -169,12 +166,12 @@ def resolve_sif(config: AgentConfig, cache_dir: Path) -> Path | None:
         try:
             target = managed.resolve(strict=True)
         except OSError:
-            return None
-        return target if target.is_file() else None
+            return None, None
+        return (target if target.is_file() else None), None
 
     if image.endswith(".sif"):
         sif_path = Path(image).expanduser().resolve()
-        return sif_path if sif_path.is_file() else None
+        return (sif_path if sif_path.is_file() else None), None
 
     # Sandbox image: a directory tree built via `apptainer build
     # --sandbox`. Used on hosts where /dev/fuse isn't exposed to
@@ -183,20 +180,47 @@ def resolve_sif(config: AgentConfig, cache_dir: Path) -> Path | None:
     # Detection: presence of the `.singularity.d/` marker dir.
     candidate = Path(image).expanduser()
     if candidate.is_dir() and (candidate / ".singularity.d").is_dir():
-        return candidate.resolve()
-
-    if image.startswith("docker://") or image.startswith("oras://"):
-        sif_path = cache_dir / f"{_safe_image_tag(image)}.sif"
-        if sif_path.is_file():
-            return sif_path
-        return sif_path if _build_sif_from_uri(sif_path, image) else None
+        return candidate.resolve(), None
 
     # Bare image name without a scheme — assume docker://.
-    uri = f"docker://{image}"
+    has_scheme = image.startswith(("docker://", "oras://"))
+    uri = image if has_scheme else f"docker://{image}"
     sif_path = cache_dir / f"{_safe_image_tag(uri)}.sif"
-    if sif_path.is_file():
+    return sif_path, None if sif_path.is_file() else uri
+
+
+def resolve_sif(config: AgentConfig, cache_dir: Path) -> Path | None:
+    """The image a start uses; one that is not there yet is BUILT or pulled.
+
+    :meth:`ApptainerContainerRuntime.resolve_sif` owns the apptainer-on-PATH
+    guard and the cache folder, then delegates here. ``None`` on any
+    unrecoverable error (build failed, no usable image reference).
+    """
+    sif_path, source = _look_up_sif(config, cache_dir)
+    if sif_path is None or source is None:
         return sif_path
-    return sif_path if _build_sif_from_uri(sif_path, uri) else None
+    build = _build_sif_from_def if isinstance(source, Path) else _build_sif_from_uri
+    return sif_path if build(sif_path, source) else None
+
+
+def preview_sif(config: AgentConfig, cache_dir: Path) -> Path | str | None:
+    """The same image for ``--dry-run`` and ``explain``: only looked at.
+
+    It never builds, pulls or writes. An image that a start would have to make
+    is named in words; ``None`` when there is nothing to start from.
+    """
+    try:
+        sif_path, source = _look_up_sif(config, cache_dir)
+    except (OSError, RuntimeError):  # a link that leads to itself
+        return None
+    return sif_path if source is None else f"<would be built from {source}>"
+
+
+def not_resolved(config: AgentConfig) -> str:
+    """The words that stand for an image of which a start finds nothing."""
+    spec = config.apptainer
+    named = spec.def_file or spec.image or config.image or "no image is named"
+    return f"<not resolved: {named}>"
 
 
 def _safe_image_tag(reference: str) -> str:
@@ -335,6 +359,8 @@ def _read_listen_bearer() -> str | None:
 
 
 __all__ = [
+    "not_resolved",
+    "preview_sif",
     "resolve_sif",
     "_build_argv_prefix",
     "_build_sif_from_def",

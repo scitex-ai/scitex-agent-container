@@ -208,7 +208,9 @@ class HermesTuiSessionRuntime(TuiSessionRuntime):
 
     def materialize_workspace(self, config: AgentConfig) -> Path | None:
         targets = materialize_hermes_tui_profile(
-            config, state_dir=state_dir_for_config(config)
+            config,
+            state_dir=state_dir_for_config(config),
+            stage_token=not getattr(self, "_dry_run", False),
         )
         return targets[0] if targets else None
 

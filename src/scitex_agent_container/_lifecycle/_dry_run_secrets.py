@@ -1,8 +1,8 @@
 """Leave no secret on disk after ``sac agents start --dry-run``.
 
 A dry run prepares the agent's home the way a start does, and a start writes
-secret VALUES there: the GitHub and Telegram tokens into ``.env``, the API key
-into ``secret-env/apptainer.env``, the Hermes key and logins into its profile.
+secret VALUES there: the GitHub and Telegram tokens into ``.env``, the Hermes
+key and logins into its profile.
 A start needs them. A dry run only shows the command, yet it left them behind,
 also for agents that were never started.
 
@@ -22,10 +22,17 @@ __all__ = ["secrets_put_back", "secret_files"]
 
 
 def secret_files(config) -> list[Path]:
-    """Every file into which preparing ``config`` writes a secret value."""
-    from ..runtimes._apptainer_secret_env import secret_env_file_path
+    """Every file into which a dry run of ``config`` writes a secret value.
+
+    Not ``secret-env/``: a dry run writes nothing there, and to put a file back
+    that a start has just made would take the token away from that start.
+    """
     from ..runtimes._hermes_profile import API_KEY_FILE
-    from ..runtimes._opencode_profile import PROFILE_DIRNAME, PROFILE_ENV_FILENAME
+    from ..runtimes._opencode_profile import (
+        PROFILE_DIRNAME,
+        PROFILE_ENV_FILENAME,
+        PROFILE_FILENAME,
+    )
     from ..runtimes._pg_identity_credentials import DEFAULT_CONTAINER_PGPASSFILE
     from ..runtimes._pg_identity_credentials import _marker as ownership_marker
     from ..runtimes._to_home_overlay import resolve_overlay_upper_home
@@ -36,7 +43,7 @@ def secret_files(config) -> list[Path]:
     overlay_home = resolve_overlay_upper_home(config)
     if overlay_home is not None:
         homes.append(overlay_home)
-    files = [secret_env_file_path(state_dir), state_dir / API_KEY_FILE]
+    files = [state_dir / API_KEY_FILE]
     pgpass = Path(DEFAULT_CONTAINER_PGPASSFILE).relative_to("/home/agent")
     for home in homes:
         # Writing the new login file retires the old one, so both count.
@@ -44,6 +51,10 @@ def secret_files(config) -> list[Path]:
             files += [login, ownership_marker(login)]
         files += [
             home / ".env",
+            # An MCP entry carries its values with it, here and below.
+            home / ".mcp.json",
+            home / ".hermes" / "config.yaml",
+            home / PROFILE_DIRNAME / PROFILE_FILENAME,
             home / ".hermes" / ".env",
             home / ".hermes" / "auth.json",
             home / PROFILE_DIRNAME / PROFILE_ENV_FILENAME,
