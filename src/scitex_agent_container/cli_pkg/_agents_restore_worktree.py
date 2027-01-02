@@ -52,7 +52,11 @@ def _require_owning_host(config) -> None:
 def restore_worktree(
     name: str, expected_tip: str, apply: bool, dry_run: bool, receipt_sha256: str | None
 ) -> None:
-    """Restore only NAME's absent recorded checkout, dry-run by default.
+    """Restore NAME's absent recorded checkout, or approve the one that is there.
+
+    When a start refuses the folder because nothing proves that it is NAME's own,
+    the receipt shows its branch, commit and open changes. Applying the receipt
+    says that it is, and changes no file of the agent. Dry-run by default.
 
     Preserve its primary checkout, ownership record, existing branch and
     history. This operation never starts or replaces an agent. General Git
