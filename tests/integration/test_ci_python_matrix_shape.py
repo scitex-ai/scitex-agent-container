@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import json
+import ast
 import re
 from pathlib import Path
 
@@ -47,14 +47,22 @@ def _declared_versions() -> list[str]:
     return _sorted(found)
 
 
-def _release_versions_raw() -> object:
-    """The release gate calls the shared pytest-matrix; its version set is the
-    literal ``full_python_versions`` input on the ``test`` job."""
-    return _load(RELEASE_WORKFLOW)["jobs"]["test"]["with"]["full_python_versions"]
+def _needed_checks() -> list[str]:
+    """The checks without which the release program publishes nothing.
+
+    It runs no tests itself: it asks for the checks of the pull request into main.
+    """
+    steps = _load(RELEASE_WORKFLOW)["jobs"]["prove"]["steps"]
+    script = next(s["run"] for s in steps if "NEEDED = [" in s.get("run", ""))
+    return ast.literal_eval(re.search(r"NEEDED = (\[.*?\])", script, re.DOTALL)[1])
 
 
+NEEDED_CHECKS = _needed_checks()
+_LEG = "pytest-matrix / pytest-matrix-on-ubuntu-py"
 NIGHTLY_VERSIONS = _sorted(_matrix_raw(NIGHTLY_WORKFLOW))
-RELEASE_VERSIONS = _sorted(json.loads(_release_versions_raw()))
+RELEASE_VERSIONS = _sorted(
+    name.removeprefix(_LEG) for name in NEEDED_CHECKS if name.startswith(_LEG)
+)
 DECLARED_VERSIONS = _declared_versions()
 PR_VERSIONS = DECLARED_VERSIONS
 FULL_VERSIONS = RELEASE_VERSIONS
@@ -119,27 +127,6 @@ def test_release_runs_the_full_supported_set():
         f"{expected}. The release gate is the last thing between a "
         "version-specific regression and PyPI; it does not get to inherit the "
         "PR gate's latency trade."
-    )
-
-
-def test_release_matrix_carries_no_event_condition():
-    """The release must not be able to inherit a narrowed list by reference or
-    by condition -- the half-applied shape this fleet keeps getting caught by."""
-    # Arrange
-    raw = _release_versions_raw()
-
-    # Act
-    is_plain_literal = (
-        isinstance(raw, str) and "${{" not in raw and isinstance(json.loads(raw), list)
-    )
-
-    # Assert
-    assert is_plain_literal, (
-        f"{RELEASE_WORKFLOW.name}: the release matrix is {raw!r}. It must be a "
-        "plain literal list. An expression here could evaluate to the PR gate's "
-        "narrowed set on some event nobody thought about, and a release that "
-        "quietly tested two of three versions is indistinguishable from one "
-        "that tested all three -- until a user hits it."
     )
 
 
@@ -210,33 +197,25 @@ def test_pr_gate_job_names_match_the_required_status_checks():
     )
 
 
-def test_release_gate_is_the_pr_gate_workflow_at_the_same_revision():
-    """One CI SSOT (operator 2026-11-16): the release test job calls exactly
-    the shared pytest-matrix that ci.yml calls, pinned to the same revision."""
+def test_release_needs_a_check_of_every_job_of_the_pr_gate():
+    """Another name on either side and every release stops, or a gate is not asked."""
     # Arrange
-    pr_uses = _load(PR_GATE_WORKFLOW)["jobs"]["pytest-matrix"]["uses"]
+    jobs = set(_load(PR_GATE_WORKFLOW)["jobs"])
 
     # Act
-    release_uses = _load(RELEASE_WORKFLOW)["jobs"]["test"]["uses"]
+    asked = {name.split(" / ")[0] for name in NEEDED_CHECKS}
 
     # Assert
-    assert release_uses == pr_uses, (
-        f"release test gate uses {release_uses!r} but the PR gate uses "
-        f"{pr_uses!r}; the two gates must be the same bytes"
-    )
+    assert asked == jobs
 
 
-def test_pr_and_release_test_legs_share_the_60_minute_limit():
-    """Operator 2026-12-22: sac's pytest legs get 60 minutes (shared default
-    is 30) at CI_XDIST_WORKERS=2; the PR and release gates must agree."""
+def test_pr_test_legs_have_the_60_minute_limit():
+    """Operator 2026-12-22: sac's pytest legs get 60 minutes (shared default 30)."""
     # Arrange
-    pr_with = _load(PR_GATE_WORKFLOW)["jobs"]["pytest-matrix"]["with"]
+    gate = _load(PR_GATE_WORKFLOW)["jobs"]["pytest-matrix"]
 
     # Act
-    release_with = _load(RELEASE_WORKFLOW)["jobs"]["test"]["with"]
+    limit = gate["with"].get("timeout_minutes")
 
     # Assert
-    assert (pr_with.get("timeout_minutes"), release_with.get("timeout_minutes")) == (
-        60,
-        60,
-    )
+    assert limit == 60

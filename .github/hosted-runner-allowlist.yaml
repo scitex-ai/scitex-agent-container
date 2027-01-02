@@ -58,6 +58,24 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 allow:
+  - workflow: pypi-publish-and-github-release-on-tag.yml
+    jobs:
+      - known-publisher
+      - prove
+      - build
+      - inspect
+      - install
+      - publish
+      - github-release
+    approved_by: sac (coordinating agent), with the standard release program
+    approved_on: 2027-01-02
+    reason: >-
+      ONE RELEASE PROGRAM for all SciTeX packages, taken over byte for byte; do
+      not change it here. Each job needs a machine that nothing ran on before:
+      the package is built in a closed container, inspected where nothing of it
+      ever ran, and only files with the inspected sums are published. Our pool
+      keeps its machines between jobs and has no Docker. This replaces "releases
+      stay on our pool" above for this one workflow.
   - workflow: ci-watch.yml
     jobs:
       - poll
