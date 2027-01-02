@@ -19,9 +19,10 @@ versioning follows [SemVer](https://semver.org/).
   broken. See `docs/wake-from-folder.md`.
 - `spec.apptainer.launch_guard` names a program that checks the host and then starts the
   agent. When it refuses, the agent does not start. For agents in a terminal only.
-- `run.in_memory: true` under `spec.sandbox` keeps a sealed run and its sign-in off every
-  disk. It needs Linux 6.4 or newer and a memory folder mounted with `noswap`, and works with
-  Claude Code only. See `docs/sandbox.md`.
+- `run.in_memory: true` under `spec.sandbox` keeps the folder of a sealed run, and each file into
+  which sac writes its sign-in, in memory and not on a disk. The token file that the definition
+  names stays where it is. It needs Linux 6.4 or newer and a memory folder mounted with `noswap`,
+  and works with Claude Code only. See `docs/sandbox.md`.
 - The status line shows the effort level of a Claude Code session after the model
   (`effort: high`), when Claude Code names one.
 - `sac agents list-activity --resting AGENT` shows an agent that is idle on purpose as
@@ -29,17 +30,20 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Changed
 
-- The two helper programs that stand idle beside every agent need far less memory. Until its
+- The two helper programs that stand idle beside an agent need far less memory. Until its
   first tool call, `sac mcp start` holds about 20 MB instead of 70. The first start after an
   update is a full start, because it prepares the short greeting for the later ones. An
   install can prepare it too: `docs/mcp-cold-start.md`.
 - `sac mcp channel --send-only` also loads its library only when it is first used. A channel
   that receives messages works as before.
 - Making an agent card alone no longer loads the whole A2A library (about 30 MB less).
-- `--dry-run` and `sac agents explain` never build or download an image; one that is not
-  there is named. For a run in memory they write no file at all.
-- The code check `STX-SAC001` reports agent cards only, not every record that has a name and
-  an address.
+- `sac agents start --dry-run` and `sac agents explain` never build or download an image; one
+  that is not there is named. For a run in memory they also prepare no home and write no file of
+  the agent. What they can still make, when it is not there yet, is what other `sac` commands
+  make too: sac's log file of the day, to which they add no line, and the list of known hosts
+  (`~/.scitex/dev/hosts.yaml`). No sign-in and no token is in either.
+- The code check `STX-SAC001` reports a record with a name and an address only when it also
+  has a field that belongs to an agent card.
 
 ### Fixed
 
@@ -49,8 +53,9 @@ versioning follows [SemVer](https://semver.org/).
   out. We continued such a conversation live on 2 January 2027, with an invented one. That the
   old form of the thinking was the cause is likely, not proven: in that trial the old form
   could be continued too.
-- In both directions, a conversation with a kind of record that is not known to be safe to
-  send again is not taken over. The agent is then not stopped and keeps its engine.
+- In both directions, a conversation is not taken over when its converted form holds a kind of
+  record that is not known to be safe to send again. The agent is then not stopped and keeps its
+  engine.
 - When the service refuses to continue a conversation, the error of an agent without a
   terminal says so and names the way out: `sac agents restart NAME --fresh`, then the handoff.
 - A rare line-break character inside a text no longer breaks the takeover of a conversation.
@@ -59,8 +64,8 @@ versioning follows [SemVer](https://semver.org/).
 - The check of an agent's working folder before a start runs no program that the folder's git
   settings name. A changed file that only such a program could judge (for example with
   git-lfs) stops the start, with the file named, instead of passing unseen.
-- The cache of parsed definitions is now readable only by its owner. A cache from an older
-  version is thrown away and made again.
+- The cache of parsed definitions is now readable only by its owner. A cache that others could
+  read, left by an older version, is thrown away and made again.
 - `sac sandbox exec`: `-e`, `--env` and `--env-file` in the command behind the image reach that
   command. Before, they were removed, so `-- test -e FILE` always answered 1.
 - Claude Code's window that suggests a language-server plugin no longer opens in front of
@@ -70,21 +75,24 @@ versioning follows [SemVer](https://semver.org/).
 - A Codex agent gets its heartbeat again when its session file is larger than 64 MiB, or when its
   conversation was taken over from Claude Code.
 - One agent with an unreadable folder or a damaged file no longer costs the other agents their
-  heartbeat. It is named once in the log.
+  heartbeat. An unreadable folder is named once in the log.
 - A memory limit (`spec.apptainer.memory_max`) or a `launch_guard` with a value that would have been
   ignored, such as `false` or `0`, is refused with the name of the field. So is one of the two
   on an agent without a terminal and in `sac sandbox exec-agent`, which do not apply them.
 - `sac agents list --no-fanout` and `sac agents list-activity` no longer sign in to other hosts
-  when they list this one. An agent that was started elsewhere is listed with its host and
-  the status `unknown`.
-- A release no longer fails when removing its own temporary folder takes longer than
-  10 seconds on a busy machine.
+  when they list this one. (`list-activity` still asks the other hosts for their own agents.) An
+  agent that was started elsewhere is listed with its host and the status `unknown`.
+- A release may take 120 seconds instead of 10 to remove its own temporary folder, so that it
+  does not fail for that on a busy machine.
 
 ### Documentation and tests
 
-- Names in examples, comments and tests are invented ones.
-- The tests start their tmux windows on a tmux server of their own, never on that of the person
-  who runs them, and run without that person's keys, home folder and other machines.
+- Account names in examples, comments and tests are invented ones.
+- The tests start their tmux windows on a tmux server of their own, not on that of the person who
+  runs them. They get an empty home folder and none of the keys in that person's environment, and
+  a test that calls `ssh` or a cluster command by name, without a stand-in of its own, fails.
+  This guards against mistakes; it is no closed box (`tests/conftest.py` says what it does not
+  cover).
 - README: commands brought up to date; `sac mcp start` is named as sac's own MCP server.
 
 ## [0.48.0] - 2026-12-25

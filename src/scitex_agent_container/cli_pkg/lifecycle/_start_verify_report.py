@@ -180,7 +180,7 @@ def report_start_result(
 
                 # Nothing of a run in memory is prepared; its command is shown.
                 did = (
-                    "wrote no file; the command is above"
+                    "wrote no file of the agent; the command is above"
                     if runs_in_memory(config)
                     else "prepared the workspace for"
                 )

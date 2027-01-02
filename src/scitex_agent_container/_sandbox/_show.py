@@ -1,8 +1,11 @@
-"""Show a ``run.in_memory`` agent without writing one file.
+"""Show a ``run.in_memory`` agent without writing a file of the agent.
 
 A dry run of any other agent prepares its home and puts the secrets back; this
 one has no folder on a disk that may be prepared. So ``--dry-run`` and ``sac
 agents explain`` compute the command, mask its secret values and print it.
+
+sac's own start-up is not covered: it makes the log file of the day, which gets
+no line here, and the first look at the known hosts makes their list.
 """
 
 from __future__ import annotations
@@ -73,7 +76,7 @@ def show_in_memory_run(config: Any) -> bool:
     lines = [_redact_env_entry(part) for part in in_memory_argv(config)]
     head = (
         f"{config.name} runs in memory: this dry run only shows the command and "
-        "writes no file. Not checked: whether the source is committed, the "
+        "writes no file of the agent. Not checked: whether the source is committed, the "
         "permission to start, whether the folders are in memory."
     )
     write_stream("\n".join([head, *lines]), sys.stderr)

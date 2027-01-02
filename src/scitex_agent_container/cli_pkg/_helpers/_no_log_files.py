@@ -1,4 +1,4 @@
-"""A command that shows an agent running in memory writes no log file."""
+"""A command that shows an agent running in memory writes no line into a log file."""
 
 from __future__ import annotations
 
