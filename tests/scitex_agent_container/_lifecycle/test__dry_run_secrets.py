@@ -180,6 +180,41 @@ def test_dry_run_leaves_a_running_codex_agent_on_its_login(tmp_path, env_save_re
     assert os.readlink(login) == str(running_on / "auth.json")
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "home/.mcp.json",
+        "home/.hermes/config.yaml",
+        "home/.config/opencode/opencode.json",
+    ],
+)
+def test_these_files_are_put_back_too(tmp_path, name):
+    # Arrange
+    overlay = SimpleNamespace(overlay="", raw_args=[])
+    config = SimpleNamespace(name=tmp_path.name, apptainer=overlay, user=None)
+    path = state_dir_for(tmp_path.name) / name
+    # Act
+    with secrets_put_back(config):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(MARK)
+    # Assert
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("name", ["agent.token.pending", "apptainer.env"])
+def test_a_start_during_the_dry_run_keeps_its_files(tmp_path, name):
+    # Arrange
+    overlay = SimpleNamespace(overlay="", raw_args=[])
+    config = SimpleNamespace(name=tmp_path.name, apptainer=overlay, user=None)
+    path = state_dir_for(tmp_path.name) / "secret-env" / name
+    # Act
+    with secrets_put_back(config):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(MARK)  # by the other process
+    # Assert
+    assert path.read_text() == MARK
+
+
 def test_a_preparation_that_fails_halfway_leaves_nothing(tmp_path):
     # Arrange
     overlay = SimpleNamespace(overlay=str(tmp_path / "overlay"), raw_args=[])

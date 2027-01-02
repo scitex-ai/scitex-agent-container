@@ -325,6 +325,13 @@ sac a2a serve <yamls...>                  # inbound HTTP for non-SDK runtimes
 sac a2a doctor <agent>                    # probe AgentCard endpoint
 sac a2a grant / revoke / block / unblock / grants
 
+# One command, or one task for an agent, in a closed room (docs/sandbox.md)
+sac sandbox exec --image X.sif --run-root DIR --timeout S [--bind SRC:DST:rw] \
+    [--egress-allow HOST:443] -- CMD      # no network but the named services, every try
+                                          # logged; none of your files or variables
+sac sandbox exec-agent NAME --input DIR --prompt-file F --expect OUT --out DIR --timeout S
+                                          # result folder plus the evidence of the run
+
 # Image lifecycle
 sac image build [base|scitex|proxy|workspace] [--sandbox]
 sac image create-sandbox SOURCE --yes                  # SIF → writable sandbox

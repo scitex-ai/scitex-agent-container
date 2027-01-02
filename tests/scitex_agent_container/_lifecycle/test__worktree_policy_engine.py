@@ -306,6 +306,28 @@ def test_default_restore_apply_recreates_checkout(tmp_path, runtime_dir) -> None
     assert applied["verified"] is True
 
 
+def test_restore_approves_a_checkout_last_seen_on_another_branch(
+    tmp_path, runtime_dir
+) -> None:
+    # Arrange: the last start recorded the agent's own topic branch
+    repo = _authority(tmp_path / "repo")
+    config = _config(repo)
+    proof = _provisioned(config)
+    _git(Path(proof.resolved_workdir), "switch", "-q", "-c", "fix/next-topic")
+    _provisioned(_config(repo))
+    tip = _git(repo, "rev-parse", proof.branch)
+    _git(repo, "worktree", "remove", "--force", proof.resolved_workdir)
+
+    # Act
+    receipt = restore_owned_task_worktree(config, expected_tip=tip)["receipt"]
+
+    # Assert
+    assert (receipt["restore_branch"], "fix/next-topic" in receipt["reason"]) == (
+        proof.branch,
+        True,
+    )
+
+
 def test_default_enforce_resolves_policy_id(tmp_path, runtime_dir) -> None:
     # Arrange
     repo = _authority(tmp_path / "repo")

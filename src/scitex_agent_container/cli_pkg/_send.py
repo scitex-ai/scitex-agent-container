@@ -419,7 +419,7 @@ def send_to_agent(
 
     metadata: dict[
         str, Any
-    ] = {  # stx-allow: STX-SAC001 (reason: this is the send-reply ``response_metadata`` contract — name+host+url+a2a_port of the turn target — NOT an A2A AgentCard; the v0-field heuristic false-positives on the name+url pair)
+    ] = {
         "name": name,
         "host": peer_host or current_host,
         "url": url,

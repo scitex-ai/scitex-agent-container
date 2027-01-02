@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 
+import pytest
+
 from scitex_agent_container._lifecycle._worktree_policy import (
     WorktreePolicyError,
     WorktreePolicyProof,
@@ -192,15 +194,16 @@ def test_explain_unknown_agent_raises_click_exception() -> None:
     assert "no agent named" in result.output
 
 
-def test_argv_for_uses_the_selected_hermes_runtime(tmp_path) -> None:
-    # Arrange
+@pytest.fixture
+def hermes_argv(tmp_path):
+    """The argv that explain gets from a selected runtime, and what it asked for."""
     from scitex_agent_container._lifecycle import _runtime_select
 
     config = AgentConfig(name="worker", harness="hermes", runtime="headless")
     calls = []
 
     class SelectedRuntime:
-        def resolve_sif(self, value):
+        def preview_sif(self, value):
             calls.append(("resolve", value))
             return tmp_path / "hermes.sif"
 
@@ -208,23 +211,41 @@ def test_argv_for_uses_the_selected_hermes_runtime(tmp_path) -> None:
             calls.append(("state", value))
             return tmp_path / "state"
 
-        def build_run_argv(self, value, *, state_dir, sif_path):
-            calls.append(("build", value, state_dir, sif_path))
+        def build_run_argv(self, value, *, state_dir, sif_path, write_secrets):
+            calls.append(("build", value, state_dir, sif_path, write_secrets))
             return ["apptainer", "exec", str(sif_path), "hermes", "gateway", "run"]
 
-    # Act
     with _replace_attribute(
         _runtime_select, "_get_runtime", lambda value: SelectedRuntime()
     ):
-        argv = _argv_for(config)
+        return _argv_for(config), calls
+
+
+def test_argv_for_uses_the_selected_hermes_runtime(hermes_argv) -> None:
+    # Arrange
+    argv, _calls = hermes_argv
+    # Act
+    command = argv[-3:]
     # Assert
-    assert (
-        argv[-3:],
-        [call[0] for call in calls],
-    ) == (
-        ["hermes", "gateway", "run"],
-        ["resolve", "state", "build"],
-    )
+    assert command == ["hermes", "gateway", "run"]
+
+
+def test_argv_for_resolves_the_image_and_state_before_it_builds(hermes_argv) -> None:
+    # Arrange
+    _argv, calls = hermes_argv
+    # Act
+    names = [call[0] for call in calls]
+    # Assert
+    assert names == ["resolve", "state", "build"]
+
+
+def test_argv_for_asks_the_runtime_to_write_no_secrets(hermes_argv) -> None:
+    # Arrange
+    _argv, calls = hermes_argv
+    # Act
+    asked = calls[-1][-1]
+    # Assert
+    assert asked is False
 
 
 def test_explain_renders_resolved_worktree_and_policy_identity() -> None:
@@ -273,3 +294,57 @@ def test_explain_names_fail_closed_launch() -> None:
         True,
         True,
     )
+
+
+@pytest.fixture
+def throwaway_home(tmp_path, env_save_restore):
+    """A home as explain makes it, whose files take a value from the environment."""
+    from scitex_agent_container.runtimes._to_home import deploy_to_home
+
+    agent = tmp_path / "agents" / "worker"
+    files = {
+        ".env": "KEY_A=${SAC_TEST_VALUE}\n",
+        ".envrc": f"touch {tmp_path}/ran\nexport KEY_B=$SAC_TEST_VALUE\n",
+        ".mcp.json": '{"mcpServers": {"a": {"env": {"KEY_C": "${SAC_TEST_VALUE}"}}}}',
+        ".claude/CLAUDE.md": "<!-- x -->\n",
+        "sub/.env": "KEY_D=${SAC_TEST_VALUE}\n",
+    }
+    for name, text in files.items():
+        path = agent / "to_home" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    env_save_restore.set("HOME", str(tmp_path / "home"))
+    env_save_restore.set("SAC_TEST_VALUE", "invented-value-4711")
+    env_save_restore.set("GITHUB_TOKEN", "invented-value-4711")
+    config = AgentConfig(name="worker", config_path=str(agent / "spec.yaml"))
+    config.to_home_layers = ["per-agent"]
+    out = tmp_path / "out"
+    deploy_to_home(config, str(out), write_secrets=False)
+    return out
+
+
+def test_a_throwaway_home_of_explain_gets_the_home_files(throwaway_home) -> None:
+    # Arrange
+    path = throwaway_home / ".claude" / "CLAUDE.md"
+    # Act
+    written = path.is_file()
+    # Assert
+    assert written
+
+
+def test_the_throwaway_homes_of_explain_get_no_secret_value(throwaway_home) -> None:
+    # Arrange
+    written = [p for p in throwaway_home.rglob("*") if p.is_file()]
+    # Act
+    holders = [p for p in written if "invented-value-4711" in p.read_text()]
+    # Assert
+    assert holders == []
+
+
+def test_a_throwaway_home_of_explain_does_not_run_the_envrc(throwaway_home) -> None:
+    # Arrange
+    trace = throwaway_home.parent / "ran"
+    # Act
+    ran = trace.exists()
+    # Assert
+    assert not ran

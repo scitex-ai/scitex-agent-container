@@ -66,8 +66,17 @@ def test_agent_token_flags_need_a_state_dir():
     assert flags == []
 
 
-def test_emitting_token_flags_does_not_activate_the_token(tmp_path: Path):
+def test_showing_the_flags_writes_nothing(tmp_path: Path):
     # Arrange — what `sac agents explain` / `--dry-run` reach.
+    state = tmp_path / "state"
+    # Act
+    flags = agent_token_env_flags(state, write_secrets=False)
+    # Assert
+    assert (flags[1].split("=")[0], state.exists()) == (AGENT_TOKEN_ENV, False)
+
+
+def test_emitting_token_flags_does_not_activate_the_token(tmp_path: Path):
+    # Arrange — what a start reaches before its last check.
     flags = agent_token_env_flags(tmp_path / "state")
     token = flags[1].split("=", 1)[1]
     # Act

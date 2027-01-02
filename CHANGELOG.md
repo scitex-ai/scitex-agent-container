@@ -39,6 +39,21 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- An agent that changed to another topic branch in its own worktree can be started again.
+  Another worktree that was moved to the same path is refused.
+- The cache of read definitions (`runtime/spec-parse-cache.pkl`) is readable by its owner
+  only. A cache that an older version wrote is thrown away and made anew.
+- A conversation taken over from Claude Code to Codex no longer holds `reasoning` items
+  without their encrypted part, the likely reason why the service refused to continue one
+  (`unsupported_persisted_item_context`). Claude's thinking goes on as text marked as a
+  thought; empty thinking is left out. In both directions a kind of record that is not
+  known to be safe to send again refuses the change of engine before the old agent stops.
+- When the service refuses to continue a conversation, the error of a headless agent says
+  so and names the way out: `sac agents restart NAME --fresh`, then the handoff.
+- A Unicode line separator inside a text no longer breaks the conversion of a history.
+- `sac sandbox exec`: `-e`, `--env` and `--env-file` in the command behind the image are passed
+  on as they are. They were removed there, so that `-- test -e FILE` always answered 1, and an
+  `--env-file X` of the command could rewrite a file X of the host.
 - Claude Code's window that suggests a language-server plugin no longer opens in front of
   an agent's input line: a start switches it off in `~/.claude.json`, in existing files too.
 - `sac listen` no longer burns a whole core on the heartbeats of Codex agents. With 81 of

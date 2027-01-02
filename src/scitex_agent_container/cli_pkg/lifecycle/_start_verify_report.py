@@ -176,8 +176,16 @@ def report_start_result(
             )
         else:
             if not noop:
+                from ..._sandbox import runs_in_memory
+
+                # Nothing of a run in memory is prepared; its command is shown.
+                did = (
+                    "wrote no file; the command is above"
+                    if runs_in_memory(config)
+                    else "prepared the workspace for"
+                )
                 system_msg(
-                    f"[bold]{config.name}[/bold] dry-run prepared the workspace for",
+                    f"[bold]{config.name}[/bold] dry-run {did}",
                     style="green",
                 )
             _warn_manual_accept(config, host, dry_run=dry_run)

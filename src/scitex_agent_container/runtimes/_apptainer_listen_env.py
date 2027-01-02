@@ -40,20 +40,31 @@ import scitex_logging as slogging
 logger = slogging.getLogger(__name__)
 
 
-def agent_token_env_flags(state_dir) -> list[str]:
-    """``--env SAC_AGENT_TOKEN=...`` carrying the agent's STAGED token.
+def agent_token_env_flags(
+    state_dir, *, write_secrets: bool = True, in_memory: bool = False
+) -> list[str]:
+    """``--env {AGENT_TOKEN_ENV}=<token>`` carrying the agent's STAGED token.
 
     Staging activates nothing — only the real start path commits the token
-    (``_listen.agent_tokens``) — so ``sac agents explain`` / ``--dry-run``,
-    which build this same argv, never rotate a running agent's credential.
+    (``_listen.agent_tokens``). ``write_secrets=False`` (``sac agents explain``,
+    ``--dry-run``) stages nothing and reads nothing: the flag then carries a
+    placeholder, and the secret lift takes it out of the argv as usual.
+    ``in_memory`` is ``spec.sandbox.run.in_memory``.
     No ``state_dir`` yields ``[]``: the agent then uses the server's legacy
     name-claim path.
     """
     if state_dir is None:
         return []
-    from .._listen.agent_tokens import AGENT_TOKEN_ENV, stage_agent_token
+    from .._listen.agent_tokens import (
+        AGENT_TOKEN_ENV,
+        NOT_STAGED,
+        stage_agent_token,
+    )
 
-    return ["--env", f"{AGENT_TOKEN_ENV}={stage_agent_token(state_dir)}"]
+    if not write_secrets:
+        return ["--env", f"{AGENT_TOKEN_ENV}={NOT_STAGED}"]
+    token = stage_agent_token(state_dir, in_memory=in_memory)
+    return ["--env", f"{AGENT_TOKEN_ENV}={token}"]
 
 
 def spec_replaces_listener_key(config) -> bool:
@@ -70,7 +81,11 @@ def spec_replaces_listener_key(config) -> bool:
 
 
 def listen_env_flags(
-    config, *, include_listener: bool = True, state_dir=None
+    config,
+    *,
+    include_listener: bool = True,
+    state_dir=None,
+    write_secrets: bool = True,
 ) -> list[str]:
     """Return the ``--env`` flags ``apptainer exec`` needs for the bus.
 
@@ -236,7 +251,12 @@ def listen_env_flags(
         bearer = _read_listen_bearer()
         if bearer:
             flags += ["--env", f"SAC_LISTEN_BEARER={bearer}"]
-            flags += agent_token_env_flags(state_dir)
+            sandbox = getattr(config, "sandbox", None)
+            flags += agent_token_env_flags(
+                state_dir,
+                write_secrets=write_secrets,
+                in_memory=sandbox is not None and sandbox.run_in_memory,
+            )
         elif wants_bus:
             raise RuntimeError(
                 "spec.comms.channels includes 'server:sac' but the bus bearer "

@@ -63,10 +63,11 @@ def build_run_argv(
     config: AgentConfig,
     *,
     state_dir: Path,
-    sif_path: Path,
+    sif_path: Path | str,
     runner_argv: list[str] | None = None,
     one_shot: bool = False,
     tui: bool = False,
+    write_secrets: bool = True,
 ) -> list[str]:
     """Render the ``apptainer exec`` argv.
 
@@ -81,6 +82,9 @@ def build_run_argv(
     binds / overlay / auth / to_home as the SDK path — only the inner
     process differs). The caller (``TuiSessionRuntime``) launches the
     returned argv inside a tmux PTY rather than backgrounding it.
+
+    ``write_secrets=False`` renders only (a dry run, ``explain``): the env
+    file with the sign-in is named in the argv but not written.
     """
     # v4 STEP-2 LOUDNESS (card sac-v4-layering-refactor-harness-runtime-
     # inference-20260813): every shape of this argv launches the CLAUDE
@@ -130,10 +134,12 @@ def build_run_argv(
     # refusal too. A sealed agent gets NO fleet-default binds / env, no
     # host quota-cache bind, a private network and a per-run writable layer
     # (see scitex_agent_container._sandbox).
-    from .._sandbox import is_sandboxed, validate_sandbox_config
+    from .._sandbox import is_sandboxed, runs_in_memory, validate_sandbox_config
 
     sealed = is_sandboxed(config)
     validate_sandbox_config(config)
+    # Shown only, and it may leave nothing on a disk: not even an empty folder.
+    writes = write_secrets or not runs_in_memory(config)
 
     argv: list[str] = ["apptainer", "exec"]
     argv += compute_iso_prepend(config)
@@ -141,7 +147,8 @@ def build_run_argv(
     # materialises here (see _to_home.py) so SDK $HOME/.claude/
     # discovery works without manual operator config.
     home_host = state_dir.expanduser() / "home"
-    home_host.mkdir(parents=True, exist_ok=True)
+    if writes:
+        home_host.mkdir(parents=True, exist_ok=True)
 
     # Overlay precondition — idempotent, fail-loud, form-agnostic.
     # Apptainer CREATES `<overlay>/upper` + `<overlay>/work`, but it
@@ -156,7 +163,8 @@ def build_run_argv(
     # agent was therefore STILLBORN. Provision it EXPLICITLY here — the one
     # choke point every apptainer launch (SDK + TUI) passes through — reading
     # BOTH raw_args spellings. See _apptainer_overlay.
-    ensure_overlay_dirs(config)
+    if writes:
+        ensure_overlay_dirs(config)
 
     # Relaxed-overlay double-bind fix: when a directory overlay
     # materialises the to_home tree into the overlay upper-home, THAT
@@ -322,7 +330,7 @@ def build_run_argv(
         if ":" in bs:
             _, _, rest = bs.partition(":")
             dst = rest.split(":", 1)[0]
-            if dst.startswith("/home/agent/"):
+            if writes and dst.startswith("/home/agent/"):
                 rel = dst[len("/home/agent/") :]
                 (home_backing / rel).mkdir(parents=True, exist_ok=True)
         argv += ["--bind", bs]
@@ -377,7 +385,7 @@ def build_run_argv(
     # access: capsule. See _apptainer_nested (verified in sac-scitex.sif).
     from ._apptainer_nested import nested_build_flags
 
-    argv += nested_build_flags(config, state_dir)
+    argv += nested_build_flags(config, state_dir, write=writes)
 
     # Anthropic-auth argv — emits the backend wiring (env + creds
     # bind). Branches internally on whether spec.claude.provider is
@@ -405,7 +413,10 @@ def build_run_argv(
     from ._apptainer_listen_env import listen_env_flags
 
     argv += listen_env_flags(
-        config, include_listener=harness_key != HERMES_TUI, state_dir=state_dir
+        config,
+        include_listener=harness_key != HERMES_TUI,
+        state_dir=state_dir,
+        write_secrets=write_secrets,
     )
 
     # TUI parity with the SDK's telegrammer wake (apply_channels →
@@ -453,6 +464,7 @@ def build_run_argv(
         home_host=home_host,
         upper_home=_upper_home,
         spec_raw_args=spec_raw_args,
+        write_secrets=write_secrets,
     )
 
     argv.append(str(sif_path))
