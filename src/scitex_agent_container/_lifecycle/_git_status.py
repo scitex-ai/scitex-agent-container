@@ -8,13 +8,10 @@ is the same is called modified, and one that holds exactly the stored bytes is
 called clean although its filter would turn them into something else.
 
 So git decides only about files without such a program. Every other tracked file
-is compared with the index here, whatever git says about it:
-
-- As the index knows it (size, times, inode): clean.
-- LFS stores a small text with the SHA256 and the size of the file. Both are
-  compared with the file itself.
-- Any other filter cannot be judged without running it. Such a file is neither
-  clean nor modified; it is returned apart, with the name of its filter.
+is compared with the index here, whatever git says about it and whatever the filter
+is called: as the index knows it (size, times, inode) it is clean. Touched, it
+cannot be judged without running the filter. Such a file is neither clean nor
+modified; it is returned apart, with the name of its filter.
 
 What git converts by itself (line endings, ``ident``) needs no program and is left
 to git. A file that somebody marked ``assume-unchanged`` or ``skip-worktree`` is
@@ -23,30 +20,19 @@ left to git as well, which takes it for clean.
 
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 import stat
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 from ._git_read import read_git
-from ._worktree_contents import read_file
 
 __all__ = ["OpenChanges", "open_changes"]
 
-#: Exactly what git-lfs writes. One with extensions holds the SHA256 of another
-#: form of the file, so it is not taken here and the file counts as unknown.
-_POINTER = re.compile(
-    rb"version https://git-lfs\.github\.com/spec/v1\n"
-    rb"oid sha256:([0-9a-f]{64})\nsize ([0-9]+)\n"
-)
-_POINTER_LIMIT = 1024
-_LFS_START = b"version https://git-lfs"
 _REGULAR = ("100644", "100755")
 _ENTRY = re.compile(
-    rb"(\d{6}) ([0-9a-f]+) (\d)\t([^\0]+)\0"
+    rb"(\d{6}) [0-9a-f]+ (\d)\t([^\0]+)\0"
     rb"  ctime: (\d+):(\d+)\n  mtime: (\d+):(\d+)\n"
     rb"  dev: \d+\tino: (\d+)\n  uid: \d+\tgid: \d+\n"
     rb"  size: (\d+)\tflags: ([0-9a-f]+)\n"
@@ -85,7 +71,6 @@ class _Entry:
     """One tracked file as the index knows it. Times as (seconds, nanoseconds)."""
 
     mode: str
-    blob: str
     ctime: tuple[int, int]
     mtime: tuple[int, int]
     inode: int
@@ -102,16 +87,16 @@ class _Index:
     only_minimal: bool
     keeps_mode: bool
 
-    def knows(self, entry: _Entry, found: os.stat_result, *, strictly: bool) -> bool:
+    def knows(self, entry: _Entry, found: os.stat_result) -> bool:
         """Whether nobody can have written the file since git last looked into it.
 
         A file that is not older than the index itself may have been written right
         after the index, within the same tick of the clock. That counts as touched.
 
-        ``strictly``: every mark to the nanosecond. Otherwise git's own measure is
-        enough too, which is whole seconds and the settings of the repository. It
-        is needed because ``git status`` renews the index only by that measure, so
-        a stricter answer could never be settled by its owner.
+        Every mark is the same to the nanosecond, or the file passes git's own
+        measure: whole seconds and the settings of the repository. ``git status``
+        renews the index only by that one, so without it the owner of a file could
+        never settle the matter.
         """
         ctime = divmod(found.st_ctime_ns, _SECOND)
         mtime = divmod(found.st_mtime_ns, _SECOND)
@@ -123,8 +108,8 @@ class _Index:
             and found.st_ino & _32_BIT == entry.inode
             and found.st_mtime_ns < self.written_ns
         )
-        if exact or strictly:
-            return exact
+        if exact:
+            return True
         if mtime[0] >= self.written_ns // _SECOND:
             return False
         if mtime[0] & _32_BIT != entry.mtime[0]:
@@ -154,12 +139,11 @@ def _read_index(top: Path, pathspec: tuple[str, ...], timeout_s: float) -> _Inde
         if found.start() != end:
             break
         end = found.end()
-        mode, blob, stage, name = found.groups()[:4]
-        numbers = [int(number) for number in found.groups()[4:10]]
-        if stage == b"0" and not int(found.group(11), 16) & _LEFT_TO_GIT:
+        mode, stage, name = found.groups()[:3]
+        numbers = [int(number) for number in found.groups()[3:9]]
+        if stage == b"0" and not int(found.group(10), 16) & _LEFT_TO_GIT:
             entries[name] = _Entry(
                 mode=mode.decode(),
-                blob=blob.decode(),
                 ctime=(numbers[0], numbers[1]),
                 mtime=(numbers[2], numbers[3]),
                 inode=numbers[4],
@@ -224,52 +208,10 @@ def _filter_of(
     return {path: name for path, name in named.items() if name in active}
 
 
-def _small_blobs(top: Path, blobs: set[str], timeout_s: float) -> dict[str, bytes]:
-    """The content of those objects that are small enough for an LFS pointer."""
-    asked = "".join(f"{blob}\n" for blob in sorted(blobs)).encode()
-    sizes = _ask(top, "cat-file", "--batch-check", timeout_s=timeout_s, stdin=asked)
-    small = [
-        line.split()[0]
-        for line in sizes.splitlines()
-        if line.split()[1] == b"blob" and int(line.split()[2]) <= _POINTER_LIMIT
-    ]
-    asked = b"".join(blob + b"\n" for blob in small)
-    rest = _ask(top, "cat-file", "--batch", timeout_s=timeout_s, stdin=asked)
-    found = {}
-    while rest:
-        about, _, rest = rest.partition(b"\n")
-        blob, _, size = about.split()
-        found[blob.decode()] = rest[: int(size)]
-        rest = rest[int(size) + 1 :]
-    return found
-
-
-def _judge_lfs(path: bytes, stored: bytes | None) -> bool | None:
-    """Whether LFS would store something else now; ``None``: cannot tell."""
-    size = os.lstat(path).st_size
-    if stored is None:
-        return True  # a large object, so not a pointer, and LFS only makes those
-    if size == len(stored):
-        digest, _, _ = read_file(path)
-        if digest == hashlib.sha256(stored).digest():
-            # LFS passes its own pointers and empty files through as they are.
-            # Anything else was stored without it and would become a pointer.
-            return bool(stored) and not stored.startswith(_LFS_START)
-    if not stored.startswith(_LFS_START):
-        return True
-    pointer = _POINTER.fullmatch(stored)
-    if pointer is None:
-        return None
-    if size != int(pointer.group(2)):
-        return True
-    digest, _, _ = read_file(path)
-    return digest.hex().encode() != pointer.group(1)
-
-
 def _judge_filtered(
     top: Path, pathspec: tuple[str, ...], timeout_s: float
-) -> dict[bytes, bool | str]:
-    """Path -> modified or not, or the name of the filter that would have to run.
+) -> dict[bytes, str | None]:
+    """Path -> ``None`` for untouched, or the filter that would have to run.
 
     Only regular files that a program converts. One that is gone, is no regular
     file any more or has another mode is a change as git lists it.
@@ -283,8 +225,7 @@ def _judge_filtered(
     if not filters:
         return {}
     index = _read_index(top, pathspec, timeout_s)
-    judged: dict[bytes, bool | str] = {}
-    touched: dict[bytes, _Entry] = {}
+    judged: dict[bytes, str | None] = {}
     for path, name in filters.items():
         entry = index.entries.get(path)
         if entry is None or entry.mode not in _REGULAR:
@@ -298,21 +239,7 @@ def _judge_filtered(
             continue
         if index.keeps_mode and entry.mode != executable:
             continue
-        if index.knows(entry, found, strictly=name == "lfs"):
-            judged[path] = False
-        elif name != "lfs":
-            judged[path] = name
-        elif entry.size and found.st_size & _32_BIT != entry.size:
-            judged[path] = True  # git says so too, without looking into it
-        else:
-            touched[path] = entry
-    if touched:
-        blobs = {entry.blob for entry in touched.values()}
-        stored = _small_blobs(top, blobs, timeout_s)
-        for path, entry in touched.items():
-            full = os.path.join(os.fsencode(top), path)
-            differs = _judge_lfs(full, stored.get(entry.blob))
-            judged[path] = "lfs" if differs is None else differs
+        judged[path] = None if index.knows(entry, found) else name
     return judged
 
 
@@ -327,23 +254,19 @@ def open_changes(directory: Path | str, *args: str, timeout_s: float) -> OpenCha
     pathspec = args[args.index("--") + 1 :] if "--" in args else ()
     judged = _judge_filtered(top, pathspec, timeout_s)
     asked = ("status", "--porcelain=v1", "-z", *args)
-    # ``status -z`` names every path from the top of the checkout.
-    listed = _listed(_ask(directory, *asked, timeout_s=timeout_s))
-    missed = sorted(judged.keys() - {path for _, path in listed})
     changes = []
-    for letters, path in [*listed, *(("  ", path) for path in missed)]:
+    # ``status -z`` names every path from the top of the checkout.
+    for letters, path in _listed(_ask(directory, *asked, timeout_s=timeout_s)):
         # The second letter is about the file on disk; the first one, about what
         # is staged, needs no filter and stays.
-        if path in judged and letters[1] in " M":
-            letters = letters[0] + ("M" if judged[path] is True else " ")
+        if path in judged and letters[1] == "M":
+            letters = letters[0] + " "
         if letters != "  ":
             changes.append(f"{letters} {os.fsdecode(path)}")
     return OpenChanges(
         directory=str(directory),
         changes=tuple(changes),
         unknown=tuple(
-            (os.fsdecode(path), name)
-            for path, name in judged.items()
-            if isinstance(name, str)
+            (os.fsdecode(path), name) for path, name in judged.items() if name
         ),
     )

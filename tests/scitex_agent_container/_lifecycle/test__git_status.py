@@ -1,14 +1,13 @@
 """Filtered files are judged without running their filter. Real git, real filters.
 
-git-lfs is not needed: the stand-in below is a real filter program that writes
-the same pointers. It notes every run in a file, so a test can show that only the
-preparation ran it.
+The filter is a real program. It notes every run in a file, so a test can show that
+only the preparation ran it. One of its two names is ``lfs``, which changes nothing.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -27,24 +26,11 @@ from scitex_agent_container._lifecycle._worktree_restore import (
 )
 from scitex_agent_container.config import AgentConfig
 
+#: Its own opposite, so it serves both ways.
 PROGRAM = """#!{python}
-import hashlib, pathlib, sys
-store, marker = pathlib.Path({store!r}), pathlib.Path({marker!r})
-marker.write_text("started")
-data = sys.stdin.buffer.read()
-how = sys.argv[1]
-if how == "lfs-clean" and not data.startswith(b"version https://git-lfs"):
-    name = hashlib.sha256(data).hexdigest()
-    (store / name).write_bytes(data)
-    text = "version https://git-lfs.github.com/spec/v1\\n"
-    data = (text + f"oid sha256:{{name}}\\nsize {{len(data)}}\\n").encode()
-elif how == "lfs-clean":
-    pass
-elif how == "lfs-smudge" and data.startswith(b"version https://git-lfs"):
-    data = (store / data.split(b"sha256:")[1][:64].decode()).read_bytes()
-elif how == "swap":  # its own opposite
-    data = data.swapcase()
-sys.stdout.buffer.write(data)
+import pathlib, sys
+pathlib.Path({marker!r}).write_text("started")
+sys.stdout.buffer.write(sys.stdin.buffer.read().swapcase())
 """
 
 
@@ -67,13 +53,12 @@ class Filtered(NamedTuple):
 
 @pytest.fixture
 def filtered(tmp_path: Path) -> Iterator[Filtered]:
-    """A repository with an LFS file, one of another filter and plain ones."""
-    repo, store, marker = tmp_path / "repo", tmp_path / "store", tmp_path / "RAN"
-    store.mkdir()
+    """A repository with two filtered files and plain ones."""
+    repo, marker = tmp_path / "repo", tmp_path / "RAN"
     repo.mkdir()
     program = tmp_path / "filter"
     program.write_text(
-        PROGRAM.format(python=sys.executable, store=str(store), marker=str(marker)),
+        PROGRAM.format(python=sys.executable, marker=str(marker)),
         encoding="utf-8",
     )
     program.chmod(0o755)
@@ -82,19 +67,19 @@ def filtered(tmp_path: Path) -> Iterator[Filtered]:
         ("user.name", "Test"),
         ("user.email", "test@example.com"),
         ("commit.gpgsign", "false"),
-        ("filter.lfs.clean", f"{program} lfs-clean"),
-        ("filter.lfs.smudge", f"{program} lfs-smudge"),
+        ("filter.lfs.clean", str(program)),
+        ("filter.lfs.smudge", str(program)),
         ("filter.lfs.required", "true"),
-        ("filter.swap.clean", f"{program} swap"),
-        ("filter.swap.smudge", f"{program} swap"),
+        ("filter.swap.clean", str(program)),
+        ("filter.swap.smudge", str(program)),
     ]:
         _git(repo, "config", name, value)
     (repo / ".gitattributes").write_text(
-        "*.big filter=lfs diff=lfs merge=lfs -text\n*.swap filter=swap\n"
+        "*.big filter=lfs\n*.swap filter=swap\n"
         "*.crlf text eol=crlf\n*.id ident\n*.none filter=absent\n",
         encoding="utf-8",
     )
-    (repo / "data.big").write_bytes(b"\x00large\r\n" * 1000)
+    (repo / "data.big").write_text("Large\n", encoding="utf-8")
     (repo / "word.swap").write_text("Hello\n", encoding="utf-8")
     (repo / "lines.crlf").write_bytes(b"one\r\ntwo\r\n")
     (repo / "stamp.id").write_text("$Id$\n", encoding="utf-8")
@@ -126,17 +111,6 @@ def _settle(repo: Path) -> None:
     _git(repo, "status")
 
 
-NO_LFS = ("-c", "filter.lfs.clean=", "-c", "filter.lfs.required=false")
-
-
-def _add_file_stored_without_lfs(repo: Path) -> None:
-    """Git calls it modified as soon as it looks into it, so only some tests have it."""
-    (repo / "raw.big").write_text("stored without lfs\n", encoding="utf-8")
-    os.utime(repo / "raw.big", (1_700_000_000, 1_700_000_000))
-    _git(repo, *NO_LFS, "add", "raw.big")
-    _git(repo, *NO_LFS, "commit", "-qm", "raw")
-
-
 def _touch(path: Path) -> None:
     os.utime(path, (1_600_000_000, 1_600_000_000))
 
@@ -166,7 +140,7 @@ def test_plain_git_calls_the_touched_file_clean_by_running_the_filter(filtered):
     assert (status, filtered.marker.exists()) == ("", True)
 
 
-@pytest.mark.parametrize("name", ["data.big", "lines.crlf", "stamp.id", "plain.none"])
+@pytest.mark.parametrize("name", ["lines.crlf", "stamp.id", "plain.none"])
 def test_touched_file_is_clean(filtered, name):
     # Arrange
     _touch(filtered.repo / name)
@@ -174,15 +148,6 @@ def test_touched_file_is_clean(filtered, name):
     found = _look(filtered)
     # Assert
     assert found == ((), (), False)
-
-
-def test_start_goes_on_with_a_touched_lfs_file(filtered):
-    # Arrange
-    _touch(filtered.repo / "data.big")
-    # Act
-    error = _start(filtered)
-    # Assert
-    assert (error, filtered.sac_ran_it()) == ("", False)
 
 
 def _other_bytes_of_the_same_size(path: Path) -> None:
@@ -198,13 +163,13 @@ def _empty(path: Path) -> None:
 
 
 @pytest.mark.parametrize("change", [_other_bytes_of_the_same_size, _longer, _empty])
-def test_changed_lfs_file_is_modified(filtered, change):
+def test_changed_file_with_a_program_is_unknown(filtered, change):
     # Arrange
     change(filtered.repo / "data.big")
     # Act
     found = _look(filtered)
     # Assert
-    assert found == ((" M data.big",), (), False)
+    assert found == ((), (("data.big", "lfs"),), False)
 
 
 @pytest.mark.parametrize("name", ["lines.crlf", "stamp.id", "plain.none"])
@@ -227,7 +192,7 @@ def test_new_mode_of_a_filtered_file_is_a_change(filtered, name):
     assert found == ((f" M {name}",), (), False)
 
 
-def test_deleted_lfs_file_is_a_change(filtered):
+def test_deleted_filtered_file_is_a_change(filtered):
     # Arrange
     (filtered.repo / "data.big").unlink()
     # Act
@@ -297,27 +262,6 @@ def test_real_change_beside_an_unknown_one_is_named(filtered):
     assert "is dirty" in error and "new.txt" in error
 
 
-def test_pointer_with_an_extension_is_unknown(filtered):
-    # Arrange: its SHA256 is that of another form of the file
-    repo = filtered.repo
-    text = _git(repo, "cat-file", "blob", "HEAD:data.big").splitlines()
-    text.insert(1, f"ext-0-other sha256:{'a' * 64}")
-    made = subprocess.run(
-        ["git", "-C", str(repo), "hash-object", "-w", "--stdin"],
-        input="\n".join(text) + "\n",
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    _git(repo, "update-index", "--cacheinfo", f"100644,{made},data.big")
-    _git(repo, "commit", "-qm", "extension")
-    filtered.marker.unlink(missing_ok=True)
-    # Act
-    found = _look(filtered)
-    # Assert
-    assert found == ((), (("data.big", "lfs"),), False)
-
-
 def test_line_endings_from_the_attributes_of_the_user_count(filtered, tmp_path):
     # Arrange: git's own conversion, set outside the repository
     repo = filtered.repo
@@ -338,7 +282,8 @@ def test_line_endings_from_the_attributes_of_the_user_count(filtered, tmp_path):
 def test_names_with_odd_characters_are_judged(filtered):
     # Arrange
     repo = filtered.repo
-    path = repo / ":(top) b\n\u00e9*.big"
+    name = ":(top) b\n\u00e9*.big"
+    path = repo / name
     path.write_bytes(b"odd")
     _git(repo, "add", ".")
     _git(repo, "commit", "-qm", "odd")
@@ -348,7 +293,7 @@ def test_names_with_odd_characters_are_judged(filtered):
     # Act
     found = _look(filtered)
     # Assert
-    assert found == ((), (), False)
+    assert found == ((), ((name, "lfs"),), False)
 
 
 def test_restore_of_a_lost_worktree_accepts_its_fresh_filtered_files(filtered):
@@ -366,28 +311,6 @@ def test_restore_of_a_lost_worktree_accepts_its_fresh_filtered_files(filtered):
     )
     # Assert
     assert done["verified"] is True
-
-
-@pytest.mark.skipif(shutil.which("git-lfs") is None, reason="git-lfs not installed")
-@pytest.mark.parametrize("change, expected", [(_touch, ()), (_longer, (" M a.bin",))])
-def test_file_of_the_real_git_lfs(tmp_path, change, expected):
-    # Arrange
-    repo = tmp_path / "real"
-    repo.mkdir()
-    _git(repo, "init", "-q", "-b", "develop")
-    _git(repo, "config", "user.name", "Test")
-    _git(repo, "config", "user.email", "test@example.com")
-    _git(repo, "config", "commit.gpgsign", "false")
-    _git(repo, "lfs", "install", "--local")
-    _git(repo, "lfs", "track", "*.bin")
-    (repo / "a.bin").write_bytes(b"\x00" * 5000)
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-qm", "base")
-    _settle(repo)
-    # Act
-    change(repo / "a.bin")
-    # Assert
-    assert open_changes(repo, timeout_s=10).changes == expected
 
 
 # Every combination of driver and state, beside what git says with and without the
@@ -418,13 +341,6 @@ def _change_it(repo: Path, name: str) -> None:
     _touch(repo / name)
 
 
-def _pointer_known_to_the_index(repo: Path, name: str) -> None:
-    """As after a checkout without the large files, then touched."""
-    _put_the_stored_bytes(repo, name)
-    _git(repo, "add", name)
-    os.utime(repo / name, (1_650_000_000, 1_650_000_000))
-
-
 LATER = (1_700_000_100, 1_700_000_100)
 
 
@@ -432,7 +348,7 @@ def _newest_file(repo: Path, name: str) -> None:
     """Newer than the others, and known to the index with that time."""
     _git(repo, "config", "core.trustCtime", "false")
     os.utime(repo / name, LATER)
-    _git(repo, *(NO_LFS if name == "raw.big" else ()), "status")
+    _git(repo, "status")
 
 
 def _same_marks_as_the_index(repo: Path, name: str) -> None:
@@ -449,7 +365,7 @@ def _written_right_after_the_index(repo: Path, name: str) -> None:
 
 
 CLEAN, MODIFIED, UNKNOWN = "clean", "modified", "cannot tell"
-TABLE = [
+WITHOUT_A_PROGRAM = [
     # file, state, git, git without filters, sac
     ("plain.none", _stay, CLEAN, CLEAN, CLEAN),
     ("plain.none", _touch_it, CLEAN, CLEAN, CLEAN),
@@ -464,36 +380,26 @@ TABLE = [
     ("lines.crlf", _change_it, MODIFIED, MODIFIED, MODIFIED),
     ("lines.crlf", _same_marks_as_the_index, CLEAN, CLEAN, CLEAN),
     ("lines.crlf", _written_right_after_the_index, MODIFIED, MODIFIED, MODIFIED),
-    ("data.big", _stay, CLEAN, CLEAN, CLEAN),
-    ("data.big", _touch_it, CLEAN, MODIFIED, CLEAN),
-    ("data.big", _put_the_stored_bytes, MODIFIED, MODIFIED, MODIFIED),
-    # git-lfs takes a pointer in the checkout as it is; the stand-in does as well.
-    ("data.big", _pointer_known_to_the_index, CLEAN, CLEAN, CLEAN),
-    ("data.big", _change_it, MODIFIED, MODIFIED, MODIFIED),
-    ("data.big", _same_marks_as_the_index, CLEAN, MODIFIED, CLEAN),
-    ("data.big", _written_right_after_the_index, MODIFIED, MODIFIED, MODIFIED),
-    # Under LFS by its name, and stored before LFS was there.
-    ("raw.big", _stay, CLEAN, CLEAN, CLEAN),
-    ("raw.big", _touch_it, MODIFIED, CLEAN, MODIFIED),
-    ("raw.big", _put_the_stored_bytes, MODIFIED, CLEAN, MODIFIED),
-    ("raw.big", _change_it, MODIFIED, MODIFIED, MODIFIED),
-    ("raw.big", _same_marks_as_the_index, MODIFIED, CLEAN, MODIFIED),
-    ("raw.big", _written_right_after_the_index, MODIFIED, MODIFIED, MODIFIED),
-    ("word.swap", _stay, CLEAN, CLEAN, CLEAN),
-    ("word.swap", _touch_it, CLEAN, MODIFIED, UNKNOWN),
-    ("word.swap", _put_the_stored_bytes, MODIFIED, CLEAN, UNKNOWN),
-    ("word.swap", _change_it, MODIFIED, MODIFIED, UNKNOWN),
-    ("word.swap", _same_marks_as_the_index, CLEAN, MODIFIED, UNKNOWN),
-    ("word.swap", _written_right_after_the_index, MODIFIED, MODIFIED, UNKNOWN),
 ]
+WITH_A_PROGRAM = [
+    (name, *row)
+    for name in ("word.swap", "data.big")  # the second filter is called lfs
+    for row in [
+        (_stay, CLEAN, CLEAN, CLEAN),
+        (_touch_it, CLEAN, MODIFIED, UNKNOWN),
+        (_put_the_stored_bytes, MODIFIED, CLEAN, UNKNOWN),
+        (_change_it, MODIFIED, MODIFIED, UNKNOWN),
+        (_same_marks_as_the_index, CLEAN, MODIFIED, UNKNOWN),
+        (_written_right_after_the_index, MODIFIED, MODIFIED, UNKNOWN),
+    ]
+]
+TABLE = WITHOUT_A_PROGRAM + WITH_A_PROGRAM
 
 
 @pytest.mark.parametrize("name, state, git, without, sac", TABLE)
 def test_every_combination(filtered, name, state, git, without, sac):
     # Arrange
     repo = filtered.repo
-    if name == "raw.big":
-        _add_file_stored_without_lfs(repo)
     state(repo, name)
     filtered.marker.unlink(missing_ok=True)
     # Act
@@ -510,6 +416,36 @@ def test_every_combination(filtered, name, state, git, without, sac):
         sac,
         False,
     )
+
+
+@pytest.mark.parametrize(
+    "state, expected",
+    [(_stay, ("", CLEAN)), (_touch_it, ("M data.big", UNKNOWN))],
+)
+def test_filter_named_lfs_that_is_not_git_lfs(filtered, tmp_path, state, expected):
+    # Arrange: stored is a true LFS pointer to the file, which this filter never makes
+    repo = filtered.repo
+    data = (repo / "data.big").read_bytes()
+    pointer = tmp_path / "pointer"
+    pointer.write_text(
+        "version https://git-lfs.github.com/spec/v1\n"
+        f"oid sha256:{hashlib.sha256(data).hexdigest()}\nsize {len(data)}\n",
+        encoding="utf-8",
+    )
+    blob = _git(repo, "hash-object", "-w", "--no-filters", str(pointer))
+    own = _git(repo, "config", "filter.lfs.clean")
+    _git(repo, "config", "filter.lfs.clean", f"cat >/dev/null; cat '{pointer}'")
+    _git(repo, "update-index", "--cacheinfo", f"100644,{blob},data.big")
+    _git(repo, "commit", "-qm", "pointer")
+    _git(repo, "status")  # the index learns the times of the file
+    _git(repo, "config", "filter.lfs.clean", own)
+    state(repo, "data.big")
+    # Act
+    found = open_changes(repo, timeout_s=10)
+    # Assert
+    ours = UNKNOWN if found.unknown else MODIFIED if found.changes else CLEAN
+    plain = _git(repo, "--no-optional-locks", "status", "--porcelain=v1")
+    assert (plain, ours) == expected
 
 
 def test_start_refuses_stored_bytes_under_another_filter(filtered):
@@ -556,8 +492,6 @@ def test_file_outside_the_asked_paths_is_not_judged(filtered):
     # Arrange
     _touch(filtered.repo / "word.swap")
     # Act
-    found = open_changes(
-        filtered.repo, "--", ".", ":(exclude)word.swap", timeout_s=10
-    )
+    found = open_changes(filtered.repo, "--", ".", ":(exclude)word.swap", timeout_s=10)
     # Assert
     assert (found.changes, found.unknown) == ((), ())

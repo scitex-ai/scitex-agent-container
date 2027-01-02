@@ -102,12 +102,11 @@ or move existing authority-checkout changes first, then rerun
 authority checkout needs no manual migration; the real start provisions the
 planned worktree.
 
-The gate starts no filter of a repository. A touched LFS file is compared by the
-SHA256 and size that LFS stored. A touched file with another filter cannot be
-judged: the start is refused with the file, the filter and the way out, which is
-to run `git -C PATH status` yourself and start again.
-Whether such a file was touched is read from the index, not from `git status`,
-which without the filter calls a file with exactly the stored bytes clean.
+The gate starts no filter of a repository. A file with a filter program, LFS
+included, is clean only while it is untouched since git last looked into it; that
+is read from the index. A touched one cannot be judged: the start is refused with
+the file, the filter and the way out, which is to run `git -C PATH status` yourself
+and start again.
 
 Dry-run and explain execute the same projection checks and render the authored
 workdir, planned resolved workdir, branch, action, and hashes without creating

@@ -9,8 +9,6 @@ which lets only these verbs pass:
   the checkout is read, no object is converted.
 - ``check-attr``: reads the attribute files and prints the name of a filter; it
   does not look whether there is a program behind it.
-- ``cat-file --batch`` and ``--batch-check``: print an object as it is stored.
-  Only ``--filters`` and ``--textconv`` would convert it; they are not let in.
 - ``ls-files``: lists the index and the folders. The one program it could start is
   the filesystem monitor, which is off.
 - ``diff-index --cached``: compares a commit with the index, object name against
@@ -52,7 +50,6 @@ _WITH_USER_ATTRIBUTES = ("check-attr", "diff", "status")
 #: verb -> the words of which one has to follow it, or ``None`` for any.
 _VERBS = {
     "branch": ("--show-current",),
-    "cat-file": ("--batch", "--batch-check"),
     "check-attr": ("-z",),
     "config": ("--null",),
     "diff": None,
@@ -139,8 +136,6 @@ def read_git(
     words = _VERBS.get(verb)
     if verb not in _VERBS or (words and rest[:1] not in [(w,) for w in words]):
         raise ValueError(f"git {' '.join(args[:2])} is not one of the reading verbs")
-    if verb == "cat-file" and len(rest) > 1:
-        raise ValueError("git cat-file takes no more options here")
     directory = Path(directory)
     env = _environment()
     if verb in ("status", "diff"):
