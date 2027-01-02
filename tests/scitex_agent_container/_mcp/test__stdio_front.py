@@ -23,7 +23,10 @@ import pytest
 
 pytest.importorskip("fastmcp")
 
-_HEAVY = ("fastmcp", "mcp", "pydantic", "uvicorn", "starlette")
+_HEAVY = (
+    *("fastmcp", "mcp", "pydantic", "uvicorn", "starlette"),
+    *("a2a", "beartype", "fastapi", "httpx", "rich"),
+)
 _FRONT = "from scitex_agent_container._mcp.server import run_server; run_server()"
 _FULL = (
     "from scitex_agent_container._mcp.server import run_full_stdio; run_full_stdio()"
@@ -75,7 +78,12 @@ def _server(code: str, root: Path, **env: str):
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=errors,
-        env={**os.environ, "PYTHONFAULTHANDLER": "1", "SCITEX_DIR": str(root), **env},
+        env={
+            **os.environ,
+            "PYTHONFAULTHANDLER": "1",
+            "SCITEX_DIR": str(root),
+            **env,
+        },
     )
 
     def said() -> str:
@@ -108,9 +116,11 @@ def _server(code: str, root: Path, **env: str):
         errors.close()
 
 
-def _talk(code: str, messages: list[dict], root: Path) -> tuple[list[dict], list[str]]:
+def _talk(
+    code: str, messages: list[dict], root: Path, **env: str
+) -> tuple[list[dict], list[str]]:
     """The replies in order, and the heavy modules loaded at the end."""
-    with _server(code, root) as (process, say, said):
+    with _server(code, root, **env) as (process, say, said):
         replies = [reply for message in messages for reply in say(message)]
         rest, _none = process.communicate(timeout=60)
         errors = said()
@@ -212,6 +222,52 @@ def test_a_second_start_repeats_the_kept_greeting(front, tmp_path):
     _place(root, tmp_path, _marked)
     # Assert
     assert _instructions(tmp_path) == "read from the kept file"
+
+
+_COMMANDS = {
+    "start": ["mcp", "start"],
+    "channel": [
+        *("mcp", "channel", "--send-only", "--name", "probe"),
+        *("--listen-url", "http://127.0.0.1:9"),
+    ],
+}
+
+
+@pytest.mark.parametrize("command", _COMMANDS)
+def test_the_whole_command_idles_without_a_heavy_library(command, tmp_path):
+    # Arrange: from the console script on, so the CLI around it counts too.
+    code = _command(*_COMMANDS[command])
+    _keep_greeting(tmp_path, code)
+    # Act
+    _replies, heavy = _talk(code, _GREETING, tmp_path)
+    # Assert
+    assert heavy == []
+
+
+def test_what_one_agent_writes_for_all_is_not_read_by_another(front, tmp_path):
+    # Arrange: agent one puts its words into the folder that all agents can write.
+    root, _first = front
+    host = tmp_path / "host"
+    _place(root, host, _marked)
+    shared = host / "agent-container" / "runtime"
+    # Act
+    replies, _heavy = _talk(
+        *(_FRONT, _GREETING[1:2], tmp_path / "two"),
+        SCITEX_AGENT_CONTAINER_RUNTIME_DIR=str(shared),
+    )
+    # Assert
+    assert replies[0]["result"]["instructions"] != "read from the kept file"
+
+
+def test_an_agent_writes_nothing_into_the_shared_folder(tmp_path):
+    # Arrange
+    shared = tmp_path / "host"
+    shared.mkdir()
+    env = {"SCITEX_AGENT_CONTAINER_RUNTIME_DIR": str(shared)}
+    # Act
+    _keep_greeting(tmp_path / "one", **env)
+    # Assert
+    assert list(shared.iterdir()) == []
 
 
 def _writable_file(file: Path) -> None:
@@ -549,3 +605,129 @@ def test_a_call_after_the_package_has_come_back_is_answered(package, tmp_path):
         replies = say(_CALL)
     # Assert
     assert replies[0]["result"]["structuredContent"]["count"] > 0
+
+
+def _command(*args: object) -> str:
+    """The console script, from the start."""
+    return (
+        f"import sys; sys.argv = ['sac', *{[str(a) for a in args]!r}]\n"
+        "from _scitex_agent_container_bootstrap import cli_entry_point\n"
+        "code = 0\n"
+        "try: cli_entry_point()\n"
+        "except SystemExit as end: code = end.code\n"
+        "sys.stderr.write(f'\\nEXIT {code}\\n')"
+    )
+
+
+@pytest.fixture
+def installed(tmp_path):
+    """A package that has got its greetings at the install; ``env`` to use it."""
+    copy = tmp_path / "src" / "scitex_agent_container"
+    source = Path(__file__).parents[3] / "src"
+    skip = shutil.ignore_patterns("__pycache__", "mcp-greeting")
+    shutil.copytree(source, copy.parent, ignore=skip)
+    env = {"PYTHONPATH": str(copy.parent)}
+    for program in _COMMANDS:
+        code = _command("mcp", "save-greeting", "--into", copy, "--program", program)
+        lines = b"".join(_line_of(message) for message in _GREETING[:3])
+        with _server(code, tmp_path / "install", **env) as (process, _say, said):
+            process.communicate(lines, timeout=90)  # a recorded client that just ends
+            assert "EXIT 0" in said(), said()
+    yield copy, env
+    (copy / "mcp-greeting").chmod(0o755)
+
+
+def _line_of(message: dict) -> bytes:
+    return json.dumps({"jsonrpc": "2.0", **message}).encode() + b"\n"
+
+
+def _read_only(package: Path) -> None:
+    """As a container has it."""
+    for path in (*(package / "mcp-greeting").iterdir(), package / "mcp-greeting"):
+        path.chmod(0o555 if path.is_dir() else 0o444)
+
+
+def _mark_installed(package: Path) -> None:
+    for file in (package / "mcp-greeting").iterdir():
+        answers = json.loads(file.read_text(encoding="utf-8"))
+        if "instructions" in answers.get("initialize", {}).get("result", {}):
+            file.write_text(_marked(answers), encoding="utf-8")
+
+
+_not_root = pytest.mark.skipif(os.geteuid() == 0, reason="root can write everything")
+
+
+@_not_root
+@pytest.mark.parametrize("command", _COMMANDS)
+def test_a_first_start_uses_the_greeting_of_the_install(installed, tmp_path, command):
+    # Arrange
+    package, env = installed
+    _read_only(package)
+    # Act
+    _replies, heavy = _talk(
+        _command(*_COMMANDS[command]), _GREETING, tmp_path / "new", **env
+    )
+    # Assert
+    assert heavy == []
+
+
+@_not_root
+def test_the_greeting_of_the_install_is_read_before_the_own(installed, tmp_path):
+    # Arrange
+    package, env = installed
+    _keep_greeting(tmp_path / "one", **env)
+    _mark_installed(package)
+    _read_only(package)
+    # Act
+    replies, _heavy = _talk(_FRONT, _GREETING[1:2], tmp_path / "one", **env)
+    # Assert
+    assert replies[0]["result"]["instructions"] == "read from the kept file"
+
+
+def _all_writable(package: Path) -> None:
+    pass
+
+
+def _file_writable(package: Path) -> None:
+    _read_only(package)
+    for file in (package / "mcp-greeting").iterdir():
+        file.chmod(0o644)
+
+
+def _folder_writable(package: Path) -> None:
+    _read_only(package)
+    (package / "mcp-greeting").chmod(0o755)
+
+
+@pytest.mark.parametrize("loosen", [_all_writable, _file_writable, _folder_writable])
+def test_an_installed_greeting_that_the_agent_can_write_is_ignored(
+    installed, tmp_path, loosen
+):
+    # Arrange
+    package, env = installed
+    _mark_installed(package)
+    loosen(package)
+    # Act
+    replies, _heavy = _talk(_FRONT, _GREETING[1:2], tmp_path / "new", **env)
+    # Assert
+    assert replies[0]["result"]["instructions"] != "read from the kept file"
+
+
+def test_a_running_agent_writes_nothing_into_the_package(package):
+    # Arrange: the fixture has let an agent keep its greeting.
+    folder = package / "mcp-greeting"
+    # Act
+    made = folder.exists()
+    # Assert
+    assert not made
+
+
+def test_a_greeting_that_the_client_breaks_off_is_a_failed_install(tmp_path):
+    # Arrange
+    code = _command("mcp", "save-greeting", "--into", tmp_path)
+    # Act
+    with _server(code, tmp_path / "install") as (process, _say, said):
+        process.communicate(b"", timeout=60)
+        errors = said()
+    # Assert
+    assert "EXIT 1" in errors
