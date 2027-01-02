@@ -192,8 +192,7 @@ def drain_modals_until_ready(
             # Nothing was sent to this process yet, so the line comes from the
             # resumed conversation, perhaps of another account. Ctrl+L clears
             # the picture only. A limit that holds now shows itself again.
-            repainted = True
-            wait_for_settle(
+            settled = wait_for_settle(
                 name,
                 capture_fn=capture_fn,
                 quiet_s=settle_quiet_s,
@@ -202,9 +201,12 @@ def drain_modals_until_ready(
                 sleep_fn=sleep_fn,
                 time_fn=time_fn,
             )
-            send_keys_fn("C-l")
-            if poll_s > 0:
-                sleep_fn(poll_s)
+            # While it settled, a question may have come in its place.
+            if _prompts.codex_blocking_modal(settled) == _CODEX_LIMIT:
+                repainted = True
+                send_keys_fn("C-l")
+                if poll_s > 0:
+                    sleep_fn(poll_s)
             continue
         if _waits_for_a_person(log, name, pane):
             return False
@@ -226,6 +228,8 @@ def drain_modals_until_ready(
                 sleep_fn=sleep_fn,
                 time_fn=time_fn,
             )
+            if not repainted and _prompts.codex_blocking_modal(pane) == _CODEX_LIMIT:
+                continue  # the conversation was painted after the banner
             return not _waits_for_a_person(log, name, pane)
         modal = _prompts.detect(pane)
         if modal is None:

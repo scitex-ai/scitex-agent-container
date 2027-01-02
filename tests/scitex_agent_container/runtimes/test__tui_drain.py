@@ -330,8 +330,8 @@ _OLD_LIMIT = (
 class _ResumedPane(_ScriptedPane):
     """The repainted conversation; Ctrl+L leaves ``after`` on the screen."""
 
-    def __init__(self, after: str) -> None:
-        super().__init__([_OLD_LIMIT])
+    def __init__(self, before: list[str], after: str) -> None:
+        super().__init__(before)
         self._after = after
 
     def send(self, key: str) -> None:
@@ -341,15 +341,19 @@ class _ResumedPane(_ScriptedPane):
 
 
 @pytest.mark.parametrize(
-    ("after", "expected"),
+    ("before", "after", "expected"),
     [
-        pytest.param(_BANNER, (True, ["C-l"]), id="it-was-the-old-account"),
-        pytest.param(_OLD_LIMIT, (False, ["C-l"]), id="it-comes-back"),
+        pytest.param([_OLD_LIMIT], _BANNER, (True, ["C-l"]), id="an-old-account"),
+        pytest.param([_OLD_LIMIT], _OLD_LIMIT, (False, ["C-l"]), id="it-comes-back"),
+        pytest.param(
+            [_BANNER, _BANNER, _OLD_LIMIT], _BANNER, (True, ["C-l"]), id="after-banner"
+        ),
+        pytest.param([_OLD_LIMIT, _HOOKS], _BANNER, (False, []), id="a-question-comes"),
     ],
 )
-def test_a_repainted_usage_limit_is_cleared_once_at_the_start(after, expected):
+def test_a_repainted_usage_limit_is_cleared_once_at_the_start(before, after, expected):
     # Arrange
-    pane = _ResumedPane(after)
+    pane = _ResumedPane(before, after)
     # Act
     result = drain_modals_until_ready(
         "s",
