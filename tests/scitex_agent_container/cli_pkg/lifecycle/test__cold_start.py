@@ -46,7 +46,7 @@ def test_plain_agent_name_returns_none():
 
 def test_label_host_path_form_parses_label():
     # Arrange
-    arg = "fig@spartan:/home/me/proj/figrecipe"
+    arg = "fig@spartan:/home/me/code/figrecipe"
     # Act
     t = parse_start_target(arg, caller_host=CALLER)
     # Assert
@@ -55,7 +55,7 @@ def test_label_host_path_form_parses_label():
 
 def test_label_host_path_form_parses_host():
     # Arrange
-    arg = "fig@spartan:/home/me/proj/figrecipe"
+    arg = "fig@spartan:/home/me/code/figrecipe"
     # Act
     t = parse_start_target(arg, caller_host=CALLER)
     # Assert
@@ -64,11 +64,11 @@ def test_label_host_path_form_parses_host():
 
 def test_label_host_path_form_parses_workdir():
     # Arrange
-    arg = "fig@spartan:/home/me/proj/figrecipe"
+    arg = "fig@spartan:/home/me/code/figrecipe"
     # Act
     t = parse_start_target(arg, caller_host=CALLER)
     # Assert
-    assert t.workdir == "/home/me/proj/figrecipe"
+    assert t.workdir == "/home/me/code/figrecipe"
 
 
 # --- form 2: <host>:/path → label = basename ---------------------------------
@@ -76,7 +76,7 @@ def test_label_host_path_form_parses_workdir():
 
 def test_host_path_form_derives_label_from_basename():
     # Arrange
-    arg = "spartan:/home/me/proj/figrecipe"
+    arg = "spartan:/home/me/code/figrecipe"
     # Act
     t = parse_start_target(arg, caller_host=CALLER)
     # Assert
@@ -85,7 +85,7 @@ def test_host_path_form_derives_label_from_basename():
 
 def test_host_path_form_parses_host():
     # Arrange
-    arg = "spartan:/home/me/proj/figrecipe/"
+    arg = "spartan:/home/me/code/figrecipe/"
     # Act
     t = parse_start_target(arg, caller_host=CALLER)
     # Assert
@@ -94,7 +94,7 @@ def test_host_path_form_parses_host():
 
 def test_host_path_form_strips_trailing_slash_for_basename():
     # Arrange
-    arg = "spartan:/home/me/proj/figrecipe/"
+    arg = "spartan:/home/me/code/figrecipe/"
     # Act
     t = parse_start_target(arg, caller_host=CALLER)
     # Assert
@@ -106,7 +106,7 @@ def test_host_path_form_strips_trailing_slash_for_basename():
 
 def test_absolute_path_form_uses_caller_host():
     # Arrange
-    arg = "/home/me/proj/figrecipe"
+    arg = "/home/me/code/figrecipe"
     # Act
     t = parse_start_target(arg, caller_host=CALLER)
     # Assert
@@ -115,7 +115,7 @@ def test_absolute_path_form_uses_caller_host():
 
 def test_absolute_path_form_derives_label_from_basename():
     # Arrange
-    arg = "/home/me/proj/figrecipe"
+    arg = "/home/me/code/figrecipe"
     # Act
     t = parse_start_target(arg, caller_host=CALLER)
     # Assert
@@ -159,7 +159,7 @@ def test_at_without_host_colon_fails_loud():
 
 def test_empty_host_in_host_path_fails_loud():
     # Arrange
-    arg = ":/home/me/proj"
+    arg = ":/home/me/code"
     # Act
     # Assert
     with pytest.raises(ColdStartParseError):
@@ -177,7 +177,7 @@ def test_host_colon_with_empty_path_fails_loud():
 
 def test_label_with_invalid_chars_fails_loud():
     # Arrange
-    arg = "bad label@spartan:/home/me/proj"
+    arg = "bad label@spartan:/home/me/code"
     # Act
     # Assert
     with pytest.raises(ColdStartParseError):
@@ -186,7 +186,7 @@ def test_label_with_invalid_chars_fails_loud():
 
 def test_returns_cold_start_target_type():
     # Arrange
-    arg = "/home/me/proj/x"
+    arg = "/home/me/code/x"
     # Act
     t = parse_start_target(arg, caller_host=CALLER)
     # Assert

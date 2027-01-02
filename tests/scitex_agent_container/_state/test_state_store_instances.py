@@ -347,11 +347,11 @@ def test_a_start_records_the_workdir_the_rename_verb_rewrites(
 ) -> None:
     # Arrange — never read back by production, but the rename verb EDITS it,
     # so dropping the field would have retired live coverage silently.
-    record_instance_start("alpha", host="host-a", workdir="/home/u/proj/alpha")
+    record_instance_start("alpha", host="host-a", workdir="/home/u/code/alpha")
     # Act
     row = last_known_instance("alpha")
     # Assert
-    assert row["workdir"] == "/home/u/proj/alpha"
+    assert row["workdir"] == "/home/u/code/alpha"
 
 
 def test_a_dropped_column_is_not_re_emitted_as_none(pg_schema: str) -> None:

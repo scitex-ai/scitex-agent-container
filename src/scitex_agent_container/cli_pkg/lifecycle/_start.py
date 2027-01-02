@@ -236,8 +236,8 @@ def start(
     Example:
       $ sac start proj-figrecipe                       # existing agent (by name)
       $ sac start ~/.scitex/agent-container/agents/     # bulk dir = all agents
-      $ sac start /home/me/proj/figrecipe               # cold-start, local host
-      $ sac start fig@spartan:/home/me/proj/figrecipe   # cold-start on spartan
+      $ sac start /home/me/code/figrecipe               # cold-start, local host
+      $ sac start fig@spartan:/home/me/code/figrecipe   # cold-start on spartan
       $ sac start .                                     # cold-start the cwd
       $ sac start . --dry-run --json                    # preview the plan only
     """

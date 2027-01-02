@@ -82,11 +82,13 @@ versioning follows [SemVer](https://semver.org/).
 - `sac agents list --no-fanout` and `sac agents list-activity` no longer sign in to other hosts
   when they list this one. (`list-activity` still asks the other hosts for their own agents.) An
   agent that was started elsewhere is listed with its host and the status `unknown`.
-- A release may take 120 seconds instead of 10 to remove its own temporary folder, so that it
-  does not fail for that on a busy machine.
 
 ### Documentation and tests
 
+- Releases are made by the standard release program of all SciTeX packages, on GitHub's machines:
+  it publishes a commit of `main` whose pull request passed the checks, and searches the files
+  for keys and for paths of our machines first. Afterwards `check-pypi-after-release.yml` looks
+  whether PyPI really serves the version.
 - Account names in examples, comments and tests are invented ones.
 - The tests start their tmux windows on a tmux server of their own, not on that of the person who
   runs them. They get an empty home folder and none of the keys in that person's environment, and

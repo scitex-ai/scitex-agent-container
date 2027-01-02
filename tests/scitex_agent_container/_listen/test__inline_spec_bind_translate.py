@@ -66,17 +66,17 @@ def _lookup_raising(exc: Exception):
 
 
 def test_translate_rewrites_work_prefix_to_parent_host_path() -> None:
-    # Arrange — parent has /home/y/proj/foo bound at /work; child
+    # Arrange — parent has /home/y/code/foo bound at /work; child
     # asks for /work/data/X which the host can't see directly.
     spec = _spec(["/work/data/X:/inside_X:ro"])
-    lookup = _lookup_returning(["/home/y/proj/foo:/work"])
+    lookup = _lookup_returning(["/home/y/code/foo:/work"])
     # Act
     translated, _result = translate_binds_in_spec(
         spec, caller="parent-agent", parent_binds_lookup=lookup
     )
     # Assert
     assert translated["spec"]["apptainer"]["binds"] == [
-        "/home/y/proj/foo/data/X:/inside_X:ro"
+        "/home/y/code/foo/data/X:/inside_X:ro"
     ]
 
 

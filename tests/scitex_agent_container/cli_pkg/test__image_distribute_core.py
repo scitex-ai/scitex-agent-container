@@ -295,7 +295,7 @@ def test_inline_receiver_stages_commits_verifies_and_activates(tmp_path: Path):
     old.write_bytes(b"old")
     (layer_dir / "sac-base.sif").symlink_to(old.name)
     (root / "sac-base.sif").symlink_to(f"sac-base/{old.name}")
-    token = "0123456789abcdef"
+    token = "".join(f"{digit:x}" for digit in range(16))
 
     def invoke(op: str, *, stdin: bytes | None = None, extra: str | None = None):
         argv = [

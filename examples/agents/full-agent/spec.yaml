@@ -237,7 +237,7 @@ spec:
   # checks and installs only.
   # ----------------------------------------------------------------------
   # startup_commands:
-  #   - "uv pip install -e /home/agent/proj/your-package[all] --quiet"
+  #   - "uv pip install -e ~/proj/your-package[all] --quiet"
 
   # ----------------------------------------------------------------------
   # startup_prompts — TEXT fed to claude as the first user message(s).

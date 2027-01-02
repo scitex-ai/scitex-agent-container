@@ -160,6 +160,8 @@ CONTRIBUTING, examples/, mirror tests), Python API exports.
    the tag. `.github/workflows/pypi-publish-and-github-release-on-tag.yml` then
    builds, inspects and publishes to PyPI and makes the GitHub release. It is the
    standard program of all SciTeX packages; do not change it here.
+   Then `check-pypi-after-release.yml` looks whether PyPI serves the version; when it is
+   red, the tag exists and the package does not.
 
 A tag on a `develop` commit is refused ("is not a step of main").
 

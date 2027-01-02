@@ -1,7 +1,7 @@
 <!-- ---
 !-- Timestamp: 2026-05-13 19:55:42
 !-- Author: ywatanabe
-!-- File: /home/ywatanabe/proj/scitex-agent-container/docs/talking-to-agents.md
+!-- File: docs/talking-to-agents.md
 !-- --- -->
 
 # Talking to a Running Agent

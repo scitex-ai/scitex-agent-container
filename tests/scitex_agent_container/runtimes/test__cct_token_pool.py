@@ -496,7 +496,7 @@ def test_deploy_to_home_injects_pool_token_end_to_end(
 # Three scitex-cards UI agents working in ~/proj/scitex-todo took the
 # scitex-todo steward's identity and its bot.
 # ---------------------------------------------------------------------------
-_SHARED_REPO = "/home/ywatanabe/proj/scitex-todo"
+_SHARED_REPO = "/home/developer/code/scitex-todo"
 
 
 def test_two_agents_in_one_repo_get_different_slots():
@@ -548,7 +548,7 @@ def test_agent_whose_name_matches_its_project_is_unaffected():
     # Arrange: 9 of 12 live agents look like this -- the rules agree, and the
     # fix must be a no-op for them.
     # Act
-    candidates = _slot_candidates("scitex-dev", "/home/ywatanabe/proj/scitex-dev")
+    candidates = _slot_candidates("scitex-dev", "/home/developer/code/scitex-dev")
     # Assert
     assert candidates == ["SCITEX_DEV", "DEV"]
 
@@ -564,8 +564,8 @@ def test_scitex_prefix_still_yields_the_short_pool_slot():
 def test_workdir_cannot_influence_the_slot_at_all():
     # Arrange: same agent, wildly different locations.
     # Act
-    a = _slot_candidates("grant", "/home/ywatanabe/proj/grant")
-    b = _slot_candidates("grant", "/home/ywatanabe/proj/scitex-todo")
+    a = _slot_candidates("grant", "/home/developer/code/grant")
+    b = _slot_candidates("grant", "/home/developer/code/scitex-todo")
     c = _slot_candidates("grant", "")
     # Assert: location is not an input to identity. Full stop.
     assert a == b == c

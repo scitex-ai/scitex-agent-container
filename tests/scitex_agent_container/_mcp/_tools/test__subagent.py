@@ -463,8 +463,8 @@ def test_register_subagent_tools_registers_get_state_only():
 
 def test_project_hash_translates_slashes_to_dashes():
     # Arrange
-    path = "/home/ywatanabe/proj/lead"
+    path = "/home/developer/code/lead"
     # Act
     h = _subagent._project_hash_for(path)
     # Assert
-    assert h == "-home-ywatanabe-proj-lead"
+    assert h == "-home-developer-code-lead"

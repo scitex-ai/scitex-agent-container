@@ -324,7 +324,7 @@ def _detect_codex_hooks_review(content: str) -> bool:
 
 #: The Codex composer row and the footer under it, as they look once the boot
 #: banner has scrolled away: ``› Use /skills to list available skills`` over
-#: ``qwen38-27b default · /home/ywatanabe/proj/local-coder``. The footer's
+#: ``qwen38-27b default · /home/<user>/proj/local-coder``. The footer's
 #: second word is the reasoning effort Codex is running with. Newer versions write
 #: the model's name in several words: ``GPT-6.3 Astra default · /work`` (0.180.0).
 _CODEX_COMPOSER_MARKERS = ("\u203a", "\u00bb")

@@ -44,11 +44,11 @@ FULL_SPEC = {
     "spec": {
         "runtime": "tui",
         "host": "ywata-note-win",
-        "workdir": "/home/ywatanabe/proj/thing",
+        "workdir": "/home/developer/code/thing",
         "a2a": {"port": 19013},  # stx-allow: STX-NL001
         "apptainer": {
             "image": "sac-base.sif",
-            "binds": ["/mnt/c:/mnt/c", "/home/ywatanabe/proj"],
+            "binds": ["/mnt/c:/mnt/c", "/home/developer/code"],
             "env": {"SCITEX_CARDS_DB": "postgresql://localhost:5432/cards"},
         },
     },
@@ -61,7 +61,7 @@ def test_declared_reads_the_workdir() -> None:
     # Act
     declared = declared_from_spec(FULL_SPEC)
     # Assert
-    assert declared["workdir"] == "/home/ywatanabe/proj/thing"
+    assert declared["workdir"] == "/home/developer/code/thing"
 
 
 def test_declared_reads_the_groups_from_metadata_labels() -> None:
@@ -88,7 +88,7 @@ def test_declared_splits_bind_sources_from_their_targets() -> None:
     # Act
     declared = declared_from_spec(FULL_SPEC)
     # Assert
-    assert declared["bind sources"] == ("/mnt/c", "/home/ywatanabe/proj")
+    assert declared["bind sources"] == ("/mnt/c", "/home/developer/code")
 
 
 def test_declared_reads_the_card_store_from_env() -> None:

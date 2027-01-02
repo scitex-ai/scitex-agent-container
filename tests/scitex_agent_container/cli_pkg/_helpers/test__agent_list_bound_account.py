@@ -19,7 +19,7 @@ from scitex_agent_container.cli_pkg._helpers._agent_list_bound_account import (
 # Captured verbatim from /proc/<pid>/mountinfo of a live container.
 REAL_BIND_LINE = (
     "2749 2730 8:48 "
-    "/home/ywatanabe/.dotfiles/src/.scitex/agent-container/accounts/anthropic/"
+    "/home/developer/.dotfiles/src/.scitex/agent-container/accounts/anthropic/"
     "user-example-com/.credentials.json "
     "/home/agent/.claude/.credentials.json rw,nosuid,nodev,relatime master:797 "
     "- ext4 /dev/sdd rw,discard,errors=remount-ro,data=ordered"
@@ -27,7 +27,7 @@ REAL_BIND_LINE = (
 
 # A same-container line that is NOT the credential bind.
 UNRELATED_LINE = (
-    "2748 2730 8:48 /home/ywatanabe/proj/scitex-agent-container /work "
+    "2748 2730 8:48 /home/developer/code/scitex-agent-container /work "
     "rw,nosuid,nodev,relatime master:797 - ext4 /dev/sdd rw,discard"
 )
 

@@ -25,7 +25,7 @@ from scitex_agent_container.cli_pkg._helpers._agent_list_inbound_rail import (
     rail_state_from_cmdlines,
 )
 
-_REAL_SERVER = "/home/ywatanabe/.bun/bin/bun run /home/y/proj/cct/ts/telegram-server.ts"
+_REAL_SERVER = "/home/developer/.bun/bin/bun run /home/y/code/cct/ts/telegram-server.ts"
 _OTHER_CHILD = "/opt/venv-sac/bin/python /opt/venv-sac/bin/sac mcp start"
 
 

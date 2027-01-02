@@ -23,8 +23,13 @@
 # hours, and said yes: faster, and safer for pull requests from strangers. This
 # replaces the first point above for public repositories. The four checks in
 # ci.yml follow the organization variable CI_CHECKS_RUNS_ON. Unchanged: private
-# repositories, releases, and jobs that need our network or our secrets stay on
-# our pool, and a job written directly on a hosted label still needs an entry here.
+# repositories and jobs that need our network or our secrets stay on our pool, and
+# a job written directly on a hosted label still needs an entry here.
+#
+# AMENDED 2026-12-29. The operator allowed the releases of PUBLIC packages on
+# GitHub's machines as well (mail 5526), with an easy way back: the release
+# program is one file, and the one before it stands in the history of this
+# repository. Releases of private packages stay on our pool.
 #
 # "No hosted runners, no exceptions" is therefore now spelled "no hosted runners
 # outside this file". The enforcement did not change: an entry still needs a
@@ -67,15 +72,14 @@ allow:
       - install
       - publish
       - github-release
-    approved_by: sac (coordinating agent), with the standard release program
-    approved_on: 2027-01-02
+    approved_by: operator (mail 5526, 2026-12-29)
+    approved_on: 2026-12-29
     reason: >-
       ONE RELEASE PROGRAM for all SciTeX packages, taken over byte for byte; do
       not change it here. Each job needs a machine that nothing ran on before:
       the package is built in a closed container, inspected where nothing of it
       ever ran, and only files with the inspected sums are published. Our pool
-      keeps its machines between jobs and has no Docker. This replaces "releases
-      stay on our pool" above for this one workflow.
+      keeps its machines between jobs and has no Docker.
   - workflow: ci-watch.yml
     jobs:
       - poll

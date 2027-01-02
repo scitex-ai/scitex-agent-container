@@ -128,7 +128,7 @@ def _upstream_evidence(behind: int) -> dict:
         return {}
     return {
         "editable_behind_upstream": behind,
-        "editable_repo": "/home/ywatanabe/proj/scitex-agent-container",
+        "editable_repo": "/home/developer/code/scitex-agent-container",
     }
 
 
@@ -140,8 +140,8 @@ EDITABLE_BEHIND = dict(
     install_kind="editable",
     effective_version="0.21.24",
     metadata_version="0.21.21",
-    module_origin="/home/ywatanabe/proj/scitex-agent-container/src",
-    executable="/home/ywatanabe/proj/scitex-agent-container/.venv/bin/python",
+    module_origin="/home/developer/code/scitex-agent-container/src",
+    executable="/home/developer/code/scitex-agent-container/.venv/bin/python",
     editable_ahead_behind=(0, 7),
     pypi_latest="0.21.24",
     **_upstream_evidence(7),

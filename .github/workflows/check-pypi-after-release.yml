@@ -1,0 +1,44 @@
+name: check-pypi-after-release
+
+# A green upload says that the call returned, not that PyPI serves the files. Eight
+# tags of this package once had no package behind them, and nobody noticed. The
+# standard release program does not look afterwards, and is not changed here; so
+# this looks, and is red when the version is not there. It runs no code of the
+# repository and holds no key.
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  served:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","Linux","X64","scitex-ci"]') }}
+    timeout-minutes: 10
+    steps:
+      - name: PyPI serves the version
+        env:
+          # The tag after a push of a tag; the branch when the release was started by hand.
+          REF: ${{ github.event.workflow_run.head_branch }}
+          REPO: ${{ github.repository }}
+          GITHUB: https://api.github.com
+          PYPI: https://pypi.org
+          TRIES: '30'
+          PAUSE: '10'
+        run: |
+          set -uo pipefail
+          form='^v[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$'
+          if ! [[ "$REF" =~ $form ]]; then
+            REF=$(curl -sS --max-time 20 "$GITHUB/repos/$REPO/releases/latest" | sed -nE 's/.*"tag_name": *"([^"]+)".*/\1/p' | head -n 1)
+          fi
+          [[ "$REF" =~ $form ]] || { echo "::error::no version to look for"; exit 1; }
+          url="$PYPI/pypi/${REPO#*/}/${REF#v}/json"
+          for _ in $(seq "$TRIES"); do
+            # A version without files answers as well; each file has one "packagetype".
+            answer=$(curl -sSf --max-time 20 "$url") && [[ "$answer" == *'"packagetype"'* ]] && { echo "PyPI serves $REF"; exit 0; }
+            sleep "$PAUSE"
+          done
+          echo "::error::PyPI does not serve $REF, although the release was green"
+          exit 1

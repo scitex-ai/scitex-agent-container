@@ -913,7 +913,7 @@ makes spec.yaml operator-specific.</p>
 <code class="docutils literal notranslate"><span class="pre">apptainer.relaxed:</span> <span class="pre">true</span></code>). Inside the container:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">$HOME</span> <span class="pre">==</span> <span class="pre">/home/agent</span></code>, regardless of the operator’s host username.</p></li>
-<li><p>Bind targets use the canonical HOME: <code class="docutils literal notranslate"><span class="pre">~/proj/foo:/home/agent/proj/foo:ro</span></code>.</p></li>
+<li><p>Bind targets use the canonical HOME: <code class="docutils literal notranslate"><span class="pre">~/proj/foo:/home/agent/foo:ro</span></code>.</p></li>
 <li><p>The host operator’s home (<code class="docutils literal notranslate"><span class="pre">/home/ywatanabe</span></code>, <code class="docutils literal notranslate"><span class="pre">/home/alice</span></code>, …) is
 never created inside the container.</p></li>
 <li><p>spec.yaml is operator-agnostic — the same file runs identically on
@@ -925,7 +925,7 @@ visible:</p>
 <span class="w">      </span><span class="c1"># Source side: ~ expands to operator's host home (sac expands it</span>
 <span class="w">      </span><span class="c1"># before passing to apptainer). Target side: canonical</span>
 <span class="w">      </span><span class="c1"># /home/agent/... — operator-independent.</span>
-<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/proj/&lt;one-package&gt;:/home/agent/proj/&lt;one-package&gt;:ro</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/proj/&lt;one-package&gt;:/home/agent/&lt;one-package&gt;:ro</span>
 <span class="w">      </span><span class="c1"># NEVER bind ~/.ssh, ~/.gitconfig, ~/.claude unless the agent</span>
 <span class="w">      </span><span class="c1"># provably needs them — reduces blast radius of indirect leaks (§9).</span>
 </pre></div>

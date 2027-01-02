@@ -9,7 +9,7 @@ Claude Code writes each Agent-tool invocation's transcript to:
     ~/.claude/projects/<project_hash>/<session_uuid>/subagents/agent-<random>.jsonl
 
 where ``project_hash`` is the absolute project path with ``/`` replaced
-by ``-`` (e.g. ``-home-ywatanabe-proj-lead`` for ``/home/ywatanabe/proj/lead``).
+by ``-`` (e.g. ``-home-<user>-proj-lead`` for ``/home/<user>/proj/lead``).
 
 Scope: this module is **pure state**. It walks the on-disk
 transcripts, stats them, tails the last few records, and returns one
@@ -56,7 +56,7 @@ _HEAD_LINES = 5
 def _project_hash_for(cwd: str | Path) -> str:
     """Translate an absolute path into Claude Code's project-hash form.
 
-    ``/home/ywatanabe/proj/lead`` → ``-home-ywatanabe-proj-lead``.
+    ``/home/<user>/proj/lead`` → ``-home-<user>-proj-lead``.
     """
     s = str(Path(cwd).resolve())
     return s.replace("/", "-")

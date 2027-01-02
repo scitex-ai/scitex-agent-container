@@ -60,7 +60,7 @@ concurrency:
 # WHERE THESE FOUR RUN: the organization variable CI_CHECKS_RUNS_ON, set only for
 # public repositories, says GitHub's own machines (operator, 2026-12-25: public
 # repositories may use them, for speed and security). Delete the variable and they
-# are back on our pool. Releases keep CI_RUNS_ON, which names our pool. In a PRIVATE
+# are back on our pool. Releases run on GitHub's machines too (2026-12-29). In a PRIVATE
 # repository the last fallback must be our own labels: there GitHub's minutes cost.
 jobs:
   pytest-matrix:

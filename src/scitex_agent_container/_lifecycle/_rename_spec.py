@@ -141,7 +141,7 @@ def sub_token(value: str, old: str, new: str) -> str:
 def sub_path(value: str, old: str, new: str) -> str:
     """Replace whole PATH COMPONENTS equal to ``old``.
 
-    ``/home/u/proj/scitex-todo`` -> ``/home/u/proj/scitex-cards``, and
+    ``/home/<user>/proj/scitex-todo`` -> ``/home/<user>/proj/scitex-cards``, and
     ``/state/scitex-todo/state.db`` -> ``/state/scitex-cards/state.db``.
     A component that merely CONTAINS ``old`` is never touched — this is
     what keeps the rewrite from mangling ``…/scitex-todo-archive/…``.

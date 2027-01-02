@@ -1,7 +1,7 @@
 <!-- ---
 !-- Timestamp: 2026-06-07 03:00:00
 !-- Author: ywatanabe
-!-- File: /home/ywatanabe/proj/scitex-agent-container/README.md
+!-- File: README.md
 !-- --- -->
 
 # SciTeX Agent Container (<code>scitex-agent-container</code>)

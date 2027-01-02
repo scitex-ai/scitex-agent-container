@@ -44,8 +44,8 @@ Migrate every sac agent from `--writable sandbox` to
 4. **Replace runtime `pip install -e .` with `PYTHONPATH`.** SIFs
    are read-only, and uv's `--user` mode is unsupported. The
    package source is already bind-mounted under
-   `/home/agent/proj/<pkg>/src` — point Python at it via
-   `--env PYTHONPATH=/home/agent/proj/<pkg>/src:/opt/venv-sac/lib/python3.12/site-packages`.
+   `<home>/proj/<pkg>/src` (`<home>` is `/home/agent`) — point Python at it via
+   `--env PYTHONPATH=<home>/proj/<pkg>/src:/opt/venv-sac/lib/python3.12/site-packages`.
    Edits to the bound source are visible immediately, same UX as
    the prior editable install.
 5. **Override `SCITEX_AGENT_CONTAINER_STATE_DB` per agent.** sac's
@@ -88,7 +88,7 @@ Migrate every sac agent from `--writable sandbox` to
   scitex-dev / sac packages.
 - Editable-mode debugging that mutated `/opt/venv-sac/` no
   longer works — the SIF is immutable. Package source edits go
-  through the bound `/home/agent/proj/<pkg>/src` instead, which is
+  through the bound `~/proj/<pkg>/src` instead, which is
   what we wanted anyway.
 - The spec.yaml grows by ~5 lines per agent for the SIF-mode
   workarounds. Each line carries a comment so future readers know

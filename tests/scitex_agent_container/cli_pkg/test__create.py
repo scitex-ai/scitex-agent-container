@@ -606,18 +606,18 @@ metadata:
 spec:
   runtime: tui
   host: ${HOSTNAME}
-  workdir: /home/ywatanabe/proj/SAC_PLACEHOLDER_PROJECT
+  workdir: /home/developer/code/SAC_PLACEHOLDER_PROJECT
 
   apptainer:
     image: sac-base
     relaxed: true
     binds:
-      - /home/ywatanabe:/home/ywatanabe:rw
+      - /home/developer:/home/developer:rw
     raw_args:
       - --userns
       - --containall
       - --home=/home/agent
-      - --overlay=/home/ywatanabe/.scitex/agent-container/containers/overlays/SAC_PLACEHOLDER_AGENT_ID/
+      - --overlay=/home/developer/.scitex/agent-container/containers/overlays/SAC_PLACEHOLDER_AGENT_ID/
       - --env=SCITEX_AGENT_CONTAINER_STATE_DB=/state/SAC_PLACEHOLDER_AGENT_ID/state.db
       - --env=SCITEX_TODO_AGENT_ID=SAC_PLACEHOLDER_AGENT_ID
 
