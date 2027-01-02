@@ -108,6 +108,11 @@ is read from the index. A touched one cannot be judged: the start is refused wit
 the file, the filter and the way out, which is to run `git -C PATH status` yourself
 and start again.
 
+Git writes the files of a new checkout and then the index. The last ones can be as
+new as the index, and then nobody can tell either. A restore of such a repository
+says that it is not verified, names the files and keeps the folder. Run `git status`
+there and approve the folder with the same two commands as above.
+
 Dry-run and explain execute the same projection checks and render the authored
 workdir, planned resolved workdir, branch, action, and hashes without creating
 the worktree. A dry-run plan is evidence, not reusable permission. Production

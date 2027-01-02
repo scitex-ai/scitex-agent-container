@@ -28,7 +28,6 @@ from ._worktree_policy import (
     _bind,
     _dispatch,
     _git,
-    _open_changes,
     _owner_path,
     _read_owner,
     _recorded_id,
@@ -37,6 +36,7 @@ from ._worktree_policy import (
     _tokens,
     _write_owner,
 )
+from ._worktree_policy_engine import _look, _open_changes
 
 
 def _digest(value: dict[str, Any]) -> str:
@@ -119,9 +119,22 @@ def _verify(receipt, cli, timeout_s):
     repo = Path(receipt["repo_root"])
     target = Path(receipt["worktree"])
     info = _dispatch(cli, ["inspect", "--repo", str(target)], timeout_s=timeout_s)
-    status = "\n".join(
-        _open_changes(repo, *receipt["primary_status_argv"][1:]).changes
-    ).strip()
+    then = (
+        "look at the folder and approve it with `sac agents restore-worktree "
+        f"{receipt['agent']} --expected-tip {receipt['expected_tip']}`"
+    )
+    try:
+        primary = _open_changes(repo, *receipt["primary_status_argv"][1:], then=then)
+        stored = _open_changes(
+            repo, "--untracked-files=no", "--", ".worktrees", then=then
+        )
+        changed = _open_changes(target, then=then)
+    except WorktreePolicyError as exc:
+        raise WorktreePolicyError(
+            f"{target} is there again and nothing was deleted, but the restore is "
+            f"not verified: {exc}"
+        ) from exc
+    status = "\n".join(primary).strip()
     unchanged = (
         hashlib.sha256(Path(receipt["owner_file"]).read_bytes()).hexdigest()
         == receipt["owner_sha256"]
@@ -129,7 +142,7 @@ def _verify(receipt, cli, timeout_s):
         and _git(repo, "branch", "--show-current").stdout.strip() == receipt["branch"]
         and hashlib.sha256(status.encode()).hexdigest()
         == receipt["primary_status_sha256"]
-        and not _git(repo, "diff", "HEAD", "--", ".worktrees").stdout.strip()
+        and not stored
         and info.get("surface") == "linked-worktree"
         and info.get("git_common_dir") == receipt["git_common_dir"]
         and info.get("branch") == receipt["restore_branch"]
@@ -140,9 +153,7 @@ def _verify(receipt, cli, timeout_s):
             repo, "rev-parse", "refs/heads/" + receipt["restore_branch"]
         ).stdout.strip()
         == receipt["expected_tip"]
-        # Git wrote this folder a moment ago, so a file that only its filter
-        # could judge is as git made it.
-        and not _open_changes(target).changes
+        and not changed
     )
     if not unchanged:
         raise WorktreePolicyError(
@@ -179,7 +190,9 @@ def _review(config, expected_tip) -> tuple[dict[str, Any], dict[str, Any]]:
             "owned restore requires the original ownership record"
         )
     receipt, ignored = _present_worktree(config, record, expected_tip)
+    looked = _look(Path(receipt["worktree"]))
     return receipt, {
+        "cannot_tell": looked.way_out() if looked.unknown else None,
         "ignored_files": ignored,
         "note": f"{ignored} ignored files are not covered by this receipt; list them "
         f"with `git -C {receipt['worktree']} status --ignored`",

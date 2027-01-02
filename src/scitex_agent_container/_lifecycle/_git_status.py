@@ -28,7 +28,7 @@ from pathlib import Path
 
 from ._git_read import read_git
 
-__all__ = ["OpenChanges", "open_changes"]
+__all__ = ["CannotTell", "OpenChanges", "open_changes"]
 
 _REGULAR = ("100644", "100755")
 _ENTRY = re.compile(
@@ -43,26 +43,47 @@ _32_BIT = 0xFFFFFFFF
 _SECOND = 1_000_000_000
 
 
+class CannotTell(Exception):
+    """Whether a checkout is clean depends on a filter that nobody ran."""
+
+
 @dataclass(frozen=True)
 class OpenChanges:
-    """``changes`` as ``git status`` lists them; ``unknown`` as (path, filter)."""
+    """What was seen. Only :meth:`changes` says whether the checkout is clean."""
 
     directory: str
-    changes: tuple[str, ...]
+    #: As ``git status`` lists them. Empty is no proof: see ``unknown``.
+    seen: tuple[str, ...]
+    #: (path, filter) of the files that cannot be judged.
     unknown: tuple[tuple[str, str], ...]
+
+    def changes(
+        self, *, ignoring: tuple[str, ...] = (), then: str = "start again"
+    ) -> tuple[str, ...]:
+        """The open changes; empty means clean.
+
+        Raises :class:`CannotTell` instead of an empty answer while a file is
+        unknown. ``ignoring`` belongs in here, so that a caller cannot empty the
+        list afterwards. ``then`` is what its owner does after ``git status``.
+        """
+        found = tuple(line for line in self.seen if line not in ignoring)
+        if self.unknown and not found:
+            raise CannotTell(f"{self.way_out()}. Then {then}")
+        return found
 
     def way_out(self) -> str:
         """What to tell a person about the files that could not be judged."""
         path, name = self.unknown[0]
-        more = len(self.unknown) - 1
+        others = [path for path, _ in self.unknown[1:]]
+        more = f" and {len(others) - 10} more" if len(others) > 10 else ""
         return (
             f"cannot tell whether {os.path.join(self.directory, path)} is changed "
             f"without running filter {name!r}"
-            + (f" (and {more} more files)" if more else "")
+            + (f" (the same for {', '.join(others[:10])}{more})" if others else "")
             + ". sac starts no program that a repository names. Run `git -C "
             f"{self.directory} status` yourself: it runs the filter and, when the "
             "file is not changed, notes that in the index. If it still lists the "
-            "file, commit it or put it away. Then start again"
+            "file, commit it or put it away"
         )
 
 
@@ -254,7 +275,7 @@ def open_changes(directory: Path | str, *args: str, timeout_s: float) -> OpenCha
     pathspec = args[args.index("--") + 1 :] if "--" in args else ()
     judged = _judge_filtered(top, pathspec, timeout_s)
     asked = ("status", "--porcelain=v1", "-z", *args)
-    changes = []
+    seen = []
     # ``status -z`` names every path from the top of the checkout.
     for letters, path in _listed(_ask(directory, *asked, timeout_s=timeout_s)):
         # The second letter is about the file on disk; the first one, about what
@@ -262,10 +283,10 @@ def open_changes(directory: Path | str, *args: str, timeout_s: float) -> OpenCha
         if path in judged and letters[1] == "M":
             letters = letters[0] + " "
         if letters != "  ":
-            changes.append(f"{letters} {os.fsdecode(path)}")
+            seen.append(f"{letters} {os.fsdecode(path)}")
     return OpenChanges(
         directory=str(directory),
-        changes=tuple(changes),
+        seen=tuple(seen),
         unknown=tuple(
             (os.fsdecode(path), name) for path, name in judged.items() if name
         ),

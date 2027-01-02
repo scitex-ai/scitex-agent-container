@@ -16,7 +16,7 @@ from typing import Iterator, NamedTuple
 import pytest
 
 from scitex_agent_container._lifecycle._git_read import read_git
-from scitex_agent_container._lifecycle._git_status import open_changes
+from scitex_agent_container._lifecycle._git_status import CannotTell, open_changes
 from scitex_agent_container._lifecycle._worktree_policy import (
     WorktreePolicyError,
     enforce_task_worktree_policy,
@@ -117,7 +117,7 @@ def _touch(path: Path) -> None:
 
 def _look(filtered: Filtered):
     found = open_changes(filtered.repo, timeout_s=10)
-    return found.changes, found.unknown, filtered.sac_ran_it()
+    return found.seen, found.unknown, filtered.sac_ran_it()
 
 
 def _start(filtered: Filtered) -> str:
@@ -296,21 +296,135 @@ def test_names_with_odd_characters_are_judged(filtered):
     assert found == ((), ((name, "lfs"),), False)
 
 
-def test_restore_of_a_lost_worktree_accepts_its_fresh_filtered_files(filtered):
-    # Arrange: git has just written them, so their times prove nothing yet
+# A restore makes a fresh checkout. Hooks run in it as in any checkout, so one sets
+# here what otherwise depends on the clock: which is newer, the file or the index.
+INDEX = '"$(git rev-parse --absolute-git-dir)/index"'
+INDEX_IS_NEWER = f"sleep 0.05; touch {INDEX}"
+FILE_IS_AS_NEW = f"touch -r word.swap {INDEX}"
+FILE_IS_CHANGED = f"printf 'Jello\\n' > word.swap; {INDEX_IS_NEWER}"
+
+
+class Lost(NamedTuple):
+    config: AgentConfig
+    worktree: Path
+    tip: str
+
+    def restore(self, **kwargs) -> dict:
+        return restore_owned_task_worktree(self.config, expected_tip=self.tip, **kwargs)
+
+    def error(self) -> str:
+        """Both steps; what the second one says, or nothing when it is verified."""
+        receipt = self.restore()["receipt_sha256"]
+        try:
+            done = self.restore(apply=True, receipt_sha256=receipt)
+        except WorktreePolicyError as exc:
+            return str(exc)
+        return "" if done["verified"] is True else "not verified, and nobody said so"
+
+
+@pytest.fixture
+def lost(filtered, tmp_path) -> Lost:
+    """The worktree of an agent that is gone."""
     config = AgentConfig(name="filter-test", workdir=str(filtered.repo))
     enforce_task_worktree_policy(config)
     plan = config._worktree_plan
     config.workdir = str(filtered.repo)
-    _git(filtered.repo, "worktree", "remove", plan.resolved_workdir)
+    _git(filtered.repo, "status")
+    _git(filtered.repo, "worktree", "remove", "--force", plan.resolved_workdir)
     tip = _git(filtered.repo, "rev-parse", plan.branch)
-    seen = restore_owned_task_worktree(config, expected_tip=tip)
+    return Lost(config, Path(plan.resolved_workdir), tip)
+
+
+def _after_checkout(repo: Path, line: str) -> None:
+    hooks = repo.parent / "hooks"
+    hooks.mkdir()
+    (hooks / "post-checkout").write_text(f"#!/bin/sh\n{line}\n", encoding="utf-8")
+    (hooks / "post-checkout").chmod(0o755)
+    _git(repo, "config", "core.hooksPath", str(hooks))
+
+
+def test_restore_is_verified_when_the_index_is_newer(filtered, lost):
+    # Arrange
+    _after_checkout(filtered.repo, INDEX_IS_NEWER)
     # Act
-    done = restore_owned_task_worktree(
-        config, expected_tip=tip, apply=True, receipt_sha256=seen["receipt_sha256"]
-    )
+    error = lost.error()
     # Assert
-    assert done["verified"] is True
+    assert error == ""
+
+
+@pytest.mark.parametrize("line", [FILE_IS_AS_NEW, FILE_IS_CHANGED])
+def test_restore_with_an_unknown_file_is_not_verified(filtered, lost, line):
+    # Arrange
+    _after_checkout(filtered.repo, line)
+    # Act
+    error = lost.error()
+    # Assert
+    wanted = [
+        "not verified",
+        "nothing was deleted",
+        str(lost.worktree / "word.swap"),
+        "without running filter 'swap'",
+        f"`git -C {lost.worktree} status`",
+        f"`sac agents restore-worktree filter-test --expected-tip {lost.tip}`",
+    ]
+    assert [part for part in wanted if part not in error] == []
+
+
+def test_restore_that_is_not_verified_keeps_the_folder(filtered, lost):
+    # Arrange
+    _after_checkout(filtered.repo, FILE_IS_CHANGED)
+    # Act
+    lost.error()
+    # Assert
+    assert (lost.worktree / "word.swap").read_text(encoding="utf-8") == "Jello\n"
+
+
+def test_way_out_after_a_restore_ends_in_a_start(filtered, lost):
+    # Arrange
+    _after_checkout(filtered.repo, FILE_IS_AS_NEW)
+    lost.error()
+    # Act: what the message says
+    _git(lost.worktree, "status")
+    approved = lost.error()
+    started = _start(filtered)
+    # Assert
+    assert (approved, started) == ("", "")
+
+
+@pytest.mark.parametrize(
+    "line, named", [(INDEX_IS_NEWER, False), (FILE_IS_AS_NEW, True)]
+)
+def test_receipt_of_a_present_folder_names_the_unknown_file(
+    filtered, lost, line, named
+):
+    # Arrange
+    _after_checkout(filtered.repo, line)
+    lost.error()
+    # Act
+    said = lost.restore()["not_covered"]["cannot_tell"]
+    # Assert
+    assert ("word.swap" in (said or "")) is named
+
+
+def test_unknown_file_is_never_read_as_clean(filtered):
+    # Arrange: the one change that is seen does not count for this caller
+    _touch(filtered.repo / "word.swap")
+    (filtered.repo / "new.txt").write_text("x", encoding="utf-8")
+    found = open_changes(filtered.repo, timeout_s=10)
+    # Act
+    # Assert
+    with pytest.raises(CannotTell, match="word.swap"):
+        found.changes(ignoring=("?? new.txt",))
+
+
+def test_all_unknown_files_are_named(filtered):
+    # Arrange
+    _touch(filtered.repo / "word.swap")
+    _touch(filtered.repo / "data.big")
+    # Act
+    error = _start(filtered)
+    # Assert
+    assert "word.swap" in error and "data.big" in error
 
 
 # Every combination of driver and state, beside what git says with and without the
@@ -408,7 +522,7 @@ def test_every_combination(filtered, name, state, git, without, sac):
     # Assert: git itself comes last, because it renews the index
     emptied = read_git(repo, "status", "--porcelain=v1", timeout_s=10).stdout.decode()
     plain = _git(repo, "--no-optional-locks", "status", "--porcelain=v1")
-    ours = UNKNOWN if found.unknown else MODIFIED if found.changes else CLEAN
+    ours = UNKNOWN if found.unknown else MODIFIED if found.seen else CLEAN
     says = {True: MODIFIED, False: CLEAN}
     assert (says[bool(plain)], says[bool(emptied)], ours, ran) == (
         git,
@@ -443,7 +557,7 @@ def test_filter_named_lfs_that_is_not_git_lfs(filtered, tmp_path, state, expecte
     # Act
     found = open_changes(repo, timeout_s=10)
     # Assert
-    ours = UNKNOWN if found.unknown else MODIFIED if found.changes else CLEAN
+    ours = UNKNOWN if found.unknown else MODIFIED if found.seen else CLEAN
     plain = _git(repo, "--no-optional-locks", "status", "--porcelain=v1")
     assert (plain, ours) == expected
 
@@ -494,4 +608,4 @@ def test_file_outside_the_asked_paths_is_not_judged(filtered):
     # Act
     found = open_changes(filtered.repo, "--", ".", ":(exclude)word.swap", timeout_s=10)
     # Assert
-    assert (found.changes, found.unknown) == ((), ())
+    assert (found.seen, found.unknown) == ((), ())

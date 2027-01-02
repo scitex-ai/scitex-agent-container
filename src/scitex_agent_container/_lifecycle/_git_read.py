@@ -13,8 +13,7 @@ which lets only these verbs pass:
   the filesystem monitor, which is off.
 - ``diff-index --cached``: compares a commit with the index, object name against
   object name. The checkout is not read.
-- ``status`` and ``diff``: read files whose time changed, and would send them
-  through the ``clean`` or ``process`` filter. Every filter that the settings of
+- ``status``: reads files whose time changed, and would send them through the ``clean`` or ``process`` filter. Every filter that the settings of
   that repository name is overridden with an empty one, which git treats as none.
   What git converts by itself (line endings, ``ident``) stays on, with the
   attributes of the user too: they can only name a filter, never bring one. A
@@ -46,13 +45,12 @@ _SETTINGS = (
     "diff.external=",
 )
 #: These convert line endings, which the attributes of the user can ask for.
-_WITH_USER_ATTRIBUTES = ("check-attr", "diff", "status")
+_WITH_USER_ATTRIBUTES = ("check-attr", "status")
 #: verb -> the words of which one has to follow it, or ``None`` for any.
 _VERBS = {
     "branch": ("--show-current",),
     "check-attr": ("-z",),
     "config": ("--null",),
-    "diff": None,
     "diff-index": ("--cached",),
     "ls-files": None,
     "rev-parse": None,
@@ -62,7 +60,6 @@ _VERBS = {
 }
 _NO_PROGRAMS = ("--no-ext-diff", "--no-textconv")
 _ADDED = {
-    "diff": (*_NO_PROGRAMS, "--ignore-submodules=dirty"),
     "diff-index": _NO_PROGRAMS,
     "status": ("--ignore-submodules=dirty",),
 }
@@ -138,7 +135,7 @@ def read_git(
         raise ValueError(f"git {' '.join(args[:2])} is not one of the reading verbs")
     directory = Path(directory)
     env = _environment()
-    if verb in ("status", "diff"):
+    if verb == "status":
         env = _without_filters(directory, env, timeout_s)
     args = (verb, *_ADDED.get(verb, ()), *rest)
     return _run(directory, args, env, timeout_s, stdin)

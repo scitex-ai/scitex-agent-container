@@ -139,7 +139,6 @@ def test_plain_git_starts_the_program(repo, trap, set_trap: Set):
 
 READS = [
     ("status", "--porcelain=v1"),
-    ("diff", "HEAD"),
     ("diff-index", "--cached", "--name-status", "HEAD"),
     ("ls-files", "--others", "--exclude-standard"),
     ("ls-files", "--stage"),

@@ -304,16 +304,13 @@ def _write_owner(path: Path, record: Mapping[str, Any]) -> None:
 
 def _dirty(repo: Path) -> list[str]:
     """The open changes. Raises when a file cannot be judged without its filter."""
-    status = _open_changes(repo)
-    found = [line for line in status.changes if line != "?? .worktrees/"]
+    found = list(_open_changes(repo, ignoring=("?? .worktrees/",)))
     # Each submodule has its own settings, so each one is asked by itself.
     for entry in _git(repo, "ls-files", "-z", "--stage").stdout.split("\0"):
         if entry.startswith("160000 "):
             name = entry.partition("\t")[2]
             if (repo / name / ".git").exists() and _dirty(repo / name):
                 found.append(f" m {name}")
-    if status.unknown and not found:
-        raise WorktreePolicyError(status.way_out())
     return found
 
 
