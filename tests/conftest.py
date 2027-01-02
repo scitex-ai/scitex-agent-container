@@ -104,14 +104,21 @@ def ssh_finds_nobody(tmp_path, env_save_restore):  # noqa: F811
     env_save_restore.set("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
 
 
-@pytest.fixture(autouse=True, scope="session")
-def tmux_server_of_the_tests() -> Iterator[Path]:
-    """Every tmux that a test starts runs on a server of this process alone.
+# The default tmux server holds the sessions of the person who runs the suite,
+# for example running agents. TMUX goes as well: inside a tmux window it names
+# that server and wins over TMUX_TMPDIR. This folder serves collection and the
+# fixtures of a module; each test gets one of its own below. It must exist: tmux
+# goes back to /tmp when TMUX_TMPDIR names a folder that is not there.
+os.environ.pop("TMUX", None)
+os.environ["TMUX_TMPDIR"] = str(_EMPTY_HOME)
 
-    The default server holds the sessions of the person who runs the suite, for
-    example running agents. ``TMUX`` goes as well: inside a tmux window it names
-    that server and wins over ``TMUX_TMPDIR``. The folder lies directly below
-    /tmp, because the path of a socket has at most about 100 characters.
+
+@pytest.fixture(autouse=True)
+def tmux_server_of_the_tests() -> Iterator[Path]:
+    """Every tmux that a test starts runs on a server of this test alone.
+
+    The folder lies directly below /tmp, because the path of a socket has at
+    most about 100 characters.
     """
     kept = {name: os.environ.pop(name, None) for name in ("TMUX", "TMUX_TMPDIR")}
     folder = Path(tempfile.mkdtemp(prefix="sac-tmux-", dir="/tmp"))
