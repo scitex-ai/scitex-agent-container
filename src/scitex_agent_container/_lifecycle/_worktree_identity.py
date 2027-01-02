@@ -133,9 +133,11 @@ def rewritten_since_creation(admin_dir: Path, worktree: Path) -> bool:
     """Whether the ``.git`` file of the checkout is not the one of the creation.
 
     ``git worktree add`` writes that file and right after it ``commondir`` in its
-    own folder, and never touches either again. Only a repair, or a hand, writes
-    ``.git`` anew, and then it is the younger one. The time of the last change of
-    the inode is compared, because ``touch`` and ``mv`` cannot set that back.
+    own folder. Only a repair, a hand or, with newer git (2.56, not 2.43), a
+    ``git worktree move`` writes ``.git`` anew, and then it is the younger one. Such
+    a move cannot be told from a repair, so it needs the approval too. The time of
+    the last change of the inode is compared, because ``touch`` and ``mv`` cannot
+    set that back.
     """
     try:
         link = (worktree / ".git").lstat()

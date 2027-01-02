@@ -787,18 +787,39 @@ def test_replacement_of_a_worktree_named_by_the_spec_is_refused(replaced_explici
     assert f"sac agents restore-worktree {AGENT}" in error
 
 
-def test_old_record_of_a_worktree_named_by_the_spec_starts(repo):
-    # Arrange: git's name of it differs from the folder, as after a move
-    linked = repo / ".worktrees" / "named"
-    _git(repo, "worktree", "add", "-q", "-b", "fix/one", str(repo / ".worktrees/old"))
-    _git(repo, "worktree", "move", str(repo / ".worktrees/old"), str(linked))
+@pytest.fixture
+def moved(repo) -> Path:
+    """A worktree with an old record, whose name in git differs from its folder.
+
+    Moved by hand in the way of git 2.43, which writes its own record only. Git
+    2.56 writes the ``.git`` file of the checkout anew as well.
+    """
+    first, linked = repo / ".worktrees" / "old", repo / ".worktrees" / "named"
+    _git(repo, "worktree", "add", "-q", "-b", "fix/one", str(first))
+    record = _admin(first) / "gitdir"
+    first.rename(linked)
+    record.write_text(f"{linked}/.git\n", encoding="utf-8")
     plan = _start(linked)._worktree_plan
     _make_old_record(Made(repo, linked, Path(plan.owner_file), plan.branch))
     (linked / "work.txt").write_text("unfinished\n", encoding="utf-8")
+    return linked
+
+
+def test_old_record_of_a_worktree_moved_by_older_git_starts(moved):
+    # Arrange
     # Act
-    error = _start_error(linked)
+    error = _start_error(moved)
     # Assert
     assert error == ""
+
+
+def test_old_record_of_a_worktree_moved_by_newer_git_needs_the_approval(moved):
+    # Arrange: the same words again; nobody can tell that from a repair
+    (moved / ".git").write_bytes((moved / ".git").read_bytes())
+    # Act
+    error = _start_error(moved)
+    # Assert
+    assert f"sac agents restore-worktree {AGENT}" in error
 
 
 def test_old_record_of_a_named_worktree_refuses_a_repaired_folder(repo, tmp_path):

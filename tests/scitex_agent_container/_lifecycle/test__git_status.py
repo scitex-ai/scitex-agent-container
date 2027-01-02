@@ -62,6 +62,14 @@ def filtered(tmp_path: Path) -> Iterator[Filtered]:
         encoding="utf-8",
     )
     program.chmod(0o755)
+    wanted = {
+        "SCITEX_AGENT_CONTAINER_RUNTIME_DIR": str(tmp_path / "runtime"),
+        # A machine with git-lfs can name its program in git's system settings, as
+        # the runners of GitHub do. It would run instead of the one from here.
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    previous = {key: os.environ.get(key) for key in wanted}
+    os.environ.update(wanted)
     _git(repo, "init", "-q", "-b", "develop")
     for name, value in [
         ("user.name", "Test"),
@@ -89,18 +97,16 @@ def filtered(tmp_path: Path) -> Iterator[Filtered]:
     for name in ("stamp.id", "lines.crlf"):  # now in the form of the checkout
         (repo / name).unlink()
         _git(repo, "checkout", "-q", "--", name)
-    key = "SCITEX_AGENT_CONTAINER_RUNTIME_DIR"
-    previous = os.environ.get(key)
-    os.environ[key] = str(tmp_path / "runtime")
     _settle(repo)
     marker.unlink()
     try:
         yield Filtered(repo, marker)
     finally:
-        if previous is None:
-            os.environ.pop(key, None)
-        else:
-            os.environ[key] = previous
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
 
 def _settle(repo: Path) -> None:

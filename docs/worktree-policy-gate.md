@@ -71,7 +71,8 @@ the next start then asks for the approval below.
 
 A record from before the token gets it once, at the next start, if git's files
 prove the worktree: its name, a log that begins on the branch SAC made, and a
-`.git` file that nobody wrote again since the creation. Otherwise the start is
+`.git` file that nobody wrote again since the creation (newer versions of git also
+write it in `git worktree move`). Otherwise the start is
 refused, and a person or the operating agent approves the folder:
 
 ```
