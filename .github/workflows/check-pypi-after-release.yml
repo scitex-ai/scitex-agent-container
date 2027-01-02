@@ -9,50 +9,41 @@ on:
   workflow_run:
     workflows: [release]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to look for on PyPI, such as v1.2.3
+        required: true
 
 permissions: {}
 
 jobs:
   served:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","Linux","X64","scitex-ci"]') }}
     timeout-minutes: 10
     steps:
       - name: PyPI serves the version
         env:
-          # The tag after a push of a tag; the branch when the release was started by hand.
-          REF: ${{ github.event.workflow_run.head_branch }}
-          # A release started by hand does not pass its tag on. The run itself made the GitHub
-          # release, so the releases published while it ran are the ones to look for.
-          SINCE: ${{ github.event.workflow_run.run_started_at }}
-          UNTIL: ${{ github.event.workflow_run.updated_at }}
+          # The tag after a push of a tag. A release started by hand shows its branch here and
+          # passes its tag on nowhere: then this is red and says how to look for the exact tag.
+          REF: ${{ inputs.tag || github.event.workflow_run.head_branch }}
           REPO: ${{ github.repository }}
-          GITHUB: https://api.github.com
           PYPI: https://pypi.org
           TRIES: '30'
           PAUSE: '10'
         run: |
           set -uo pipefail
           form='^v[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$'
-          refs=$REF
           if ! [[ "$REF" =~ $form ]]; then
-            refs=$(curl -sSf --max-time 20 "$GITHUB/repos/$REPO/releases?per_page=100" | python3 -I -c '
-          import json, sys
-          since, until = sys.argv[1:]
-          assert since and until
-          print(*(r["tag_name"] for r in json.load(sys.stdin) if since <= (r["published_at"] or "") <= until), sep="\n")
-          ' "$SINCE" "$UNTIL") || { echo "::error::the releases of this run cannot be read"; exit 1; }
+            echo "::error::$REF is not a version. After a release by hand: gh workflow run check-pypi-after-release.yml -f tag=vX.Y.Z"
+            exit 1
           fi
-          [ -n "$refs" ] || { echo "::error::this run published no release, so no version is known"; exit 1; }
-          for ref in $refs; do
-            [[ "$ref" =~ $form ]] || { echo "::error::$ref is not a version"; exit 1; }
-            url="$PYPI/pypi/${REPO#*/}/${ref#v}/json"
-            served=
-            for _ in $(seq "$TRIES"); do
-              # A version without files answers as well; each file has one "packagetype".
-              answer=$(curl -sSf --max-time 20 "$url") && [[ "$answer" == *'"packagetype"'* ]] && { served=yes; break; }
-              sleep "$PAUSE"
-            done
-            [ -n "$served" ] || { echo "::error::PyPI does not serve $ref, although the release was green"; exit 1; }
-            echo "PyPI serves $ref"
+          url="$PYPI/pypi/${REPO#*/}/${REF#v}/json"
+          for _ in $(seq "$TRIES"); do
+            # A version without files answers as well; each file has one "packagetype".
+            answer=$(curl -sSf --max-time 20 "$url") && [[ "$answer" == *'"packagetype"'* ]] && { echo "PyPI serves $REF"; exit 0; }
+            sleep "$PAUSE"
           done
+          echo "::error::PyPI does not serve $REF, although the release was green"
+          exit 1
