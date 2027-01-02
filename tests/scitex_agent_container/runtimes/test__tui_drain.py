@@ -311,3 +311,57 @@ def test_input_wait_sends_no_key_when_native_review_blocks(frames):
     _refused_input_wait(pane)
     # Assert
     assert pane.sent == []
+
+
+# ---------------------------------------------------------------------------
+# A resumed Codex conversation that ended at the usage limit of an account
+# ---------------------------------------------------------------------------
+
+_OLD_LIMIT = (
+    _BANNER
+    + "\u203a go on with your work\n\n"
+    + "\u25a0 You\u2019ve hit your usage limit. Visit https://chatgpt.com/ to\n"
+    + "purchase more credits or try again at Jan 8th, 2027 1:12 AM.\n\n"
+    + "\u203a Ask Codex to do anything\n"
+    + "  GPT-6.2 Sol medium \u00b7 /work\n"
+)
+
+
+class _ResumedPane(_ScriptedPane):
+    """The repainted conversation; Ctrl+L leaves ``after`` on the screen."""
+
+    def __init__(self, after: str) -> None:
+        super().__init__([_OLD_LIMIT])
+        self._after = after
+
+    def send(self, key: str) -> None:
+        super().send(key)
+        if key == "C-l":
+            self._frames, self._idx = [self._after], 0
+
+
+@pytest.mark.parametrize(
+    ("after", "expected"),
+    [
+        pytest.param(_BANNER, (True, ["C-l"]), id="it-was-the-old-account"),
+        pytest.param(_OLD_LIMIT, (False, ["C-l"]), id="it-comes-back"),
+    ],
+)
+def test_a_repainted_usage_limit_is_cleared_once_at_the_start(after, expected):
+    # Arrange
+    pane = _ResumedPane(after)
+    # Act
+    result = drain_modals_until_ready(
+        "s",
+        capture_fn=pane.capture,
+        send_keys_fn=pane.send,
+        exists_fn=pane.exists,
+        timeout_s=100,
+        poll_s=0,
+        settle_quiet_s=1,
+        settle_max_s=10,
+        sleep_fn=_noop_sleep,
+        time_fn=iter(range(200)).__next__,
+    )
+    # Assert
+    assert (result, pane.sent) == expected
