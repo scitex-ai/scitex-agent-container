@@ -47,6 +47,8 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Fixed
 
+- A Codex agent that moves to another account starts. Its resumed conversation shows the old
+  account's usage limit once more, and sac took that for a limit that holds now.
 - **Taking over a conversation from Claude Code to Codex.** When a conversation had thinking in
   it, the service sometimes refused to continue it (`unsupported_persisted_item_context`).
   Thinking is now carried over as text that is marked as a thought; empty thinking is left
