@@ -1,7 +1,8 @@
-"""The release workflow treats the typed version as data, never as shell text.
+"""The release workflow treats the typed tag as data, never as shell text.
 
-GitHub pastes ``${{ ... }}`` into a ``run`` script before bash reads it. The test
-does the same paste, then runs the real "Resolve version" step with bash.
+GitHub pastes ``${{ ... }}`` into a ``run`` script before bash reads it. So no
+script may hold one, and the step that checks the form of the tag gets it from
+the environment. The test runs that step with bash.
 """
 
 from __future__ import annotations
@@ -17,73 +18,56 @@ WORKFLOW = (
     Path(__file__).resolve().parents[2]
     / ".github/workflows/pypi-publish-and-github-release-on-tag.yml"
 )
+JOBS = yaml.safe_load(WORKFLOW.read_text())["jobs"]
 
 
-def _resolve(tmp_path: Path, *, event: str, typed: str = "", ref: str = ""):
-    """Run the step; return (exit code, step output, files it left behind)."""
-    steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["build"]["steps"]
-    step = next(item for item in steps if item.get("id") == "ver")
-
-    def paste(text: str) -> str:
-        return text.replace("${{ github.event_name }}", event).replace(
-            "${{ inputs.version }}", typed
-        )
-
-    output = tmp_path / "output"
-    output.touch()
-    work = tmp_path / "work"
-    work.mkdir()
-    env = {key: paste(value) for key, value in step.get("env", {}).items()}
+def _check_form(tmp_path: Path, tag: str) -> tuple[int, list[str]]:
+    """Run the first step of ``prove``: its exit code, files it left behind."""
     result = subprocess.run(
-        ["bash", "-e", "-c", paste(step["run"])],
-        cwd=work,
-        env={
-            "PATH": os.environ["PATH"],
-            "GITHUB_OUTPUT": str(output),
-            "GITHUB_REF": ref,
-            **env,
-        },
+        ["bash", "-e", "-c", JOBS["prove"]["steps"][0]["run"]],
+        cwd=tmp_path,
+        env={"PATH": os.environ["PATH"], "TAG": tag},
         capture_output=True,
-        text=True,
         timeout=30,
     )
-    return result.returncode, output.read_text(), os.listdir(work)
+    return result.returncode, os.listdir(tmp_path)
+
+
+def test_no_script_has_a_value_pasted_into_it():
+    # Arrange
+    steps = [(name, step) for name, job in JOBS.items() for step in job["steps"]]
+    # Act
+    pasted = [name for name, step in steps if "${{" in step.get("run", "")]
+    # Assert
+    assert pasted == []
 
 
 def test_typed_shell_text_is_not_run(tmp_path):
     # Arrange
     typed = 'v1.2.3"; touch injected; "'
     # Act
-    _code, _output, files = _resolve(tmp_path, event="workflow_dispatch", typed=typed)
+    _code, files = _check_form(tmp_path, typed)
     # Assert
     assert files == []
 
 
 @pytest.mark.parametrize(
-    "typed", ["", "1.2.3", "v1.2", "v1.2.3rc1", "v01.2.3", "v1.2.3\nversion=v9.9.9"]
+    "typed", ["", "1.2.3", "v1.2", "v1.2.3-x", "v1.2.3\nversion=v9.9.9"]
 )
 def test_typed_text_that_is_no_release_tag_is_refused(tmp_path, typed):
     # Arrange
-    event = "workflow_dispatch"
+    folder = tmp_path
     # Act
-    code, output, _files = _resolve(tmp_path, event=event, typed=typed)
+    code, _files = _check_form(folder, typed)
     # Assert
-    assert (code != 0, output) == (True, "")
+    assert code != 0
 
 
-def test_typed_release_tag_is_accepted(tmp_path):
+@pytest.mark.parametrize("tag", ["v0.49.0", "v0.49.0rc1"])
+def test_release_tag_is_accepted(tmp_path, tag):
     # Arrange
-    typed = "v0.48.0"
+    folder = tmp_path
     # Act
-    code, output, _files = _resolve(tmp_path, event="workflow_dispatch", typed=typed)
+    code, _files = _check_form(folder, tag)
     # Assert
-    assert (code, output) == (0, "version=v0.48.0\n")
-
-
-def test_pushed_release_tag_is_accepted(tmp_path):
-    # Arrange
-    ref = "refs/tags/v0.48.0"
-    # Act
-    code, output, _files = _resolve(tmp_path, event="push", ref=ref)
-    # Assert
-    assert (code, output) == (0, "version=v0.48.0\n")
+    assert code == 0

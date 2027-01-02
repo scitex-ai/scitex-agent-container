@@ -10,8 +10,9 @@ from scitex_agent_container._activity._view import arrange
 NOW = 1_700_000_000.0
 
 
-def view(*agents: Agent, idle_after: float = 10, **more):
-    return arrange(Activity(NOW, list(agents), **more), idle_after=idle_after)
+def view(*agents: Agent, idle_after: float = 10, resting=(), **more):
+    activity = Activity(NOW, list(agents), **more)
+    return arrange(activity, idle_after=idle_after, resting=resting)
 
 
 @pytest.mark.parametrize(
@@ -46,6 +47,32 @@ def test_questions_first_then_who_stands_still_then_the_rest_by_name():
     seen = view(*agents)
     # Assert
     assert [row.agent.name for row in seen.rows] == ["z", "a", "b", "c", "d"]
+
+
+@pytest.mark.parametrize(
+    ("state", "shown"),
+    [("idle", "resting"), ("question", "question"), ("working", "working")],
+)
+def test_only_an_idle_agent_rests(state, shown):
+    # Arrange
+    agent = Agent("a", "host-a", state=state, note="usage limit", idle_minutes=90)
+    # Act
+    seen = view(agent, resting=["a"])
+    # Assert
+    assert [row.state for row in seen.rows] == [shown]
+
+
+def test_who_rests_comes_last():
+    # Arrange
+    agents = [
+        Agent("a", "host-a", state="idle", idle_minutes=90),
+        Agent("b", "host-a", state="working"),
+        Agent("c", "host-a", state="idle", idle_minutes=20),
+    ]
+    # Act
+    seen = view(*agents, resting=["a"])
+    # Assert
+    assert [row.agent.name for row in seen.rows] == ["c", "b", "a"]
 
 
 def test_old_agents_fold_into_one_line_per_host():

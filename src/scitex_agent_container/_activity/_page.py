@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import html
 from collections import Counter
+from collections.abc import Collection
 from datetime import tzinfo
 
 from . import _show as show
 from ._fleet import Activity
 from ._state import IDLE, QUESTION, UNKNOWN, WORKING
-from ._view import DONE, IDLE_AFTER_MIN, Host, Quota, Row, arrange
+from ._view import DONE, IDLE_AFTER_MIN, RESTING, Host, Quota, Row, arrange
 from ._words import WORDS
 
 #: Percent left at which a bar turns amber, then red.
 _LOW, _EMPTY = 25, 10
-_COUNTED = (QUESTION, IDLE, WORKING, DONE, UNKNOWN)
+_COUNTED = (QUESTION, IDLE, WORKING, DONE, RESTING, UNKNOWN)
 _STYLE = """
 :root{color-scheme:light dark;--ink:#1e293b;--sub:#5b6878;--page:#f8fafc;--card:#fff;--rule:#e2e8f0;--band:#dbe2ea;
 --question:#dc2626;--idle:#b45309;--working:#15803d;--full:#2f6f9f;--low:#d97706;--empty:#dc2626}
@@ -77,10 +78,10 @@ def _folded(line: str, inside: list[str]) -> str:
 
 
 class _Page:
-    def __init__(self, activity, lang, tz, idle_after, labels):
+    def __init__(self, activity, lang, tz, idle_after, labels, resting):
         self.activity, self.lang, self.tz = activity, lang, tz
         self.words, self.labels = WORDS[lang], labels
-        self.view = arrange(activity, idle_after=idle_after)
+        self.view = arrange(activity, idle_after=idle_after, resting=resting)
         self.names = show.names(activity.agents, labels)
 
     def html(self) -> str:
@@ -207,9 +208,10 @@ def render_page(
     tz: tzinfo | None = None,
     idle_after: float = IDLE_AFTER_MIN,
     labels: dict[str, str] | None = None,
+    resting: Collection[str] = (),
 ) -> str:
-    """``labels`` replace the names of accounts and hosts."""
-    return _Page(activity, lang, tz, idle_after, labels or {}).html()
+    """``labels`` replace the names of accounts and hosts; ``resting`` names agents."""
+    return _Page(activity, lang, tz, idle_after, labels or {}, resting).html()
 
 
 __all__ = ["render_page"]

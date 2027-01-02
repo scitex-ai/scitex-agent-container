@@ -24,7 +24,7 @@ def _pointer(**over) -> M.EditablePointer:
     base = dict(
         path=_SITE + "/_editable_impl_pkg.pth",
         shape=M.POINTER_PTH_PATH,
-        target="/home/u/proj/pkg/src",
+        target="/home/u/code/pkg/src",
         target_exists=True,
     )
     base.update(over)

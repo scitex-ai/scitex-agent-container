@@ -56,18 +56,63 @@ Ownership is recorded at
 `~/.scitex/agent-container/runtime/<agent>/worktree-owner.json`, including the
 spec, session/resume, and incarnation identity. A subsequent incarnation of
 the same agent reuses the owned worktree, including unfinished changes, and
-refreshes the runtime identity in that record. In a worktree that `spec.workdir`
-names, the agent may have changed to another topic branch since the last start:
-SAC accepts it and records the new branch. Agent, repository and worktree must
-still match, and protected branches are refused as before.
+refreshes the runtime identity in that record. The agent may have changed to
+another topic branch since the last start, in a worktree that SAC made as well
+as in one that `spec.workdir` names: SAC starts with the worktree as it is and
+records the branch that is checked out. Agent, repository and worktree must
+still match. The record also holds a random token,
+which SAC keeps in two more places: in git's own folder for that worktree
+(`.git/worktrees/NAME/sac-worktree-id`) and in the checkout (`.sac-worktree-id`,
+hidden from `git status` by a line in `.git/info/exclude`). All three must be
+equal, so another worktree at the same path is refused, also after
+`git worktree repair`. A token file that is a link, not a plain file, holds
+something else or is tracked by git is refused. `git clean -x` deletes the token;
+the next start then asks for the approval below.
+
+A record from before the token gets it once, at the next start, if git's files
+prove the worktree: its name, a log that begins on the branch SAC made, and a
+`.git` file that nobody wrote again since the creation (newer versions of git also
+write it in `git worktree move`). Otherwise the start is
+refused, and a person or the operating agent approves the folder:
+
+```
+sac agents restore-worktree NAME --expected-tip $(git -C WORKTREE rev-parse HEAD)
+sac agents restore-worktree NAME --expected-tip COMMIT --yes --receipt-sha256 SHA
+```
+
+The first command shows branch, commit and open changes; the second approves
+exactly that. The SHA covers which folder it is (path, device, inode), the branch,
+the commit, the token, the index and the content of every tracked and untracked
+file. It is computed again right before the approval; if anything differs, nothing
+is approved and the new receipt is shown. Ignored files are counted, not covered.
+The index counts by its bytes: a `git status` in that folder between the two
+commands can write it anew, and then the new receipt is the one to approve.
+Looking starts no program that the repository names (filter, hook, monitor,
+external diff). Files that git stores in another form, as with LFS, are
+therefore always listed as changed.
+Stop the agent before you look. Both leave the files of the agent as they are.
+
+A protected branch is refused, and so is a detached HEAD, because
+commits made there belong to no branch.
 
 SAC never copies, deletes, commits, or resets existing work. It refuses a dirty
-authority checkout, an unowned dirty linked worktree, a branch/owner mismatch in a worktree SAC chose,
+authority checkout, an unowned dirty linked worktree, an owner mismatch,
 or a target whose Git identity changed. This makes migration explicit: preserve
 or move existing authority-checkout changes first, then rerun
 `sac agents explain <name>` or `sac agents start <name> --dry-run`. A clean
 authority checkout needs no manual migration; the real start provisions the
 planned worktree.
+
+The gate starts no filter of a repository. A file with a filter program, LFS
+included, is clean only while it is untouched since git last looked into it; that
+is read from the index. A touched one cannot be judged: the start is refused with
+the file, the filter and the way out, which is to run `git -C PATH status` yourself
+and start again.
+
+Git writes the files of a new checkout and then the index. The last ones can be as
+new as the index, and then nobody can tell either. A restore of such a repository
+says that it is not verified, names the files and keeps the folder. Run `git status`
+there and approve the folder with the same two commands as above.
 
 Dry-run and explain execute the same projection checks and render the authored
 workdir, planned resolved workdir, branch, action, and hashes without creating
@@ -87,7 +132,8 @@ fallback.
 dry-run operation on the agent's declared owning host. It reads the existing
 canonical runtime ownership record and asks the policy engine's
 `check-owned-restore` verb to approve only that recorded missing path and
-retained existing branch. The authored workdir must name either the recorded
+retained existing branch, which is the one SAC made. When the record names
+another branch, the receipt says so. The authored workdir must name either the recorded
 primary repository or the exact recorded checkout. The command emits JSON with
 the owner digest, primary branch/HEAD/status, retained full tip, worktree
 registration digest, policy/projection hashes, exact Git argv and receipt hash.

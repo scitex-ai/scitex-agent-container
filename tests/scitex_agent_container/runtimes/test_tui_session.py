@@ -420,16 +420,19 @@ def test_tui_runtime_start_never_stages_heartbeat_over_initial_turn(
     )
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
 def test_tui_runtime_materializes_hermes_profile_on_production_workspace_path(
-    tmp_path,
+    tmp_path, dry_run
 ) -> None:
     # Arrange
     config = AgentConfig(name="project-gui", harness="hermes", runtime="tui")
     home = tmp_path / "home"
-    calls: list[tuple[str, Path, bool]] = []
+    calls: list[tuple[str, Path, bool, bool]] = []
+    runtime = TuiSessionRuntime()
+    runtime._dry_run = dry_run
 
-    def materialize(value, *, state_dir, deploy_home):
-        calls.append((value.name, state_dir, deploy_home))
+    def materialize(value, *, state_dir, deploy_home, stage_token):
+        calls.append((value.name, state_dir, deploy_home, stage_token))
         return [home]
 
     replacements = [
@@ -439,9 +442,9 @@ def test_tui_runtime_materializes_hermes_profile_on_production_workspace_path(
     ]
     # Act
     with _replace_attributes(replacements):
-        result = TuiSessionRuntime().materialize_workspace(config)
+        result = runtime.materialize_workspace(config)
     # Assert
-    assert (result, calls) == (home, [("project-gui", tmp_path, False)])
+    assert (result, calls) == (home, [("project-gui", tmp_path, False, not dry_run)])
 
 
 def test_default_tui_argv_validates_hermes_profile_against_final_argv(tmp_path):
@@ -1019,7 +1022,7 @@ def test_tui_runtime_send_turn_skips_send_when_no_session(
 # so a tidied-up imitation would test the imitation.
 _BUSY_PANE = """\
 ● Showing recent commits on hm01-audit branch
-  ⎿  $ timeout 7 git -C /home/ywatanabe/proj/scitex-cards log --oneline -8
+  ⎿  $ timeout 7 git -C /home/developer/code/scitex-cards log --oneline -8
 ✻ Slithering… (5m 39s · ↓ 12.2k tokens)
   ⎿  Tip: Use /btw to ask a quick side question without interrupting Claude's
      current work

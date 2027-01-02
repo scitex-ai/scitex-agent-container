@@ -154,7 +154,7 @@ def _build_notification(event: dict[str, Any]) -> dict[str, Any]:
     # Operator #16: surface the sender's account + live quota fields to
     # the receiving agent so peer-side back-pressure logic (and the
     # human reader of <channel> tags) can see "this came from
-    # `ywatanabe` at 5h:19% / 7d:3% / TTL=7.7h" at a glance. Names
+    # `work` at 5h:19% / 7d:3% / TTL=7.7h" at a glance. Names
     # match the wire keys emitted by
     # ``_account.quota_cache.build_a2a_metadata``.
     for k in (
@@ -294,6 +294,7 @@ async def _serve(
     turn_url: str | None = None,
     subscribe: bool = True,
     register_node: bool = True,
+    nudge: bool = True,
 ) -> None:
     """Drive the MCP session **and** the SSE consumer over the given
     streams, keeping a handle to the session so the consumer can push.
@@ -315,7 +316,7 @@ async def _serve(
 
     import anyio
     try:
-        from mcp.server.lowlevel import Server
+        from mcp.server.lowlevel import NotificationOptions, Server
         from mcp.server.session import ServerSession
     except ImportError as exc:
         raise ImportError(
@@ -341,6 +342,9 @@ async def _serve(
                 # though send_message succeeded. This is distinct from the
                 # earlier silent-drop (the server not pushing at all).
                 server.create_initialization_options(
+                    # Send-only: ``_stdio_front`` tells of tools that an update
+                    # on disk has changed.
+                    NotificationOptions(tools_changed=not subscribe),
                     experimental_capabilities={"claude/channel": {}},
                 ),
             )
@@ -380,11 +384,13 @@ async def _serve(
         # Missing semantic ACKs are durable control-plane state, not a reason
         # to resend the original task. The worker emits only nonce reminders,
         # stops on verified ACK/terminal status, and escalates at its deadline.
-        from ._channel_nudge_worker import run_nudge_scheduler
+        nudge_task: asyncio.Task[None] | None = None
+        if nudge:
+            from ._channel_nudge_worker import run_nudge_scheduler
 
-        nudge_task = asyncio.create_task(
-            run_nudge_scheduler(agent=name, listen_url=listen_url, bearer=bearer)
-        )
+            nudge_task = asyncio.create_task(
+                run_nudge_scheduler(agent=name, listen_url=listen_url, bearer=bearer)
+            )
 
         try:
             async with anyio.create_task_group() as tg:
@@ -421,7 +427,9 @@ async def _run(
     turn_url: str | None = None,
     *,
     subscribe: bool = True,
+    background: bool = True,
 ) -> None:
+    """Serve on stdio; ``background=False`` leaves registration and nudges out."""
     try:
         from mcp.server.stdio import stdio_server
     except ImportError as exc:
@@ -439,6 +447,8 @@ async def _run(
             bearer=bearer,
             turn_url=turn_url,
             subscribe=subscribe,
+            register_node=background,
+            nudge=background,
         )
 
 
@@ -510,7 +520,12 @@ def main(
         or os.environ.get("SAC_LISTEN_BASE_URL", "http://127.0.0.1:7878")
     )
     bearer = os.environ.get("SAC_LISTEN_BEARER")
-    asyncio.run(_run(name, listen, bearer, turn_url, subscribe=not send_only))
+    if send_only:
+        from ._channel_send_only import serve_send_only
+
+        asyncio.run(serve_send_only(name, listen, bearer))
+    else:
+        asyncio.run(_run(name, listen, bearer, turn_url))
 
 
 __all__ = ["main"]

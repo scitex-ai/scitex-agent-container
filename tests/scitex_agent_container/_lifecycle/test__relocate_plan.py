@@ -39,7 +39,7 @@ from scitex_agent_container._lifecycle._relocate_preflight import (
 AGENT = "scitex-hpc"
 DST = "scitex-compute-04"
 SRC = "ywata-note-win"
-WORKDIR = "/home/ywatanabe/proj/paper-scitex-clew"
+WORKDIR = "/home/developer/code/paper-scitex-clew"
 
 TRANSPORT_FAILURE = "ProbeTransportError: could not run the probe on the host"
 

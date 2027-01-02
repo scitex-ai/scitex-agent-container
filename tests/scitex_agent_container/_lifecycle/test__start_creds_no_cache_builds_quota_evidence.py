@@ -9,7 +9,7 @@ was the one host that never tried to build it.
 
 MEASURED 2026-08-06, scitex-02 (a newly-provisioned compute node with no quota cron
 and no ``quota-cache.json``): the pick read "5h=? 7d=?", landed agent ``figrecipe``
-on ``wyusuuke-gmail-com`` at d7=100.0%, sac printed ``SUCC``, tmux was alive, the
+on ``user-example-com`` at d7=100.0%, sac printed ``SUCC``, tmux was alive, the
 TUI rendered — and every turn answered "You've hit your weekly limit". Startup
 reported success; the agent was functionally dead.
 
@@ -52,8 +52,8 @@ from scitex_agent_container.config import AgentConfig
 
 # The scitex-02 incident pair. Distinct first dash-segments, because that
 # segment is the quota cache's per-account match key (``short``).
-_EXHAUSTED = "wyusuuke-gmail-com"  # d7 = 100.0% — the account that was picked
-_HEALTHY = "ywatanabe-scitex-ai"  # d7 = 5.0% — the sibling that should have won
+_EXHAUSTED = "user-example-com"  # d7 = 100.0% — the account that was picked
+_HEALTHY = "work-example-com"  # d7 = 5.0% — the sibling that should have won
 
 # One agent name per fleet member. With every account's quota UNKNOWN the pick
 # falls to per-agent rendezvous hashing, which spreads the fleet across BOTH

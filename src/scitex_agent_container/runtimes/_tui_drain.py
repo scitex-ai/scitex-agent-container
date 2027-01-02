@@ -44,6 +44,7 @@ __all__ = [
 _MARKER = "? for shortcuts"
 _CODEX_BANNER = "OpenAI Codex (v"
 _CODEX_LOADING = "\n  Resuming session\u2026"
+_CODEX_LIMIT = "codex-usage-limit"
 
 
 def _resolve_settle(
@@ -162,6 +163,7 @@ def drain_modals_until_ready(
     log = slogging.getLogger(__name__)
     deadline = time_fn() + timeout_s
     resends: dict[str, int] = {}
+    repainted = False
     # Keep the most recent NON-empty pane: when the inner process EXITS the
     # session is torn down and ``capture_fn`` returns empty, which would
     # otherwise erase the actual exit error from every log below.
@@ -186,6 +188,26 @@ def drain_modals_until_ready(
         pane = capture_fn(name)
         if pane.strip():
             last_pane = pane
+        if not repainted and _prompts.codex_blocking_modal(pane) == _CODEX_LIMIT:
+            # Nothing was sent to this process yet, so the line comes from the
+            # resumed conversation, perhaps of another account. Ctrl+L clears
+            # the picture only. A limit that holds now shows itself again.
+            settled = wait_for_settle(
+                name,
+                capture_fn=capture_fn,
+                quiet_s=settle_quiet_s,
+                max_wait_s=settle_max_s,
+                poll_s=poll_s,
+                sleep_fn=sleep_fn,
+                time_fn=time_fn,
+            )
+            # While it settled, a question may have come in its place.
+            if _prompts.codex_blocking_modal(settled) == _CODEX_LIMIT:
+                repainted = True
+                send_keys_fn("C-l")
+                if poll_s > 0:
+                    sleep_fn(poll_s)
+            continue
         if _waits_for_a_person(log, name, pane):
             return False
         if _MARKER in pane or _prompts.is_ready(pane):
@@ -206,6 +228,8 @@ def drain_modals_until_ready(
                 sleep_fn=sleep_fn,
                 time_fn=time_fn,
             )
+            if not repainted and _prompts.codex_blocking_modal(pane) == _CODEX_LIMIT:
+                continue  # the conversation was painted after the banner
             return not _waits_for_a_person(log, name, pane)
         modal = _prompts.detect(pane)
         if modal is None:

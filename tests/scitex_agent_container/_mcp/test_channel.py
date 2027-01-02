@@ -388,9 +388,9 @@ def test_build_notification_ts_empty_when_absent():
         # + live quota as STRUCTURED metadata. The receive-side
         # _build_notification must surface those fields onto the
         # <channel meta.*> tag so the receiving agent (and the human
-        # reading the rendered tag) can see "this came from `ywatanabe`
+        # reading the rendered tag) can see "this came from `work`
         # at 5h:19% / 7d:3% / TTL=7.7h" without parsing free-form text.
-        ("account", "ywatanabe", "ywatanabe"),
+        ("account", "work", "work"),
         ("used_pct_5h", 19.0, "19.0"),
         ("used_pct_7d", 3.0, "3.0"),
         ("token_ttl_hours", 7.74, "7.74"),

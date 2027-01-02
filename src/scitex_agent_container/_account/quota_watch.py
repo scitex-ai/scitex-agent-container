@@ -75,7 +75,7 @@ def _select_next_account(
     """Pick the HEALTHY account with lowest 5h usage that isn't the current one.
 
     Health is credential-snapshot freshness AND the operator's own
-    pause decision (2026-08-26): :func:`.._creds._account_health` now
+    pause decision: :func:`.._creds._account_health` now
     also returns ``PAUSED``, which ``is_healthy`` excludes, so an
     account the operator has rested is never rotated onto. That is
     correct on its own terms — rotating onto a rested account is

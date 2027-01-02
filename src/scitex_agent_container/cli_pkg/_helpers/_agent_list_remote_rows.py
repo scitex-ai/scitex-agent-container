@@ -21,7 +21,17 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
-__all__ = ["remote_instance_rows"]
+__all__ = ["not_asked", "remote_instance_rows"]
+
+
+def not_asked(name: str, host: str) -> str:
+    """The status probe of a listing that stays on this host: asks nobody.
+
+    The row stays, with the host it was started on. Whether the agent still runs
+    there was not looked at, and "unknown" says so.
+    """
+    del name, host
+    return "unknown"
 
 
 def _default_remote_status_probe(

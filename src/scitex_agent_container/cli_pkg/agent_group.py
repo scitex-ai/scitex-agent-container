@@ -82,7 +82,7 @@ class _AgentsGroup(HelpRecursiveGroup):
                 "spawn-from-here",
             ],
         ),
-        ("Interact", ["send", "attach"]),
+        ("Interact", ["send", "attach", "send-from-folder"]),
         (
             "Inspect",
             [
@@ -99,7 +99,7 @@ class _AgentsGroup(HelpRecursiveGroup):
                 "validate-telegram",
             ],
         ),
-        ("Preflight", ["check"]),
+        ("Preflight", ["check", "validate-wake"]),
         ("Discovery", ["find", "list-roles", "show-identity"]),
         (
             "Maintenance",
@@ -210,6 +210,12 @@ _register_resume_rate_limited(agent_group)
 from ._agents_check_screens import register as _register_check_screens  # noqa: E402
 
 _register_check_screens(agent_group)
+# `send-from-folder`: a PROGRAM wakes an agent, also one in a plain tmux window that
+# sac did not start and that has no `/v1/turn`. It is for a timer; what a person or an
+# agent says to an agent goes through `send`, see below.
+from ._agents_wake import register as _register_wake  # noqa: E402
+
+_register_wake(agent_group)
 # `auth-audit` — READ-ONLY comparison of the shipped auth verdict against the
 # pane's LAYOUT. It exists because `auth-status` flags WORKING agents: a banner
 # is the last thing an agent RENDERED, not proof it is broken now, so an agent

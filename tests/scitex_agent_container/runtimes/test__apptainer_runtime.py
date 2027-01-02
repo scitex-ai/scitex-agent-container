@@ -1490,6 +1490,22 @@ def test_start_raises_explanatory_runtime_error_when_apptainer_binary_missing(
         _call()
 
 
+@pytest.mark.parametrize(
+    "limit", [{"launch_guard": "/opt/guard"}, {"memory_max": "2G"}]
+)
+def test_start_refuses_a_limit_that_this_runtime_does_not_apply(
+    state_root: Path, tmp_path: Path, limit: dict
+) -> None:
+    # Arrange: an engine chosen at the start can change what the definition said
+    rt = ApptainerContainerRuntime()
+    cfg = _config(tmp_path / "wd", apptainer=ApptainerSpec(**limit))
+    # Act
+    refusal = pytest.raises(RuntimeError, match="would start without it")
+    # Assert
+    with refusal:
+        rt.start(cfg, dry_run=True)
+
+
 def test_start_error_message_names_nested_apptainer_escape_hint(
     state_root: Path, tmp_path: Path, no_apptainer_on_path: Path
 ) -> None:

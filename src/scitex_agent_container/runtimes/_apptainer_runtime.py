@@ -52,6 +52,7 @@ from ._apptainer_build import (  # noqa: F401
     _read_listen_bearer,
     _safe_image_tag,
 )
+from ._apptainer_build import preview_sif as _preview_sif
 from ._apptainer_build import resolve_sif as _resolve_sif
 
 # Task #21 split — argv assembly + module-level constants extracted to
@@ -110,8 +111,9 @@ class ApptainerContainerRuntime(RuntimeBase):
         config: AgentConfig,
         *,
         state_dir: Path,
-        sif_path: Path,
+        sif_path: Path | str,
         runner_argv: list[str] | None = None,
+        write_secrets: bool = True,
     ) -> list[str]:
         """Render the ``apptainer exec`` argv.
 
@@ -127,6 +129,7 @@ class ApptainerContainerRuntime(RuntimeBase):
             sif_path=sif_path,
             runner_argv=runner_argv,
             one_shot=getattr(self, "_one_shot", False),
+            write_secrets=write_secrets,
         )
 
     # ------------------------------------------------------------------
@@ -156,6 +159,10 @@ class ApptainerContainerRuntime(RuntimeBase):
         self._resolved_sif_path = resolved
         return resolved
 
+    def preview_sif(self, config: AgentConfig) -> Path | str | None:
+        """What ``resolve_sif`` would use, for a command that starts nothing."""
+        return _preview_sif(config, self._image_cache_dir(config))
+
     def resolved_image_identity(self) -> dict[str, str] | None:
         """Exact immutable artifact selected for this runtime's last launch."""
         path = getattr(self, "_resolved_sif_path", None)
@@ -184,6 +191,25 @@ class ApptainerContainerRuntime(RuntimeBase):
         one_shot: bool = False,
     ) -> bool:
         del no_preflight
+        from .._sandbox import (
+            admit_sealed_run,
+            runs_in_memory,
+            show_in_memory_run,
+        )
+
+        admit_sealed_run(config, state_dir=None if dry_run else self._state_dir(config))
+        if dry_run and runs_in_memory(config):
+            return show_in_memory_run(config)
+        from ._memory_scope import stated_limits
+
+        # The definition is refused when it is loaded; this holds for a harness
+        # that was chosen after that.
+        for limit in stated_limits(config):
+            raise RuntimeError(
+                f"{config.name}: spec.apptainer.{limit} is applied only by the "
+                "interactive runtime (runtime: tui); this agent would start "
+                "without it"
+            )
         self._one_shot = one_shot
         if shutil.which("apptainer") is None and not dry_run:
             # Fail loud (clew handoff 2026-05-31 P1): the silent
@@ -209,15 +235,8 @@ class ApptainerContainerRuntime(RuntimeBase):
         state_dir = self._state_dir(config)
         state_dir.mkdir(parents=True, exist_ok=True)
 
-        # Dry-run on a host without apptainer must still resolve a
-        # local ``.sif`` path so the argv-emit completes — the class
-        # wrapper short-circuits on missing apptainer, so bypass it.
-        if dry_run and shutil.which("apptainer") is None:
-            cache_dir = self._image_cache_dir(config)
-            cache_dir.mkdir(parents=True, exist_ok=True)
-            sif_path = _resolve_sif(config, cache_dir)
-        else:
-            sif_path = self.resolve_sif(config)
+        # A dry run only looks: no build, no pull, and no apptainer needed.
+        sif_path = self.preview_sif(config) if dry_run else self.resolve_sif(config)
         if sif_path is None:
             return False
 
@@ -232,7 +251,12 @@ class ApptainerContainerRuntime(RuntimeBase):
                 )
                 return False
 
-        argv = self.build_run_argv(config, state_dir=state_dir, sif_path=sif_path)
+        argv = self.build_run_argv(
+            config,
+            state_dir=state_dir,
+            sif_path=sif_path,
+            write_secrets=not dry_run,
+        )
         if dry_run:
             _write_redacted_argv(state_dir / "apptainer_run.argv.txt", argv)
             return True

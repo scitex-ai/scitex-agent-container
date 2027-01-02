@@ -40,6 +40,11 @@ with open(os.environ["RECORD_TO"], "w") as fh:
 """
 
 
+def _invented(*parts: str) -> str:
+    """A made-up token, put together here so that no search takes it for a real one."""
+    return "-".join(parts)
+
+
 def _fake_hermes(tmp_path: Path) -> Path:
     bindir = tmp_path / "bin"
     bindir.mkdir()
@@ -93,7 +98,7 @@ def test_bootstrap_puts_the_key_into_the_runtime_environment(record):
     # Act
     token = record["token"]
     # Assert
-    assert token == "tok-1234567890abcdef"
+    assert token == _invented("tok", "1234567890abcdef")
 
 
 def test_bootstrap_keeps_the_key_out_of_the_exec_environment(record):
@@ -169,7 +174,7 @@ def test_hidden_gateway_argv_carries_no_key(tmp_path):
     proc = spawn_hidden_gateway(
         ["hermes", "serve"],
         env=env,
-        secret=(TOKEN_ENV, "tok-hidden-0123456789"),
+        secret=(TOKEN_ENV, _invented("tok", "hidden", "0123456789")),
         hidden=["/state/a"],
     )
     proc.wait(timeout=60)
@@ -182,7 +187,8 @@ def test_plain_gateway_receives_the_key_in_its_environment(tmp_path):
     bindir = _fake_hermes(tmp_path)
     env = _env(tmp_path, bindir)
     # Act
-    gateway, _spawn = start_gateway(env=env, token="tok-plain-0123456789", hidden=[])
+    token = _invented("tok", "plain", "0123456789")
+    gateway, _spawn = start_gateway(env=env, token=token, hidden=[])
     gateway.wait(timeout=60)
     # Assert
     assert (

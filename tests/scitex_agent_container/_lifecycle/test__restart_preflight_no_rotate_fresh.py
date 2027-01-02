@@ -61,8 +61,9 @@ class _RecordingOpener:
         )
 
 
-def _write_credential(path: Path, *, ttl_seconds: float) -> Path:
+def _write_credential(folder: Path, *, ttl_seconds: float) -> Path:
     """Write a REAL credential file whose token expires in ``ttl_seconds``."""
+    path = folder / ".credentials.json"
     expires_at_ms = int((time.time() + ttl_seconds) * 1000)
     path.write_text(
         json.dumps(
@@ -80,9 +81,7 @@ def _write_credential(path: Path, *, ttl_seconds: float) -> Path:
 
 def _probe_fresh(tmp_path: Path) -> tuple[tuple, _RecordingOpener]:
     """Probe a comfortably-fresh credential; return (result, opener)."""
-    cred = _write_credential(
-        tmp_path / ".credentials.json", ttl_seconds=_PROBE_MIN_TTL_S + 3600
-    )
+    cred = _write_credential(tmp_path, ttl_seconds=_PROBE_MIN_TTL_S + 3600)
     opener = _RecordingOpener()
     return probe_credential_usable(cred, opener=opener), opener
 
@@ -90,9 +89,7 @@ def _probe_fresh(tmp_path: Path) -> tuple[tuple, _RecordingOpener]:
 def test_fresh_token_probe_never_attempts_a_refresh(tmp_path: Path) -> None:
     """THE load-bearing test: a fresh token must not be rotated to check it."""
     # Arrange
-    cred = _write_credential(
-        tmp_path / ".credentials.json", ttl_seconds=_PROBE_MIN_TTL_S + 3600
-    )
+    cred = _write_credential(tmp_path, ttl_seconds=_PROBE_MIN_TTL_S + 3600)
     opener = _RecordingOpener()
 
     # Act
@@ -136,9 +133,7 @@ def test_fresh_token_file_is_left_byte_identical(tmp_path: Path) -> None:
     """A rewrite IS a rotation — independent evidence, even if a future
     refresh path were to bypass the opener seam."""
     # Arrange
-    cred = _write_credential(
-        tmp_path / ".credentials.json", ttl_seconds=_PROBE_MIN_TTL_S + 7200
-    )
+    cred = _write_credential(tmp_path, ttl_seconds=_PROBE_MIN_TTL_S + 7200)
     before = cred.read_bytes()
 
     # Act
@@ -152,9 +147,7 @@ def test_near_expiry_token_is_still_probed(tmp_path: Path) -> None:
     """The guard must not disable the check entirely: below the threshold a
     refresh is due anyway (the host timer would do it), so the probe RUNS."""
     # Arrange
-    cred = _write_credential(
-        tmp_path / ".credentials.json", ttl_seconds=_PROBE_MIN_TTL_S - 600
-    )
+    cred = _write_credential(tmp_path, ttl_seconds=_PROBE_MIN_TTL_S - 600)
     opener = _RecordingOpener()
 
     # Act

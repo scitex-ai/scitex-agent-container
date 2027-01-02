@@ -151,14 +151,19 @@ def promote_codex_activity(
     birth_reader: Callable | None = None,
     now_fn: Callable[[], float] = time.time,
     proc_root: Path = Path("/proc"),
+    processes: tuple | None = None,
+    activity_reader: Callable[..., CodexActivityObservation] = read_codex_activity,
 ) -> CodexActivityObservation:
     """Publish only while canonical owner, root thread and file remain bound.
 
     The existing instance and birth-certificate package readers provide store
     authority. Native inherited environment values are not instance selectors.
     Missing/racing evidence raises and leaves the preceding heartbeat intact.
+    ``processes`` and ``activity_reader`` are for who asks about many agents:
+    see ``bind_codex_runtime`` and ``CodexActivityFollower``.
     """
     from .._runners._session_state import read_heartbeat, read_instance_id
+    from .._runners._tmux._process_group import has_new_parents, renewed_processes
     from .._state.authoritative_heartbeat import read_card_lease
 
     if instance_reader is None:
@@ -178,6 +183,7 @@ def promote_codex_activity(
         agent_name=agent_name,
         host=host,
         proc_root=proc_root,
+        processes=processes,
     )
     identity = _launch_identity(
         birth_reader(instance_id),
@@ -185,7 +191,7 @@ def promote_codex_activity(
         agent_name=agent_name,
         host=host,
     )
-    observed = read_codex_activity(
+    observed = activity_reader(
         binding.rollout_path,
         expected_thread_id=binding.thread_id,
         observed_at=now_fn(),
@@ -244,6 +250,32 @@ def promote_codex_activity(
     heartbeat_path = state_dir / "heartbeat.json"
     previous_bytes = heartbeat_path.read_bytes() if heartbeat_path.exists() else None
 
+    def assert_sole_owner():
+        """Look for the owner again: a second Codex may have started since.
+
+        When a process of the agent got another parent meanwhile, who belongs to
+        it is not sure: no beat now, the next round has a new list.
+        """
+        now = None
+        if processes is not None:
+            now = renewed_processes(processes, proc_root=proc_root)
+            if has_new_parents(binding.pane.pid, processes, now):
+                raise CodexActivityError("native owned tree changed during observation")
+        again = bind_codex_runtime(
+            instance_reader(instance_id) or {},
+            instance_id=instance_id,
+            agent_name=agent_name,
+            host=host,
+            proc_root=proc_root,
+            processes=now,
+        )
+        if (again.boot_id, again.thread_id, again.rollout_identity) != (
+            binding.boot_id,
+            binding.thread_id,
+            binding.rollout_identity,
+        ):
+            raise CodexActivityError("native owner changed during observation")
+
     def assert_owner():
         if read_instance_id(state_dir) != instance_id:
             raise CodexActivityError("native canonical instance marker changed")
@@ -252,7 +284,9 @@ def promote_codex_activity(
             raise CodexActivityError("native canonical instance record disappeared")
         assert_codex_binding_current(binding, current_record)
 
-    assert_owner()
+    if read_instance_id(state_dir) != instance_id:
+        raise CodexActivityError("native canonical instance marker changed")
+    assert_sole_owner()
     try:
         write_fn(
             state_dir,

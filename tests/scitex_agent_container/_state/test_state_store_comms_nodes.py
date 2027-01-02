@@ -253,7 +253,7 @@ def test_conflict_message_names_the_incoming_kind(pg_schema: str) -> None:
 def test_conflict_message_names_the_incoming_source_path(pg_schema: str) -> None:
     # Arrange
     register_comms_node(name="lead", host="mba", a2a_port=8642)
-    incoming_path = "/home/agent/proj/foo/agents/lead/spec.yaml"
+    incoming_path = "/home/agent/code/foo/agents/lead/spec.yaml"
     raised: BaseException | None = None
     # Act
     try:

@@ -31,8 +31,8 @@ def _record(**overrides: object) -> OriginRecord:
         from_host=SRC,
         to_host=DST,
         at=T0,
-        workdir="/home/ywatanabe/proj/scitex-agent-container",
-        state_dir="/home/ywatanabe/.scitex/agent-container/agents/sac",
+        workdir="/home/developer/code/scitex-agent-container",
+        state_dir="/home/developer/.scitex/agent-container/agents/sac",
         session_uuid="b68520e1-78fb-404f-a84d-b78cf7cf6e31",
         transcript_path="/home/agent/.claude/projects/x/b68520e1.jsonl",
     )

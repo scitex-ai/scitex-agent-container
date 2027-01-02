@@ -51,7 +51,7 @@ def test_compiles_observed_qwen_profile_without_reading_secret(env_save_restore)
     env_save_restore.set("QWEN_KEY", "must-not-appear")
     # Act
     result = compile_hermes_config(
-        _plan(raw), workdir="/home/ywatanabe/proj/scitex-scholar"
+        _plan(raw), workdir="/home/developer/code/scitex-scholar"
     )
     # Assert
     observed = {

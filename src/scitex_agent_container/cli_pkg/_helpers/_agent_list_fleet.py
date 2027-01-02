@@ -83,9 +83,10 @@ _BATCH_MARGIN_S = 2.0
 
 
 def _default_local_lister(
-    registry, *, capability, machine, group, running_only, detail_level
+    registry, *, capability, machine, group, running_only, detail_level, ask_others
 ):
     from ._agent_list import get_agent_list_data
+    from ._agent_list_remote_rows import not_asked
 
     def lister() -> list[dict]:
         return get_agent_list_data(
@@ -95,6 +96,7 @@ def _default_local_lister(
             group=group,
             running_only=running_only,
             detail_level=detail_level,
+            remote_status_probe=None if ask_others else not_asked,
         )
 
     return lister
@@ -138,6 +140,7 @@ def collect_fleet(
             group=group,
             running_only=running_only,
             detail_level=detail_level,
+            ask_others=not fanout_suppressed_reason(no_fanout),
         )
 
     local_host = _resolve_display_host()

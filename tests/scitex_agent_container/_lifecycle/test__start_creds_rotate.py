@@ -107,7 +107,7 @@ def test_canonical_claude_code_account_reaches_start_preflight_unchanged(
 ) -> None:
     # Arrange -- this is the canonical Hub authoring surface, with no
     # spec.claude compatibility block in the input document.
-    account = "scitex-01-scitex-ai"
+    account = "team-example-com"
     raw = {
         "spec": {
             "harness": "claude-code",
@@ -172,20 +172,20 @@ def test_unpinned_agent_does_not_print_rotation_line(_isolate_home: Path) -> Non
 def test_pinned_healthy_agent_keeps_pinned_account(_isolate_home: Path) -> None:
     # Arrange
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _future_ms())
-    cfg = _make_config("alpha", account="ywatanabe-scitex-ai")
+    _write_snapshot(home, "work-example-com", _future_ms())
+    cfg = _make_config("alpha", account="work-example-com")
     log = io.StringIO()
     # Act
     _rotate_to_healthy_account(cfg, log_stream=log)
     # Assert
-    assert cfg.claude.account == "ywatanabe-scitex-ai"
+    assert cfg.claude.account == "work-example-com"
 
 
 def test_pinned_healthy_agent_emits_no_rotation_line(_isolate_home: Path) -> None:
     # Arrange
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _future_ms())
-    cfg = _make_config("alpha", account="ywatanabe-scitex-ai")
+    _write_snapshot(home, "work-example-com", _future_ms())
+    cfg = _make_config("alpha", account="work-example-com")
     log = io.StringIO()
     # Act
     _rotate_to_healthy_account(cfg, log_stream=log)
@@ -205,9 +205,9 @@ def test_pinned_healthy_agent_emits_no_rotation_line(_isolate_home: Path) -> Non
 def test_pinned_expired_agent_rotates_to_healthy_account(_isolate_home: Path) -> None:
     # Arrange — pinned is EXPIRED, sibling is fresh.
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _past_ms(60))
+    _write_snapshot(home, "work-example-com", _past_ms(60))
     _write_snapshot(home, "alpha-example-com", _future_ms())
-    cfg = _make_config("alpha", account="ywatanabe-scitex-ai")
+    cfg = _make_config("alpha", account="work-example-com")
     log = io.StringIO()
     # Act
     _rotate_to_healthy_account(cfg, log_stream=log)
@@ -220,16 +220,16 @@ def test_pinned_rotation_emits_a_one_line_notice_to_log_stream(
 ) -> None:
     # Arrange
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _past_ms(60))
+    _write_snapshot(home, "work-example-com", _past_ms(60))
     _write_snapshot(home, "alpha-example-com", _future_ms())
-    cfg = _make_config("alpha", account="ywatanabe-scitex-ai")
+    cfg = _make_config("alpha", account="work-example-com")
     log = io.StringIO()
     # Act
     _rotate_to_healthy_account(cfg, log_stream=log)
     # Assert — the operator must see WHICH agent and HOW the account moved.
     msg = log.getvalue()
     assert (
-        "alpha" in msg and "ywatanabe-scitex-ai" in msg and "alpha-example-com" in msg
+        "alpha" in msg and "work-example-com" in msg and "alpha-example-com" in msg
     )
 
 
@@ -243,10 +243,10 @@ def test_pinned_all_expired_raises_no_healthy_account_error(
 ) -> None:
     # Arrange — every stored snapshot expired.
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _past_ms(60))
+    _write_snapshot(home, "work-example-com", _past_ms(60))
     _write_snapshot(home, "alpha-example-com", _past_ms(60))
     _write_snapshot(home, "beta-example-com", _past_ms(60))
-    cfg = _make_config("alpha", account="ywatanabe-scitex-ai")
+    cfg = _make_config("alpha", account="work-example-com")
     # Act
     ctx = pytest.raises(NoHealthyAccountError)
     # Assert
@@ -256,7 +256,7 @@ def test_pinned_all_expired_raises_no_healthy_account_error(
 
 def test_pinned_agent_with_absent_store_raises(_isolate_home: Path) -> None:
     # Arrange — store dir doesn't exist at all and the pin can't resolve.
-    cfg = _make_config("alpha", account="ywatanabe-scitex-ai")
+    cfg = _make_config("alpha", account="work-example-com")
     # Act — must NOT silently fall through to "use pinned anyway".
     ctx = pytest.raises(NoHealthyAccountError)
     # Assert

@@ -8,9 +8,58 @@ import pytest
 from scitex_agent_container._runners._tmux.tmux import TmuxManager
 from scitex_agent_container.config._parsers._apptainer import parse_apptainer
 from scitex_agent_container.runtimes._memory_scope import (
+    LaunchGuardError,
     MemoryLimitError,
+    launch_guard_prefix,
     memory_scope_prefix,
 )
+
+
+def _guarded(path):
+    spec = parse_apptainer({"apptainer": {"launch_guard": str(path)}})
+    return SimpleNamespace(name="tester", apptainer=spec)
+
+
+def _program(tmp_path, text):
+    guard = tmp_path / "guard"
+    guard.write_text(text)
+    guard.chmod(0o755)
+    return guard
+
+
+def test_without_a_guard_the_launch_is_unchanged():
+    # Arrange
+    config = _guarded("")
+    # Act
+    prefix = launch_guard_prefix(config)
+    # Assert
+    assert prefix == []
+
+
+@pytest.mark.parametrize("path", ["/does/not/exist", "/etc/hostname"])
+def test_a_guard_that_cannot_run_refuses_the_start(path):
+    # Arrange
+    config = _guarded(path)
+    # Act
+    refusal = pytest.raises(LaunchGuardError, match="does not start without it")
+    # Assert
+    with refusal:
+        launch_guard_prefix(config)
+
+
+@pytest.mark.parametrize(
+    ("guard", "said"),
+    [('#!/bin/sh\nshift\nexec "$@"\n', "agent\n"), ("#!/bin/sh\nexit 78\n", "")],
+)
+def test_the_agent_runs_only_when_its_guard_agrees(tmp_path, guard, said):
+    # Arrange
+    prefix = launch_guard_prefix(_guarded(_program(tmp_path, guard)))
+    # Act
+    done = subprocess.run(
+        [*prefix, "echo", "agent"], capture_output=True, text=True, check=False
+    )
+    # Assert
+    assert done.stdout == said
 
 
 def _config(size):

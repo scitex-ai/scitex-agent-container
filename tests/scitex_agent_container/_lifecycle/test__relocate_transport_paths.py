@@ -5,12 +5,12 @@ The encoding assertions here are not guesses at Claude Code's rules — they are
 pinned against directory names MEASURED on this fleet's own disk (2026-08-11,
 ``~/.claude/projects``)::
 
-    /home/ywatanabe/proj/scitex-agent-container
-        -> -home-ywatanabe-proj-scitex-agent-container
-    /home/ywatanabe/proj/scitex-agent-container/.worktrees/fix-accounts-...
-        -> -home-ywatanabe-proj-scitex-agent-container--worktrees-fix-accounts-...
-    /home/ywatanabe/.dotfiles/src/.bash.d
-        -> -home-ywatanabe--dotfiles-src--bash-d
+    /home/developer/code/scitex-agent-container
+        -> -home-developer-code-scitex-agent-container
+    /home/developer/code/scitex-agent-container/.worktrees/fix-accounts-...
+        -> -home-developer-code-scitex-agent-container--worktrees-fix-accounts-...
+    /home/developer/.dotfiles/src/.bash.d
+        -> -home-developer--dotfiles-src--bash-d
 
 Those three cover the rules that matter: ``/`` and ``.`` both become ``-``,
 hyphens already in a path segment survive, and a hidden directory produces the
@@ -39,7 +39,7 @@ HOME = "/home/agent"
 def _derive(**over):
     kwargs = {
         "target_home": HOME,
-        "target_resolved_workdir": "/home/ywatanabe/proj/lead",
+        "target_resolved_workdir": "/home/developer/code/lead",
         "source_dir_name": None,
     }
     kwargs.update(over)
@@ -50,9 +50,9 @@ def test_a_plain_path_encodes_with_leading_dash() -> None:
     # Arrange: measured on disk — the leading slash produces a leading dash, so
     # the name is not simply the path with separators swapped.
     # Act
-    encoded = encode_workdir("/home/ywatanabe/proj/scitex-agent-container")
+    encoded = encode_workdir("/home/developer/code/scitex-agent-container")
     # Assert
-    assert encoded == "-home-ywatanabe-proj-scitex-agent-container"
+    assert encoded == "-home-developer-code-scitex-agent-container"
 
 
 def test_a_hidden_directory_produces_a_doubled_dash() -> None:
@@ -60,26 +60,26 @@ def test_a_hidden_directory_produces_a_doubled_dash() -> None:
     # Claude Code collapses them, and a transcript written to the naive name is
     # invisible.
     # Act
-    encoded = encode_workdir("/home/y/proj/repo/.worktrees/topic")
+    encoded = encode_workdir("/home/y/code/repo/.worktrees/topic")
     # Assert
-    assert encoded == "-home-y-proj-repo--worktrees-topic"
+    assert encoded == "-home-y-code-repo--worktrees-topic"
 
 
 def test_dots_inside_a_segment_also_become_dashes() -> None:
-    # Arrange: measured on disk (`/home/ywatanabe/.dotfiles/src/.bash.d`) — the
+    # Arrange: measured on disk (`/home/developer/.dotfiles/src/.bash.d`) — the
     # rule is about the character, not about the leading position.
     # Act
-    encoded = encode_workdir("/home/ywatanabe/.dotfiles/src/.bash.d")
+    encoded = encode_workdir("/home/developer/.dotfiles/src/.bash.d")
     # Assert
-    assert encoded == "-home-ywatanabe--dotfiles-src--bash-d"
+    assert encoded == "-home-developer--dotfiles-src--bash-d"
 
 
 def test_hyphens_already_in_the_path_survive() -> None:
     # Arrange: the fleet's repos are hyphenated, so this is every real path.
     # Act
-    encoded = encode_workdir("/home/y/proj/scitex-agent-container")
+    encoded = encode_workdir("/home/y/code/scitex-agent-container")
     # Assert
-    assert encoded == "-home-y-proj-scitex-agent-container"
+    assert encoded == "-home-y-code-scitex-agent-container"
 
 
 def test_the_destination_hangs_off_the_targets_home() -> None:
@@ -88,7 +88,7 @@ def test_the_destination_hangs_off_the_targets_home() -> None:
     # Act
     derived = _derive()
     # Assert
-    assert derived.path == f"{HOME}/.claude/projects/-home-ywatanabe-proj-lead"
+    assert derived.path == f"{HOME}/.claude/projects/-home-developer-code-lead"
 
 
 def test_a_successful_derivation_carries_the_derived_code() -> None:
@@ -111,7 +111,7 @@ def test_a_trailing_slash_on_the_home_does_not_double_up() -> None:
 def test_a_matching_encoding_is_reported_as_matching() -> None:
     # Arrange: the common case — both hosts resolve the workdir identically.
     # Act
-    derived = _derive(source_dir_name="-home-ywatanabe-proj-lead")
+    derived = _derive(source_dir_name="-home-developer-code-lead")
     # Assert
     assert derived.matches_source is True
 
@@ -132,7 +132,7 @@ def test_a_differing_encoding_still_derives_a_usable_path() -> None:
     # Act
     derived = _derive(source_dir_name="-mnt-c-elsewhere")
     # Assert
-    assert derived.path == f"{HOME}/.claude/projects/-home-ywatanabe-proj-lead"
+    assert derived.path == f"{HOME}/.claude/projects/-home-developer-code-lead"
 
 
 def test_the_mismatch_reason_names_both_directory_names() -> None:
@@ -141,7 +141,7 @@ def test_the_mismatch_reason_names_both_directory_names() -> None:
     # Act
     derived = _derive(source_dir_name="-mnt-c-elsewhere")
     # Assert
-    assert "-mnt-c-elsewhere" in derived.reason and "-home-ywatanabe-proj-lead" in (
+    assert "-mnt-c-elsewhere" in derived.reason and "-home-developer-code-lead" in (
         derived.reason
     )
 

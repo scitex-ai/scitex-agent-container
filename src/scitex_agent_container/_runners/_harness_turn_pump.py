@@ -40,6 +40,7 @@ from typing import Any
 
 import scitex_logging as slogging
 
+from .._history._refused import explain_refusal
 from ._harness_session import Message
 from ._incarnation import WRITER_TURN_DRIVER
 from ._quota_incident import (
@@ -159,7 +160,7 @@ async def drive_harness_turn(
                     {"type": "result", "session_id": sid, "usage": usage},
                 )
             elif event.kind == "error":
-                error_detail = str(event.error)
+                error_detail = explain_refusal(str(event.error), name)
                 if isinstance(event.raw, dict):
                     codex_error_info = event.raw.get(
                         "codex_error_info", event.raw.get("codexErrorInfo")

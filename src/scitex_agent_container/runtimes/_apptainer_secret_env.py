@@ -80,7 +80,9 @@ def secret_env_file_path(state_dir: Path) -> Path:
     return Path(state_dir).expanduser() / _SECRETS_SUBDIR / _SECRETS_FILENAME
 
 
-def _write_secret_env_file(state_dir: Path, secrets: dict[str, str]) -> Path:
+def _write_secret_env_file(
+    state_dir: Path, secrets: dict[str, str], *, in_memory: bool = False
+) -> Path:
     """Write ``secrets`` as ``KEY=VALUE`` lines to a ``0600`` file.
 
     The parent dir is created ``0700`` (best-effort) and the file is
@@ -90,8 +92,17 @@ def _write_secret_env_file(state_dir: Path, secrets: dict[str, str]) -> Path:
     untouched. Format matches apptainer ``--env-file``: bare
     ``KEY=VALUE`` lines, no ``export``, no quoting (apptainer is not a
     shell), one per line.
+
+    ``in_memory`` (``spec.sandbox.run.in_memory``): the folder must be on a
+    noswap tmpfs, checked on the open folder the file is created in.
     """
     path = secret_env_file_path(state_dir)
+    body = "".join(f"{k}={secrets[k]}\n" for k in sorted(secrets))
+    if in_memory:
+        from .._sandbox._memory import write_secret
+
+        write_secret(path, body)
+        return path
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         os.chmod(path.parent, 0o700)
@@ -101,7 +112,6 @@ def _write_secret_env_file(state_dir: Path, secrets: dict[str, str]) -> Path:
         # dir's mode). Never fail a launch over the belt-and-suspenders.
         pass
 
-    body = "".join(f"{k}={secrets[k]}\n" for k in sorted(secrets))
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         os.write(fd, body.encode("utf-8"))
@@ -114,7 +124,13 @@ def _write_secret_env_file(state_dir: Path, secrets: dict[str, str]) -> Path:
     return path
 
 
-def redact_secret_env_to_file(argv: list[str], *, state_dir: Path) -> list[str]:
+def redact_secret_env_to_file(
+    argv: list[str],
+    *,
+    state_dir: Path,
+    write_secrets: bool = True,
+    in_memory: bool = False,
+) -> list[str]:
     """Move secret ``--env KEY=VALUE`` flags out of argv into a 0600 file.
 
     Scans ``argv`` for ``--env`` pairs whose KEY is secret-shaped (see
@@ -141,6 +157,9 @@ def redact_secret_env_to_file(argv: list[str], *, state_dir: Path) -> list[str]:
     env-file is created in that case. Duplicate keys keep the LAST value,
     matching apptainer's ``--env`` last-wins precedence for the pairs the
     sweep removes.
+
+    ``write_secrets=False`` (a dry run, ``explain``): the same argv, and no
+    file is written or touched.
     """
     from ._apptainer_env_dedup import env_pair_at
 
@@ -165,7 +184,9 @@ def redact_secret_env_to_file(argv: list[str], *, state_dir: Path) -> list[str]:
     if not secrets:
         return kept
 
-    env_file = _write_secret_env_file(Path(state_dir), secrets)
+    if not write_secrets:
+        return [*kept, "--env-file", str(secret_env_file_path(Path(state_dir)))]
+    env_file = _write_secret_env_file(Path(state_dir), secrets, in_memory=in_memory)
     kept += ["--env-file", str(env_file)]
     return kept
 

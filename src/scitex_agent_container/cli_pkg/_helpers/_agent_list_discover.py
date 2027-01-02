@@ -19,7 +19,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
+import scitex_logging as slogging
+
 from . import _agent_list_roots
+
+logger = slogging.getLogger(__name__)
+_UNREADABLE: set[Path] = set()  # named in the log once
 
 
 def _is_self_peer_marker(spec_path: Path) -> bool:
@@ -91,11 +96,20 @@ def _discover_defined_agents() -> list[tuple[str, Path]]:
         if not root.is_dir():
             continue
         for child in sorted(root.iterdir()):
-            if not child.is_dir() or child.name in seen:
-                continue
             spec = child / "spec.yaml"
-            if not spec.is_file():
+            try:
+                if not child.is_dir() or child.name in seen or not spec.is_file():
+                    continue
+            except OSError as exc:  # stx-allow: fallback (reason: one unreadable folder must not hide the other agents)
+                if child not in _UNREADABLE:
+                    _UNREADABLE.add(child)
+                    logger.warning(
+                        "agent %r is left out, its folder cannot be read: %s",
+                        child.name,
+                        exc,
+                    )
                 continue
+            _UNREADABLE.discard(child)
             if _is_self_peer_marker(spec):
                 continue
             pairs.append((child.name, spec))

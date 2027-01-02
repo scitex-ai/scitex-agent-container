@@ -315,9 +315,15 @@ def test_refused_forward_target_closes_the_client(tmp_path, other_server):
         netgw.Gateway(str(p._sock.addr), None, [(0, "127.0.0.1", other_server)])
     )
     # Act
+    # The gateway closes at once. Whether the client then reads an end or a
+    # reset depends on which of the two sides is faster; both mean that
+    # nothing was relayed. A timeout would still fail this test.
     s = socket.create_connection(("127.0.0.1", loop.ports[0]), timeout=10)
-    s.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
-    got = s.recv(1024)
+    try:
+        s.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+        got = s.recv(1024)
+    except (ConnectionResetError, BrokenPipeError):
+        got = b""
     s.close()
     loop.stop()
     p.stop()

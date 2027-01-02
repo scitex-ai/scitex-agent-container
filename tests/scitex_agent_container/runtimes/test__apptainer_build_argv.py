@@ -943,7 +943,7 @@ metadata:
 spec:
   runtime: tui
   access: full
-  workdir: /home/ywatanabe/proj/figrecipe
+  workdir: /home/developer/code/figrecipe
   claude:
     model: claude-opus-4-8[1m]
 """
@@ -959,7 +959,7 @@ metadata:
 spec:
   runtime: tui
   host: ${HOSTNAME}
-  workdir: /home/tester/proj/figrecipe
+  workdir: /home/tester/code/figrecipe
   apptainer:
     image: /x.sif
     binds:
@@ -1048,7 +1048,7 @@ def test_build_run_argv_explicit_full_pwd_opens_at_workdir(tmp_path) -> None:
         config, state_dir=tmp_path / "state", sif_path=Path("/img/sac.sif"), tui=True
     )
     # Assert
-    assert argv[argv.index("--pwd") + 1] == "/home/tester/proj/figrecipe"
+    assert argv[argv.index("--pwd") + 1] == "/home/tester/code/figrecipe"
 
 
 # ---------------------------------------------------------------------------

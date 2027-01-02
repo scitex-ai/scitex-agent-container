@@ -39,6 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ._layout import RunPaths, run_link
+from ._memory import SandboxRunError, write_secret
 from ._outcome import atomic_write_json, atomic_write_text, manifest, read_json, utc_now
 from ._proxy import EgressProxy, split_target
 from ._watch import Deadline, SizeWatchdog, run_dir_bytes, start_tee
@@ -115,14 +116,48 @@ def _under(path: Path, roots: tuple[Path, ...]) -> bool:
     return any(real == r or r in real.parents for r in roots)
 
 
+#: apptainer flags whose value is the NEXT argument (``--env``/``--env-file``
+#: are read by the seal itself): an image path there is a value, not the image.
+_VALUE_FLAGS = frozenset(
+    "--bind -B --mount --overlay -o --home -H --pwd --cwd --workdir -W "
+    "--scratch -S --network --network-args --hostname --dns --security "
+    "--add-caps --drop-caps --app --fusemount --apply-cgroups".split()
+)
+
+
+def _user_command_start(argv: list[str], image: str | None) -> int:
+    """Index just after the image: from there on argv is the USER'S command.
+
+    Without an image, or when it is not found, the whole argv counts as
+    apptainer's own flags (seal too much rather than too little).
+    """
+    if image is None:
+        return len(argv)
+    i = 0
+    while i < len(argv):
+        if argv[i] in _VALUE_FLAGS or argv[i] in ("--env", "--env-file"):
+            i += 2
+        elif argv[i] == image:
+            return i + 1
+        else:
+            i += 1
+    return len(argv)
+
+
 def seal_env_flags(
     argv: list[str],
     allowed: frozenset[str],
     secrets_dir: Path,
     *,
     scrub_roots: tuple[Path, ...] = (),
+    image: str | None = None,
+    in_memory: bool = False,
 ) -> tuple[list[str], dict]:
     """Drop disallowed env; re-write kept env-file entries into ``secrets_dir``.
+
+    Only apptainer's own flags are sealed, i.e. those before ``image``: the
+    command behind it is the user's and is passed on as it is (``test -e F``,
+    ``sed -e ...``, a program's own ``--env-file``).
 
     An env file that lives under one of ``scrub_roots`` (dirs the container
     can READ: the bound state dir, the run's $HOME) is also rewritten IN
@@ -130,16 +165,21 @@ def seal_env_flags(
     seal must cover the file, not just the variables apptainer exports
     (SAC's 0600 secret env file sits in the state dir bound at
     /state/<name>; $HOME/.env carries pool tokens and .envrc values).
+
+    ``in_memory``: both files go through :func:`._memory.write_secret`, which
+    refuses a folder that is not on a noswap tmpfs.
     """
+    write = write_secret if in_memory else atomic_write_text
     out: list[str] = []
     kept: set[str] = set()
     dropped: set[str] = set()
     n_files = 0
     i = 0
-    while i < len(argv):
+    end = _user_command_start(argv, image)
+    while i < end:
         a = argv[i]
         value, width = None, 1
-        if a in ("--env", "-e", "--env-file") and i + 1 < len(argv):
+        if a in ("--env", "--env-file") and i + 1 < end:  # -e is --cleanenv: no value
             value, width = argv[i + 1], 2
             flag = "--env-file" if a == "--env-file" else "--env"
         elif a.startswith("--env="):
@@ -164,16 +204,17 @@ def seal_env_flags(
             dropped.update(k for k, _ in pairs if k not in allowed)
             if src.is_file() and _under(src, scrub_roots):
                 if good:
-                    atomic_write_text(src, "".join(f"{k}={v}\n" for k, v in good))
+                    write(src, "".join(f"{k}={v}\n" for k, v in good))
                 else:
                     src.unlink(missing_ok=True)
             if good:
                 n_files += 1
                 dest = secrets_dir / f"env-{n_files:02d}"
-                atomic_write_text(dest, "".join(f"{k}={v}\n" for k, v in good))
+                write(dest, "".join(f"{k}={v}\n" for k, v in good))
                 kept.update(k for k, _ in good)
                 out += ["--env-file", str(dest)]
         i += width
+    out += argv[end:]
     return out, {"passed": sorted(kept), "dropped": sorted(dropped - kept)}
 
 
@@ -209,6 +250,8 @@ class SuperviseOptions:
     egress_forward: tuple[tuple[str, int], ...] = ()
     allow_env: frozenset[str] = frozenset()
     size_mb: int = 0
+    #: run.in_memory: the kept env files only on a noswap tmpfs
+    in_memory: bool = False
     scrub_roots: tuple[Path, ...] = ()
     timeout_s: float = 0.0
     tee: bool = False
@@ -226,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--egress-forward", action="append", default=[])
     ap.add_argument("--allow-env", action="append", default=[])
     ap.add_argument("--size-mb", type=int, default=0)
+    ap.add_argument("--in-memory", action="store_true")
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
     cmd = a.cmd[1:] if a.cmd[:1] == ["--"] else a.cmd
@@ -252,9 +296,13 @@ def main(argv: list[str] | None = None) -> int:
         egress_forward=tuple(split_target(t) for t in a.egress_forward),
         allow_env=frozenset(a.allow_env),
         size_mb=a.size_mb,
+        in_memory=a.in_memory,
         scrub_roots=(state_dir.resolve(), rp.home.resolve()),
     )
-    return supervise(run_dir, cmd, opts)
+    try:
+        return supervise(run_dir, cmd, opts)
+    except SandboxRunError as exc:
+        return _fail_setup(str(exc))
 
 
 def _stop_reason(signum: int, stop_by: str | None) -> str:
@@ -277,7 +325,12 @@ def supervise(run_dir: Path, cmd: list[str], opts: SuperviseOptions) -> int:
             f"run {run_dir} is not in state 'prepared' (got {rec and rec.get('status')})"
         )
     cmd, env_names = seal_env_flags(
-        cmd, opts.allow_env, rp.secrets, scrub_roots=opts.scrub_roots
+        cmd,
+        opts.allow_env,
+        rp.secrets,
+        scrub_roots=opts.scrub_roots,
+        image=opts.image,
+        in_memory=opts.in_memory,
     )
     atomic_write_json(rp.out / "home_manifest_start.json", manifest(rp.home))
     rec.update(

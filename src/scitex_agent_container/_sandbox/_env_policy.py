@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Mapping
 
+from ._memory import validate_in_memory
 from ._tools import validate_tools
 
 __all__ = [
@@ -87,6 +88,7 @@ def validate_sandbox_config(config: Any) -> None:
     sb = getattr(config, "sandbox", None)
     if sb is None:
         return
+    validate_in_memory(config)
     name = getattr(config, "name", "?")
     ap = getattr(config, "apptainer", None)
     if ap is not None and str(getattr(ap, "overlay", "") or ""):

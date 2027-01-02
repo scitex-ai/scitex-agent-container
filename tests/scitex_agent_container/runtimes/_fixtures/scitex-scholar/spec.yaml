@@ -77,16 +77,16 @@ spec:
       max_context_tokens: 1000000
       reasoning_effort: high
   host: scitex-compute-03
-  workdir: /home/ywatanabe/proj/scitex-scholar/.worktrees/sac-scitex-scholar-7345f075
+  workdir: /home/developer/code/scitex-scholar/.worktrees/sac-scitex-scholar-7345f075
   extensions: {}
   apptainer:
     image: sac-base
     relaxed: true
     binds:
     - /scratch:/scratch:rw
-    - /home/ywatanabe:/home/ywatanabe:rw
-    - /home/ywatanabe/.ssh:/home/agent/.ssh:ro
-    - /home/ywatanabe/.config/gh:/home/agent/.config/gh:ro
+    - /home/developer:/home/developer:rw
+    - /home/developer/.ssh:/home/agent/.ssh:ro
+    - /home/developer/.config/gh:/home/agent/.config/gh:ro
     raw_args:
     - --userns
     - --containall
@@ -96,7 +96,7 @@ spec:
       SCITEX_CARDS_AGENT_ID: scitex-scholar
       SCITEX_CARDS_DB: postgresql://scitex-primary:55432/scitex
       SCITEX_CARDS_NOTIFY_DSN: postgresql://scitex-primary:55433/scitex
-      PGPASSFILE: /home/ywatanabe/.pgpass
+      PGPASSFILE: /home/developer/.pgpass
       GIT_AUTHOR_NAME: scitex-scholar
       GIT_AUTHOR_EMAIL: agent@scitex.ai
       GIT_COMMITTER_NAME: scitex-scholar
@@ -110,7 +110,7 @@ spec:
     def_file: ''
     nv: false
     rocm: false
-    overlay: /home/ywatanabe/.scitex/agent-container/containers/overlays/scitex-scholar/
+    overlay: /home/developer/.scitex/agent-container/containers/overlays/scitex-scholar/
     overlay_size: ''
     overlay_create_if_missing: true
     tmpfs_size: 2G
@@ -121,9 +121,9 @@ spec:
     port: auto
     host: 127.0.0.1
   startup_commands:
-  - command: '[ -L "$HOME/proj" ] && rm -f "$HOME/proj"; ln -sfn /home/ywatanabe/proj "$HOME/proj"'
+  - command: '[ -L "$HOME/proj" ] && rm -f "$HOME/proj"; ln -sfn /home/developer/code "$HOME/proj"'
   - command: mkdir -p /uvwork/tmp /uvwork/bin && export TMPDIR=/uvwork/tmp UV_INSTALL_DIR=/uvwork/bin UV_CACHE_DIR=/uvwork/uvcache PATH=/uvwork/bin:$PATH && { [ -x /uvwork/bin/uv ] || curl -LsSf https://astral.sh/uv/install.sh | env TMPDIR=/uvwork/tmp UV_INSTALL_DIR=/uvwork/bin sh; }
-  - command: '[ -x /uvwork/venv-agent/bin/python ] || { export TMPDIR=/uvwork/tmp UV_CACHE_DIR=/uvwork/uvcache PATH=/uvwork/bin:$PATH && cd /home/ywatanabe/proj/scitex-scholar/.worktrees/sac-scitex-scholar-7345f075 && /uvwork/bin/uv venv /uvwork/venv-agent --python python3 && /uvwork/bin/uv pip install --python /uvwork/venv-agent/bin/python -e .; }'
+  - command: '[ -x /uvwork/venv-agent/bin/python ] || { export TMPDIR=/uvwork/tmp UV_CACHE_DIR=/uvwork/uvcache PATH=/uvwork/bin:$PATH && cd /home/developer/code/scitex-scholar/.worktrees/sac-scitex-scholar-7345f075 && /uvwork/bin/uv venv /uvwork/venv-agent --python python3 && /uvwork/bin/uv pip install --python /uvwork/venv-agent/bin/python -e .; }'
   startup_prompts:
   - "Native Codex migration continuity for scitex-scholar: retain this same agent identity, declared host, owned source workdir and branch, bot namespace, Comms and Cards assignments. At the first native turn, recover your own retained Hermes checkpoint and latest authoritative session through the official Hermes/SAC history tools, read the source AGENTS.md, and verify your existing SAC worktree ownership before editing. Preserve retained histories and unfinished work. If earlier context cannot be recovered, say exactly what is missing; do not invent a replacement session or task. Check current operator messages and Card notifications, then resume the assigned work from that continuity evidence."
   - 'Environment contract on SciTeX compute nodes: SAC binds /uvwork to this agent''s private directory under the host scratch volume. Reuse /uvwork/venv-agent and /uvwork/uvcache. Run /uvwork/bin/uv for dependency operations and /uvwork/venv-agent/bin/python for Python/tests. Do not create a repository-local or throwaway venv and do not use raw pip unless uv is genuinely unavailable; report that condition instead of silently rebuilding.'

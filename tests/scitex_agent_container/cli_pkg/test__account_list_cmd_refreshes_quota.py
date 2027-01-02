@@ -9,11 +9,11 @@ other host rendering yesterday's numbers.
 WHY A STALE SNAPSHOT IS WORSE THAN NO SNAPSHOT. Measured the same day, same
 account, two hosts:
 
-    ywata-note-win cache (1d old)    scitex-01-scitex-ai   7d = 15%
-    scitex-compute-03, refreshed     scitex-01-scitex-ai   7d = 100%
+    ywata-note-win cache (1d old)    team-example-com   7d = 15%
+    scitex-compute-03, refreshed     team-example-com   7d = 100%
 
-The stale reading says the account has headroom while it is capped until
-Aug 22. This is the command an operator reaches for to decide which account
+The stale reading says the account has headroom while it is capped for
+days. This is the command an operator reaches for to decide which account
 to use, so an inverted number here is not cosmetic. It also had a live
 consequence the same night: compute-03's cache was 23h old with every
 percentage None, the account picker's rule is "keep the pinned account

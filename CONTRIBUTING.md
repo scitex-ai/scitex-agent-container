@@ -46,8 +46,8 @@ enforced by nothing — which is why the CI ruff job exists at all
 
 ## Branch model
 
-- `main` — release-only; takes a published release from `develop`. A release tag
-  must be a commit in `develop`'s history (see [Release](#release)).
+- `main` — release-only; takes a release from `develop`. A release tag must be a commit
+  that a pull request made on `main` (see [Release](#release)).
 - `develop` — default integration branch; PRs from feature branches land here.
 - `feat/<short-name>` / `fix/<short-name>` — feature branches; merge into
   `develop` once tests are green.
@@ -153,16 +153,17 @@ CONTRIBUTING, examples/, mirror tests), Python API exports.
 
 1. Version bump (`pyproject.toml`) + `CHANGELOG.md` in a `chore(release)`
    PR into `develop`.
-2. Tag **the `develop` merge commit of that PR** (`vX.Y.Z`) and push the tag.
-   CI tests, builds and publishes to PyPI on tag push.
-3. After it is published, promote `develop → main` in a separate PR.
+2. Promote `develop → main` in a pull request. Every check must be green on it,
+   `lint` too: the release reads the checks of this pull request and runs no
+   tests of its own.
+3. Tag **the commit that this pull request made on `main`** (`vX.Y.Z`) and push
+   the tag. `.github/workflows/pypi-publish-and-github-release-on-tag.yml` then
+   builds, inspects and publishes to PyPI and makes the GitHub release. It is the
+   standard program of all SciTeX packages; do not change it here.
+   Then `check-pypi-after-release.yml` looks whether PyPI serves the version; when it is
+   red, the tag exists and the package does not.
 
-Never tag a `main` merge commit. The release proof
-(`.github/ci/release-identity.py resolve`) requires the tag commit to be in
-`develop`'s history and refuses to publish otherwise ("release source is not
-on the accepted develop history"). A `develop → main` merge commit exists
-only on `main`, so a tag on it builds and then fails at publish. That is how
-0.39.0–0.39.4 were tagged without being published.
+A tag on a `develop` commit is refused ("is not a step of main").
 
 ## License + CLA
 

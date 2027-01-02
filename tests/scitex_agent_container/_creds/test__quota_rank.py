@@ -190,9 +190,9 @@ def test_pick_ranked_spread_weights_toward_more_7d_headroom() -> None:
 #
 #   alpha-example-com   5h 28%   7d 67%  (resets in 5d 14h)
 #   beta-example-com  5h  0%   7d 90%  (resets in 9h06m)
-#   ywatanabe-scitex-ai  5h  0%   7d 90%  (resets in 6 MINUTES)
+#   work-example-com  5h  0%   7d 90%  (resets in 6 MINUTES)
 #
-# ywatanabe-scitex-ai holds 10% of a 7-day Max-20x window that is about
+# work-example-com holds 10% of a 7-day Max-20x window that is about
 # to be DELETED. The reset-blind ranker scored it identically to a 90%
 # account with 6 days left, demoted both as "near-capped", and picked
 # alpha — binning the 10%. 「毎回 90%で10%捨ててる」
@@ -201,21 +201,21 @@ def test_pick_ranked_spread_weights_toward_more_7d_headroom() -> None:
 _NOW = 1_780_000_000.0
 _HOUR = 3600.0
 
-_LIVE = ["alpha-example-com", "beta-example-com", "ywatanabe-scitex-ai"]
+_LIVE = ["alpha-example-com", "beta-example-com", "work-example-com"]
 _LIVE_5H = {
     "alpha-example-com": 28.0,
     "beta-example-com": 0.0,
-    "ywatanabe-scitex-ai": 0.0,
+    "work-example-com": 0.0,
 }
 _LIVE_7D = {
     "alpha-example-com": 67.0,
     "beta-example-com": 90.0,
-    "ywatanabe-scitex-ai": 90.0,
+    "work-example-com": 90.0,
 }
 _LIVE_RESET = {
     "alpha-example-com": _NOW + 5 * 24 * _HOUR + 14 * _HOUR,  # 5d 14h
     "beta-example-com": _NOW + 9 * _HOUR + 6 * 60.0,  # 9h06m
-    "ywatanabe-scitex-ai": _NOW + 6 * 60.0,  # 6 MINUTES
+    "work-example-com": _NOW + 6 * 60.0,  # 6 MINUTES
 }
 
 
@@ -224,7 +224,7 @@ def test_pick_ranked_spends_the_7d_window_that_resets_in_minutes() -> None:
     # Act
     picked = pick_ranked(_LIVE, _LIVE_5H, _LIVE_7D, reset_7d=_LIVE_RESET, now=_NOW)
     # Assert — the 10% about to evaporate is SPENT, not binned.
-    assert picked == "ywatanabe-scitex-ai"
+    assert picked == "work-example-com"
 
 
 def test_pick_ranked_bins_expiring_quota_when_reset_is_unknown() -> None:
@@ -252,7 +252,7 @@ def test_pick_ranked_routes_fleet_to_the_expiring_account_on_the_spread_path() -
         for key in fleet
     ]
     # Assert
-    assert picks.count("ywatanabe-scitex-ai") > 0
+    assert picks.count("work-example-com") > 0
 
 
 def test_pick_ranked_spread_never_routes_to_the_far_out_reserve() -> None:
@@ -446,8 +446,8 @@ def test_account_7d_reset_at_reads_reset_at_7d_field_from_cache(tmp_path: Path) 
             {
                 "written_at": 1.0,
                 "accounts": {
-                    "ywatanabe@scitex.ai": {
-                        "short": "ywatanabe",
+                    "work@example.com": {
+                        "short": "work",
                         "h5": 0.0,
                         "d7": 90.0,
                         "ttl_h": 7.9,
@@ -460,7 +460,7 @@ def test_account_7d_reset_at_reads_reset_at_7d_field_from_cache(tmp_path: Path) 
     )
     expected = datetime(2026, 6, 1, tzinfo=timezone.utc).timestamp()
     # Act
-    reset_at = account_7d_reset_at("ywatanabe-scitex-ai", quota_cache_path=cache)
+    reset_at = account_7d_reset_at("work-example-com", quota_cache_path=cache)
     # Assert
     assert reset_at == expected
 

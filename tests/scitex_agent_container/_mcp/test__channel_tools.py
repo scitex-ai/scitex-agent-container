@@ -360,7 +360,7 @@ def _write_quota_fixture(tmp_path, short: str = "alice", h5=42.0, d7=7.0, ttl_h=
             {
                 "written_at": 1.0,
                 "accounts": {
-                    f"{short}@gmail.com": {
+                    f"{short}@example.com": {
                         "short": short,
                         "h5": h5,
                         "d7": d7,
@@ -397,7 +397,7 @@ async def test_call_tool_a2a_send_metadata_includes_account_quota_field(
     # per wire-field name pins each field to operator's #16 contract.
     fixture = _write_quota_fixture(tmp_path, short="alice", h5=42.0, d7=7.0, ttl_h=3.5)
     env_save_restore.set("SAC_QUOTA_CACHE_PATH", str(fixture))
-    env_save_restore.set("CLAUDE_AGENT_ACCOUNT", "alice-gmail-com")
+    env_save_restore.set("CLAUDE_AGENT_ACCOUNT", "alice-example-com")
     call_fn = registered_tools.call_tool_fn
     # Act
     await call_fn("a2a_send", {"target": "bob", "content": "hi"})
@@ -464,7 +464,7 @@ async def test_call_tool_a2a_reply_metadata_includes_account(
     # the same metadata (peer-side back-pressure has to see ALL traffic).
     fixture = _write_quota_fixture(tmp_path, short="alice", h5=11.0, d7=2.0)
     env_save_restore.set("SAC_QUOTA_CACHE_PATH", str(fixture))
-    env_save_restore.set("CLAUDE_AGENT_ACCOUNT", "alice-gmail-com")
+    env_save_restore.set("CLAUDE_AGENT_ACCOUNT", "alice-example-com")
     _recent.append({"msg_id": "m1", "from_agent": "carol", "conversation_id": "c-orig"})
     call_fn = registered_tools.call_tool_fn
     # Act
@@ -485,7 +485,7 @@ async def test_call_tool_a2a_reply_metadata_includes_used_pct_5h(
     # Arrange
     fixture = _write_quota_fixture(tmp_path, short="alice", h5=11.0, d7=2.0)
     env_save_restore.set("SAC_QUOTA_CACHE_PATH", str(fixture))
-    env_save_restore.set("CLAUDE_AGENT_ACCOUNT", "alice-gmail-com")
+    env_save_restore.set("CLAUDE_AGENT_ACCOUNT", "alice-example-com")
     _recent.append({"msg_id": "m1", "from_agent": "carol", "conversation_id": "c-orig"})
     call_fn = registered_tools.call_tool_fn
     # Act

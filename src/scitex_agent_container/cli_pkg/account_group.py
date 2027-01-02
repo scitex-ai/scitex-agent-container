@@ -410,7 +410,7 @@ register_refresh_quota_cache_command(account)
 # picker is cache-only by contract, so without a periodic run of this every
 # account reads UNKNOWN and the gate is inert. A host timer runs it.
 #
-# INCIDENT 2026-08-25: a cancelled subscription refreshed its OAuth token
+# INCIDENT: a cancelled subscription refreshed its OAuth token
 # successfully and so passed every FRESHNESS gate, while every real turn on
 # it returned 403. Freshness is not entitlement; this asks the second
 # question. Separate verb from `refresh` on purpose — this rotates nothing.
@@ -440,8 +440,8 @@ register_probe_api_keys_command(account)
 # files, disjoint writers: no probe can lift a pause, and no pause can be
 # discovered.
 #
-# OPERATOR REQUEST 2026-08-26: he stops and restarts subscriptions while
-# watching quota, and asked that nothing fail during the rest. Before this,
+# OPERATOR REQUEST: an account may rest on purpose, and nothing may fail
+# during the rest. Before this,
 # one rested account exited `sac accounts send-credentials` non-zero on every
 # pass, pinning the credential alarm red permanently.
 # ---------------------------------------------------------------------------

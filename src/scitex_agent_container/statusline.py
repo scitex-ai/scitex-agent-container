@@ -218,10 +218,10 @@ def _short_model(model: str) -> str:
 def _short_account(acct: str) -> str:
     """First dash-segment, which is the fleet's EXISTING key for an account.
 
-    ``wyusuuke-gmail-com`` -> ``wyusuuke``. Not an invention: the quota cache
+    ``user-example-com`` -> ``user``. Not an invention: the quota cache
     already indexes accounts by exactly this segment under the name ``short``,
-    and the stored accounts are distinct in it (scitex, ywatanabe, wyusuuke,
-    ywata1989). So the pane and the quota cache name accounts the same way.
+    and the stored accounts are distinct in it (team, work, user,
+    user2). So the pane and the quota cache name accounts the same way.
     """
     return acct.split("-", 1)[0] if "-" in acct else acct
 
@@ -232,7 +232,7 @@ def _render(data: dict) -> str:
     Field order and the sacrifice order are the whole design:
 
     * IDENTITY (``agent@host``) — who and where.
-    * MODEL — compacted.
+    * MODEL — compacted, and the EFFORT it runs at when the payload names one.
     * NUMBERS (``ctx`` / ``5h`` / ``7d``) — grouped into ONE segment separated
       by spaces rather than ``|``, which buys back four columns.
     * ACCOUNT — which credential is live.
@@ -263,6 +263,9 @@ def _render(data: dict) -> str:
         identity = host
 
     model = _short_model((data.get("model") or {}).get("display_name", ""))
+    # Absent for a model without effort levels, and in older Claude Code.
+    level = (data.get("effort") or {}).get("level")
+    effort = f"effort: {level}" if level else ""
 
     nums = [f"ctx:{ctx_pct:.0f}%"]
     rl = data.get("rate_limits") or {}
@@ -284,23 +287,31 @@ def _render(data: dict) -> str:
         # columns printing the same string twice.
         wd = ""
 
-    def _head(with_wd: bool, with_model: bool) -> list[str]:
+    def _head(with_wd: bool, with_effort: bool, with_model: bool) -> list[str]:
         out = [identity] if identity else []
         if with_wd and wd:
             out.append(wd)
         if with_model and model:
             out.append(model)
+        if with_effort and effort:
+            out.append(effort)
         return out
 
     # Sacrifice order, widest-first and stated rather than emergent:
     #   1. WORKDIR — the weakest field. Normally the repo name, which is
     #      derivable from the agent; it only differs at all inside a worktree.
-    #   2. MODEL — recoverable from `sac agents list`, and it changes rarely.
-    #   3. IDENTITY — clamped, never dropped, and clamped VISIBLY.
+    #   2. EFFORT — rarely changes; mail signatures read it from this line.
+    #   3. MODEL — recoverable from `sac agents list`, and it changes rarely.
+    #   4. IDENTITY — clamped, never dropped, and clamped VISIBLY.
     # The numbers and the account are never sacrificed: they are why the line
     # exists, and they are precisely what the terminal was eating before.
-    for with_wd, with_model in ((True, True), (False, True), (False, False)):
-        head = _head(with_wd, with_model)
+    for keep in (
+        (True, True, True),
+        (False, True, True),
+        (False, False, True),
+        (False, False, False),
+    ):
+        head = _head(*keep)
         line = " | ".join(head + tail)
         if len(line) <= STATUSLINE_MAX_WIDTH:
             return line

@@ -94,12 +94,12 @@ def test_the_rename_moves_the_lineage_edge_on_a_child(pg_schema: str) -> None:
 def test_the_rename_rewrites_the_workdir_component(pg_schema: str) -> None:
     # Arrange
     instance_id = record_instance_start(
-        "old", host="host-a", workdir="/home/u/proj/old"
+        "old", host="host-a", workdir="/home/u/code/old"
     )
     # Act
     rename_instance_rows(old="old", new="new")
     # Assert
-    assert read_instance(instance_id)["workdir"] == "/home/u/proj/new"
+    assert read_instance(instance_id)["workdir"] == "/home/u/code/new"
 
 
 def test_the_rename_leaves_a_merely_containing_component_alone(
@@ -109,12 +109,12 @@ def test_the_rename_leaves_a_merely_containing_component_alone(
     # the rewrite from mangling ``…/old-archive/…``. Same helper the original
     # path used, so the behaviour cannot drift between the two.
     instance_id = record_instance_start(
-        "old", host="host-a", workdir="/home/u/proj/old-archive"
+        "old", host="host-a", workdir="/home/u/code/old-archive"
     )
     # Act
     rename_instance_rows(old="old", new="new")
     # Assert
-    assert read_instance(instance_id)["workdir"] == "/home/u/proj/old-archive"
+    assert read_instance(instance_id)["workdir"] == "/home/u/code/old-archive"
 
 
 def test_an_unrelated_record_is_untouched(pg_schema: str) -> None:
@@ -159,13 +159,13 @@ def test_the_inverse_restores_the_lineage_edge(pg_schema: str) -> None:
 def test_the_inverse_restores_the_workdir(pg_schema: str) -> None:
     # Arrange
     instance_id = record_instance_start(
-        "old", host="host-a", workdir="/home/u/proj/old"
+        "old", host="host-a", workdir="/home/u/code/old"
     )
     undo = rename_instance_rows(old="old", new="new")
     # Act
     undo_rename_instance_rows(undo)
     # Assert
-    assert read_instance(instance_id)["workdir"] == "/home/u/proj/old"
+    assert read_instance(instance_id)["workdir"] == "/home/u/code/old"
 
 
 def test_the_inverse_leaves_a_prior_holder_of_the_new_name_alone(
@@ -199,7 +199,7 @@ def test_the_dry_run_count_reports_every_touched_field(pg_schema: str) -> None:
     # Arrange — what ``sac agents rename --dry-run`` prints. Reported under
     # the same ``table.column`` keys the pre-migration counts used, so the operator
     # reads ONE list and a zero means the same thing everywhere in it.
-    record_instance_start("old", host="host-a", workdir="/home/u/proj/old")
+    record_instance_start("old", host="host-a", workdir="/home/u/code/old")
     record_instance_start("child", host="host-a", spawned_by="old")
     # Act
     counts = count_instance_rename_rows(old="old")

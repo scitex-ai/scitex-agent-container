@@ -1,16 +1,11 @@
 """``sac accounts pause`` / ``sac accounts resume`` — stop an account, keep it.
 
-OPERATOR REQUEST 2026-08-26, verbatim::
+OPERATOR REQUEST: let an account rest for a while and bring it back later,
+and let nothing fail because of it in between.
 
-    WYSU、u、Ke のほうは除外というか休止ってできますか？…また
-    アカウント復活させるので…クオーターを見ながら無駄遣いをしないように
-    止めたり再開したりしてるんですけど、なのでその休止の間も失敗しない
-    ようにしてほしいんですよ。
-
-He offered 「除外」 (exclusion) and rejected it, in the same sentence,
-for 「休止」 — a PAUSE. The two verbs here are that word, and the word
-is load-bearing: ``disable`` was the obvious English alternative and is
-refused, because "disabled" reads as a capability judgement. That is
+Exclusion was considered and rejected for a PAUSE. The two verbs here
+are that word, and the word is load-bearing: ``disable`` was the
+obvious English alternative and is refused, because "disabled" reads as a capability judgement. That is
 already what FORBIDDEN means (a measured 403 from the API), and reusing
 its vocabulary here would collapse the two ideas this whole change
 exists to keep apart. ``pause`` is also existing house vocabulary for a
@@ -44,7 +39,7 @@ WHAT NEITHER VERB DOES
 ----------------------
 Neither touches a credential, a token, an entitlement verdict or a
 directory. ``pause`` writes one small JSON file; ``resume`` deletes it.
-That is the whole of it, and it is why 「また復活させる」 costs one
+That is the whole of it, and it is why bringing an account back costs one
 command. In particular the entitlement probe keeps running THROUGH a
 pause on purpose, so the subscription verdict underneath is already
 current the moment the operator resumes.
@@ -120,8 +115,8 @@ def _resolve_account_dir(name: str) -> Path:
     decision must never be silently lost.
 
     This is reachable in the real store rather than hypothetical: the
-    accounts are symlinked short names (``wyusuuke-gmail-com ->
-    anthropic/wyusuuke-gmail-com``), so an ``ls`` shows ``anthropic``
+    accounts are symlinked short names (``user-example-com ->
+    anthropic/user-example-com``), so an ``ls`` shows ``anthropic``
     sitting among the account names, and ``anthropic`` used to pause
     successfully. Membership implies existence, so nothing legal is
     lost — ``_``/``.``-prefixed names are documented as never being
@@ -365,8 +360,8 @@ def register_pause_commands(group: click.Group) -> None:
         # means the pause is STILL THERE and calling that "nothing to
         # lift" would be the lie in the other direction. That decision
         # is right and the RENDERING of it was missing: without this,
-        # the one verb whose whole promise is that 「また復活させる」
-        # costs one command ended in a Python stack trace on a
+        # the one verb whose whole promise is that bringing an
+        # account back costs one command ended in a Python stack trace on a
         # read-only store.
         try:
             removed = clear_pause(account_dir) if yes else False

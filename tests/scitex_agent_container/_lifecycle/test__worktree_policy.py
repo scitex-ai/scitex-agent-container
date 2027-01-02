@@ -632,3 +632,262 @@ def test_stale_suffix_worktree_adopts_instead_of_refusing(
 
     # Assert
     assert proof is not None and proof.resolved_workdir == str(stale)
+
+
+# The agent went on to another branch inside the worktree that sac made for it.
+
+
+@pytest.fixture
+def sac_made(tmp_path: Path, runtime_dir: Path) -> tuple[Path, Path, Path]:
+    """Authority checkout, the worktree of the first start, its owner record."""
+    repo = _authority(tmp_path / "sac-made-repo")
+    plan = _start(repo)._worktree_plan
+    return repo, Path(plan.resolved_workdir), Path(plan.owner_file)
+
+
+def _start(repo: Path, *, provision: bool = True) -> AgentConfig:
+    config = _config(repo)
+    enforce_task_worktree_policy(config, provision=provision)
+    return config
+
+
+def _start_error(repo: Path) -> str:
+    return _captured_policy_error(lambda: _start(repo))
+
+
+def _checkout_state(linked: Path) -> dict[str, bytes]:
+    """Every file, the index and HEAD: what a switch, reset or stash changes."""
+    found = subprocess.run(
+        ["git", "-C", str(linked), "rev-parse", "--absolute-git-dir"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    git_dir = Path(found.stdout.strip())
+    files = [path for path in linked.rglob("*") if path.is_file()]
+    return {
+        str(path): path.read_bytes()
+        for path in [*files, git_dir / "index", git_dir / "HEAD"]
+    }
+
+
+def _leave_unfinished_work(linked: Path) -> None:
+    """A staged change, an unstaged one on top of it, and a new file."""
+    (linked / "tracked.txt").write_text("staged\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(linked), "add", "tracked.txt"], check=True)
+    (linked / "tracked.txt").write_text("staged\nunstaged\n", encoding="utf-8")
+    (linked / "new.bin").write_bytes(b"\x00new\xff")
+
+
+def test_sac_made_worktree_starts_on_another_clean_topic_branch(sac_made):
+    # Arrange
+    repo, linked, _ = sac_made
+    _switch(linked, "-c", "fix/next-topic")
+    # Act
+    config = _start(repo)
+    # Assert
+    assert (
+        config.workdir,
+        config._worktree_plan.branch,
+        config._worktree_policy_proof.branch,
+    ) == (str(linked), "fix/next-topic", "fix/next-topic")
+
+
+def test_sac_made_worktree_keeps_uncommitted_work_on_another_branch(sac_made):
+    # Arrange
+    repo, linked, _ = sac_made
+    _switch(linked, "-c", "fix/next-topic")
+    _leave_unfinished_work(linked)
+    before = _checkout_state(linked)
+    # Act
+    _start(repo)
+    # Assert
+    assert _checkout_state(linked) == before
+
+
+def test_owner_record_names_the_branch_that_is_checked_out(sac_made):
+    # Arrange
+    repo, linked, owner = sac_made
+    _switch(linked, "-c", "fix/next-topic")
+    # Act
+    _start(repo)
+    # Assert
+    assert json.loads(owner.read_text())["branch"] == "fix/next-topic"
+
+
+def test_second_start_on_another_branch_gives_the_same_result(sac_made):
+    # Arrange
+    repo, linked, owner = sac_made
+    _switch(linked, "-c", "fix/next-topic")
+    first = _start(repo)
+    refresh_task_worktree_owner(first)
+    record = owner.read_bytes()
+    # Act
+    second = _start(repo)
+    refresh_task_worktree_owner(second)
+    # Assert
+    assert (
+        second._worktree_plan,
+        second._worktree_policy_proof,
+        owner.read_bytes(),
+    ) == (first._worktree_plan, first._worktree_policy_proof, record)
+
+
+def test_start_works_again_after_the_agent_returns_to_the_first_branch(sac_made):
+    # Arrange
+    repo, linked, owner = sac_made
+    original = json.loads(owner.read_text())["branch"]
+    _switch(linked, "-c", "fix/next-topic")
+    _start(repo)
+    _switch(linked, original)
+    # Act
+    config = _start(repo)
+    # Assert
+    assert config._worktree_plan.branch == original
+
+
+def test_dry_run_names_the_branch_and_leaves_the_owner_record(sac_made):
+    # Arrange
+    repo, linked, owner = sac_made
+    _switch(linked, "-c", "fix/next-topic")
+    before = owner.read_bytes()
+    # Act
+    config = _start(repo, provision=False)
+    # Assert
+    assert (config._worktree_plan.branch, owner.read_bytes()) == (
+        "fix/next-topic",
+        before,
+    )
+
+
+def test_start_logs_one_info_line_with_both_branches(sac_made, caplog):
+    # Arrange
+    repo, linked, owner = sac_made
+    original = json.loads(owner.read_text())["branch"]
+    _switch(linked, "-c", "fix/next-topic")
+    # Act
+    with caplog.at_level("INFO"):
+        _start(repo, provision=False)
+        _start(repo)
+    # Assert
+    assert [
+        record.levelname
+        for record in caplog.records
+        if original in record.getMessage() and "fix/next-topic" in record.getMessage()
+    ] == ["INFO"]
+
+
+def test_foreign_owner_on_another_branch_is_refused(sac_made):
+    # Arrange
+    repo, linked, owner = sac_made
+    _switch(linked, "-c", "fix/next-topic")
+    record = {**json.loads(owner.read_text()), "agent": "somebody-else"}
+    owner.write_text(json.dumps(record), encoding="utf-8")
+    # Act
+    error = _start_error(repo)
+    # Assert
+    assert "somebody-else" in error and "start again" in error
+
+
+def test_missing_owner_record_on_another_branch_is_refused(sac_made):
+    # Arrange
+    repo, linked, owner = sac_made
+    _switch(linked, "-c", "fix/next-topic")
+    owner.unlink()
+    # Act
+    error = _start_error(repo)
+    # Assert
+    assert "without SAC ownership" in error and "start again" in error
+
+
+def test_linked_worktree_of_another_repository_is_refused(sac_made, tmp_path):
+    # Arrange: the same path holds a checkout of a different repository
+    repo, linked, _ = sac_made
+    linked.rename(tmp_path / "moved-away")
+    other = _authority(tmp_path / "other-repo")
+    subprocess.run(
+        ["git", "-C", str(other), "worktree", "add", "-q", "-b", "fix/x", str(linked)],
+        check=True,
+    )
+    # Act
+    error = _start_error(repo)
+    # Assert
+    assert "another repository" in error and "start again" in error
+
+
+def test_plain_folder_in_place_of_the_worktree_is_refused(sac_made, tmp_path):
+    # Arrange
+    repo, linked, _ = sac_made
+    linked.rename(tmp_path / "moved-away")
+    linked.mkdir()
+    # Act
+    error = _start_error(repo)
+    # Assert
+    assert "not a linked worktree" in error and "start again" in error
+
+
+@pytest.mark.parametrize("branch", ["develop", "main", "master", "release/1.0"])
+def test_protected_branch_in_a_sac_made_worktree_is_refused(sac_made, branch):
+    # Arrange: develop is checked out in the authority checkout as well
+    repo, linked, _ = sac_made
+    how = "--ignore-other-worktrees" if branch == "develop" else "-c"
+    _switch(linked, how, branch)
+    # Act
+    error = _start_error(repo)
+    # Assert
+    assert repr(branch) in error and "git -C" in error and "start again" in error
+
+
+def test_protected_branch_refusal_leaves_the_owner_record(sac_made):
+    # Arrange
+    repo, linked, owner = sac_made
+    _switch(linked, "-c", "main")
+    before = owner.read_bytes()
+    # Act
+    _start_error(repo)
+    # Assert
+    assert owner.read_bytes() == before
+
+
+def test_detached_head_is_refused_with_the_way_out(sac_made):
+    # Arrange
+    repo, linked, _ = sac_made
+    _switch(linked, "--detach")
+    # Act
+    error = _start_error(repo)
+    # Assert
+    assert "no branch checked out" in error and "switch -c" in error
+
+
+def test_worktree_of_the_older_naming_starts_on_another_branch(tmp_path, runtime_dir):
+    # Arrange
+    from scitex_agent_container._lifecycle._worktree_policy import _slug
+
+    repo = _authority(tmp_path / "repo")
+    name = f"sac-{_slug('policy-test')}-deadbeef"
+    linked = repo / ".worktrees" / name
+    add = ["worktree", "add", "-q", "-b", f"feature/{name}", str(linked)]
+    subprocess.run(["git", "-C", str(repo), *add], check=True)
+    _start(repo)
+    _switch(linked, "-c", "fix/next-topic")
+    # Act
+    config = _start(repo)
+    # Assert
+    assert (config.workdir, config._worktree_plan.branch) == (
+        str(linked),
+        "fix/next-topic",
+    )
+
+
+def test_lost_worktree_comes_back_on_the_branch_that_sac_made(sac_made):
+    # Arrange: the record names the agent's own branch and the folder is gone
+    repo, linked, owner = sac_made
+    original = json.loads(owner.read_text())["branch"]
+    _switch(linked, "-c", "fix/next-topic")
+    _start(repo)
+    remove = ["worktree", "remove", str(linked)]
+    subprocess.run(["git", "-C", str(repo), *remove], check=True)
+    # Act
+    config = _start(repo)
+    # Assert
+    assert (config.workdir, config._worktree_plan.branch) == (str(linked), original)

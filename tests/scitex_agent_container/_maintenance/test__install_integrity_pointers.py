@@ -21,7 +21,7 @@ from scitex_agent_container._maintenance import _install_integrity_model as M
 from scitex_agent_container._maintenance import _install_integrity_pointers as PT
 
 # Verbatim from /opt/venv-sac (uv/hatchling shape): one bare absolute path.
-_UV_PTH = "/home/u/proj/sac/.worktrees/persist/.worktrees/agent-aae4/src\n"
+_UV_PTH = "/home/u/code/sac/.worktrees/persist/.worktrees/agent-aae4/src\n"
 
 # setuptools "strict" mode: the path lives in the finder module it names.
 _SETUPTOOLS_STRICT_PTH = (
@@ -39,7 +39,7 @@ _COVERAGE_PTH = (
 
 _FINDER_SOURCE = (
     "import sys\n"
-    "MAPPING = {'scitex_dev': '/home/u/proj/scitex-dev/src/scitex_dev'}\n"
+    "MAPPING = {'scitex_dev': '/home/u/code/scitex-dev/src/scitex_dev'}\n"
     "NAMESPACES = {}\n"
     "PATH_PLACEHOLDER = '__editable__.scitex_dev-0.31.0.finder'\n"
 )
@@ -106,7 +106,7 @@ def test_finder_mapping_yields_the_real_directory():
     # Act
     targets = PT.finder_targets(source)
     # Assert
-    assert targets == ["/home/u/proj/scitex-dev/src/scitex_dev"]
+    assert targets == ["/home/u/code/scitex-dev/src/scitex_dev"]
 
 
 def test_unparsable_finder_source_yields_no_targets():

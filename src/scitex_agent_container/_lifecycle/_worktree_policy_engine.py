@@ -32,6 +32,9 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from ._git_read import read_git
+from ._git_status import CannotTell, OpenChanges, open_changes
+
 __all__ = [
     "HARNESS_NAMES",
     "WorktreePolicyError",
@@ -135,27 +138,44 @@ def load_policy(path: Path | None = None) -> tuple[dict[str, Any], str]:
 
 def _run_git(directory: Path, *args: str) -> str:
     try:
-        result = subprocess.run(
-            ["git", "-C", str(directory), *args],
-            check=False,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=5,
-        )
+        result = read_git(directory, *args, timeout_s=5)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise WorktreePolicyError(
             f"git inspection failed in {directory}: {exc}"
         ) from exc
     if result.returncode != 0:
-        detail = result.stderr.strip() or f"git exited {result.returncode}"
+        detail = os.fsdecode(result.stderr).strip()
+        detail = detail or f"git exited {result.returncode}"
         if "not a git repository" in detail:
             raise WorktreePolicyError(
                 f"{directory} is not a git repository; clone the project there, or "
                 f"run `git init {directory}` and make a first commit"
             )
         raise WorktreePolicyError(f"git inspection failed in {directory}: {detail}")
-    return result.stdout.strip()
+    return os.fsdecode(result.stdout).strip()
+
+
+def _look(directory: Path, *args: str) -> OpenChanges:
+    """``git status``, with filtered files judged and no filter started."""
+    try:
+        return open_changes(directory, *args, timeout_s=10)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise WorktreePolicyError(
+            f"git inspection failed in {directory}: {exc}"
+        ) from exc
+
+
+def _open_changes(
+    directory: Path,
+    *args: str,
+    ignoring: tuple[str, ...] = (),
+    then: str = "start again",
+) -> tuple[str, ...]:
+    """The open changes; empty is clean. Raises when that cannot be told."""
+    try:
+        return _look(directory, *args).changes(ignoring=ignoring, then=then)
+    except CannotTell as exc:
+        raise WorktreePolicyError(str(exc)) from exc
 
 
 def projection_hash(directory: Path | None = None) -> str | None:
@@ -597,13 +617,15 @@ def approve_owned_restore(
         "agent": agent,
         "repo_root": str(repository),
         "worktree": str(target),
-        "branch": branch,
     }
     if any(owner.get(key) != value for key, value in expected.items()):
         raise WorktreePolicyError(
             "ownership does not match the exact agent, repository, "
-            "checkout path, and branch"
+            "and checkout path"
         )
+    # The record names the branch of the last start, which the agent may have
+    # chosen itself. The branch SAC made is the one that is restored.
+    recorded_branch = owner.get("branch")
     _canonical(target, "owned checkout")
     if os.path.lexists(target):
         raise WorktreePolicyError("owned checkout target already exists")
@@ -643,12 +665,14 @@ def approve_owned_restore(
         ".",
         *(f":(exclude){path}" for path in sorted(exclusions)),
     ]
-    status = _run_git(repository, *status_argv)
+    again = "run this command again"
+    status = "\n".join(_open_changes(repository, *status_argv[1:], then=again))
     if status:
         raise WorktreePolicyError(
             "primary checkout is dirty; owned restore preserves its contents"
         )
-    if _run_git(repository, "diff", "HEAD", "--", policy["worktree_directory"]):
+    stored = ("--untracked-files=no", "--", policy["worktree_directory"])
+    if _open_changes(repository, *stored, then=again):
         raise WorktreePolicyError("primary tracked worktree-storage contents are dirty")
     tip = _run_git(
         repository, "rev-parse", "--verify", f"refs/heads/{branch}^{{commit}}"
@@ -684,6 +708,11 @@ def approve_owned_restore(
         "reason": (
             "recreate only the absent recorded checkout "
             "from its retained existing branch"
+            + (
+                ""
+                if recorded_branch == branch
+                else f"; the agent was last on {recorded_branch!r}"
+            )
         ),
     }
 

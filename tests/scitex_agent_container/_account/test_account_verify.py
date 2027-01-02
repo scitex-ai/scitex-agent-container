@@ -1,7 +1,7 @@
 """Gates for the account-identity verifier (INCIDENT 2026-08-12).
 
-The incident: ``accounts/anthropic/ywatanabe-scitex-ai/`` held a credential
-belonging to ``ywata1989@gmail.com``. One Anthropic account was rendered as
+The incident: ``accounts/anthropic/work-example-com/`` held a credential
+belonging to ``user2@example.com``. One Anthropic account was rendered as
 two rows, and the fleet appeared to have headroom it did not have. Nothing
 in the store could catch it — a stored credential carries no identity claim
 at all — so the directory name was the only thing naming the account, and it
@@ -120,13 +120,13 @@ def test_matching_email_is_trustworthy(tmp_path):
 
 def test_credential_belonging_to_another_account_is_a_mismatch(tmp_path):
     # Arrange
-    creds = _write_creds(tmp_path / "ywatanabe-scitex-ai" / ".credentials.json")
+    creds = _write_creds(tmp_path / "work-example-com" / ".credentials.json")
     # Act
     ident = verify_account(
-        "ywatanabe-scitex-ai",
+        "work-example-com",
         creds,
-        claimed_email="ywatanabe@scitex.ai",
-        opener=_profile_opener("ywata1989@gmail.com"),
+        claimed_email="work@example.com",
+        opener=_profile_opener("user2@example.com"),
         now=NOW,
     )
     # Assert
@@ -135,28 +135,28 @@ def test_credential_belonging_to_another_account_is_a_mismatch(tmp_path):
 
 def test_mismatch_names_the_real_owner(tmp_path):
     # Arrange — the operator needs the NAME to act; "wrong" alone is unusable.
-    creds = _write_creds(tmp_path / "ywatanabe-scitex-ai" / ".credentials.json")
+    creds = _write_creds(tmp_path / "work-example-com" / ".credentials.json")
     # Act
     ident = verify_account(
-        "ywatanabe-scitex-ai",
+        "work-example-com",
         creds,
-        claimed_email="ywatanabe@scitex.ai",
-        opener=_profile_opener("ywata1989@gmail.com"),
+        claimed_email="work@example.com",
+        opener=_profile_opener("user2@example.com"),
         now=NOW,
     )
     # Assert
-    assert ident.verified_email == "ywata1989@gmail.com"
+    assert ident.verified_email == "user2@example.com"
 
 
 def test_mismatch_is_not_trustworthy(tmp_path):
     # Arrange — every figure gathered with this credential is someone else's.
-    creds = _write_creds(tmp_path / "ywatanabe-scitex-ai" / ".credentials.json")
+    creds = _write_creds(tmp_path / "work-example-com" / ".credentials.json")
     # Act
     ident = verify_account(
-        "ywatanabe-scitex-ai",
+        "work-example-com",
         creds,
-        claimed_email="ywatanabe@scitex.ai",
-        opener=_profile_opener("ywata1989@gmail.com"),
+        claimed_email="work@example.com",
+        opener=_profile_opener("user2@example.com"),
         now=NOW,
     )
     # Assert
@@ -286,16 +286,16 @@ def _one_account_two_directories():
     """
     return [
         AccountIdentity(
-            name="ywata1989-gmail-com",
+            name="user2-example-com",
             state=VERIFIED,
-            verified_email="ywata1989@gmail.com",
+            verified_email="user2@example.com",
             verified_uuid="a84bd9dd",
         ),
         AccountIdentity(
-            name="ywatanabe-scitex-ai",
+            name="work-example-com",
             state=MISMATCH,
-            claimed_email="ywatanabe@scitex.ai",
-            verified_email="ywata1989@gmail.com",
+            claimed_email="work@example.com",
+            verified_email="user2@example.com",
             verified_uuid="a84bd9dd",
         ),
     ]
@@ -316,7 +316,7 @@ def test_second_directory_is_marked_a_duplicate_of_the_first():
     # Act
     marked = mark_duplicates(idents)
     # Assert
-    assert marked[1].duplicate_of == "ywata1989-gmail-com"
+    assert marked[1].duplicate_of == "user2-example-com"
 
 
 def test_duplicate_is_not_trustworthy():
@@ -340,7 +340,7 @@ def test_the_verified_member_owns_the_group_regardless_of_order():
     # Act
     marked = mark_duplicates(idents)
     # Assert — the mismatched row (now first) is still the duplicate.
-    assert marked[0].duplicate_of == "ywata1989-gmail-com"
+    assert marked[0].duplicate_of == "user2-example-com"
 
 
 def test_the_correctly_labelled_account_keeps_its_figures():

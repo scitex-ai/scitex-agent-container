@@ -1,7 +1,7 @@
 <!-- ---
 !-- Timestamp: 2026-05-13 19:55:42
 !-- Author: ywatanabe
-!-- File: /home/ywatanabe/proj/scitex-agent-container/docs/talking-to-agents.md
+!-- File: docs/talking-to-agents.md
 !-- --- -->
 
 # Talking to a Running Agent
@@ -19,6 +19,10 @@ ordered from external-friendliest to most internal:
 All three end up dropping a `TurnEnvelope` on the runner's shared
 inbox, so the SDK conversation is identical regardless of which door
 the prompt came through.
+
+A program on the same host that only wants to wake an agent, also one in a plain tmux
+window without any of these endpoints, leaves a file instead: see
+[wake-from-folder](wake-from-folder.md).
 
 ---
 

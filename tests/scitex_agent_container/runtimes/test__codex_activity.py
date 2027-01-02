@@ -236,7 +236,9 @@ def test_subagent_activity_item_in_parent_thread_is_not_parent_tool_work():
         [_meta(), _tool("function_call_output")],
         [_meta(), _tool("function_call"), _tool("custom_tool_call_output")],
         [_meta(), _tool("function_call"), _tool("custom_tool_call")],
-        [_meta(), _turn("task_complete")],
+        [_meta(), _turn("task_started"), _turn("task_complete", "turn-2")],
+        [_meta(), _turn("task_complete", "turn-0"), _turn("task_started")]
+        + [_turn("turn_aborted", "turn-2")],
         [_meta(), _turn("task_started"), _turn("task_complete", error=False)],
         [
             _meta(),
@@ -275,6 +277,52 @@ def test_partial_malformed_future_or_stale_records_refuse(lines):
     # Assert
     with pytest.raises(CodexActivityError):
         _reduce(lines)
+
+
+def test_a_history_that_begins_in_the_middle_is_read():
+    # Arrange: turns that ended before the first start on record, and tools of theirs.
+    lines = [
+        _meta(),
+        _turn("task_complete", "turn-1", 11),
+        _tool("function_call", timestamp=12),
+        _tool("function_call_output", timestamp=13),
+        _turn("task_complete", "turn-2", 14),
+        _turn("task_complete", "turn-2", 15),
+        _turn("task_started", "turn-3", 16),
+    ]
+
+    # Act
+    seen = _reduce(lines)
+
+    # Assert: the ended turns count as accepted, so one turn is open.
+    assert (seen.turns_accepted, seen.turns_completed, seen.event_seq) == (3, 2, 5)
+
+
+def test_a_record_with_a_line_separator_in_its_text_is_one_record(tmp_path):
+    # Arrange: JSON allows these characters as they are; only \\n ends a record.
+    text = "a\u2028b\u2029c\u0085d\x7f"
+    record = {"type": "message", "content": text}
+    row = json.loads(_row("response_item", record))
+    path = tmp_path / "rollout.jsonl"
+    path.write_text(
+        _meta()
+        + json.dumps(row, ensure_ascii=False)
+        + "\n"
+        + _turn("task_started", timestamp=12),
+        encoding="utf-8",
+    )
+    stat = path.stat()
+
+    # Act
+    seen = read_codex_activity(
+        path,
+        expected_thread_id=THREAD,
+        observed_at=100,
+        expected_file_identity=(stat.st_dev, stat.st_ino),
+    )
+
+    # Assert
+    assert seen.turns_accepted == 1
 
 
 def test_interruption_is_a_terminal_status_without_success_or_tools():

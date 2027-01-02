@@ -23,7 +23,7 @@ _SPEC = (
     "  runtime: tui\n"
     "  to_home: ./to_home\n"
     "  # a trailing comment that must survive\n"
-    "  workdir: /home/ywatanabe/proj/x\n"
+    "  workdir: /home/developer/code/x\n"
 )
 
 

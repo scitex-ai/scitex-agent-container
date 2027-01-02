@@ -4,7 +4,7 @@ The store holds two kinds of subdirectory side by side:
 
   accounts/anthropic/            <- PROVIDER: contains account dirs, no files
   accounts/openai/               <- PROVIDER
-  accounts/wyusuuke-gmail-com/   <- ACCOUNT: account.json + .credentials.json
+  accounts/user-example-com/   <- ACCOUNT: account.json + .credentials.json
   accounts/_rotations/           <- store bookkeeping
 
 The old test denylisted the single literal name ``"openai"`` and therefore
@@ -53,8 +53,8 @@ def _names(store: Path) -> list[str]:
 
 def test_anthropic_provider_dir_is_not_listed_as_an_account(tmp_path: Path) -> None:
     # Arrange — the exact shape of the real store on 2026-07-29.
-    _provider(tmp_path, "anthropic", holding="wyusuuke-gmail-com")
-    _account(tmp_path, "wyusuuke-gmail-com")
+    _provider(tmp_path, "anthropic", holding="user-example-com")
+    _account(tmp_path, "user-example-com")
 
     # Act
     names = _names(tmp_path)
@@ -68,7 +68,7 @@ def test_openai_provider_dir_is_not_listed_as_an_account(tmp_path: Path) -> None
     # Arrange — the name the OLD denylist happened to cover; it must stay
     # excluded once the test is structural rather than name-based.
     _provider(tmp_path, "openai", holding="some-account")
-    _account(tmp_path, "wyusuuke-gmail-com")
+    _account(tmp_path, "user-example-com")
 
     # Act
     names = _names(tmp_path)
@@ -83,7 +83,7 @@ def test_an_unknown_future_provider_is_excluded_without_being_named(
     # Arrange — the whole point of the structural test: a provider nobody has
     # added to any list. A denylist is silently wrong until someone remembers.
     _provider(tmp_path, "some-future-vendor", holding="acct-1")
-    _account(tmp_path, "wyusuuke-gmail-com")
+    _account(tmp_path, "user-example-com")
 
     # Act
     names = _names(tmp_path)
@@ -94,21 +94,21 @@ def test_an_unknown_future_provider_is_excluded_without_being_named(
 
 def test_a_real_account_is_still_listed(tmp_path: Path) -> None:
     # Arrange — positive control: the exclusion must not swallow real accounts.
-    _provider(tmp_path, "anthropic", holding="wyusuuke-gmail-com")
-    _account(tmp_path, "wyusuuke-gmail-com")
+    _provider(tmp_path, "anthropic", holding="user-example-com")
+    _account(tmp_path, "user-example-com")
 
     # Act
     names = _names(tmp_path)
 
     # Assert
-    assert "wyusuuke-gmail-com" in names
+    assert "user-example-com" in names
 
 
 def test_all_real_accounts_are_listed_alongside_providers(tmp_path: Path) -> None:
     # Arrange
     _provider(tmp_path, "anthropic", holding="x")
     _provider(tmp_path, "openai", holding="y")
-    for n in ("wyusuuke-gmail-com", "ywata1989-gmail-com", "ywatanabe-scitex-ai"):
+    for n in ("user-example-com", "user2-example-com", "work-example-com"):
         _account(tmp_path, n)
 
     # Act
@@ -116,9 +116,9 @@ def test_all_real_accounts_are_listed_alongside_providers(tmp_path: Path) -> Non
 
     # Assert
     assert names == [
-        "wyusuuke-gmail-com",
-        "ywata1989-gmail-com",
-        "ywatanabe-scitex-ai",
+        "user-example-com",
+        "user2-example-com",
+        "work-example-com",
     ]
 
 
@@ -160,13 +160,13 @@ def test_a_bare_account_dir_with_no_files_at_all_is_still_listed(
     # account dir with NO metadata and NO credentials is a real account whose
     # snapshot is gone; the refresher exists to report exactly that. It differs
     # from a provider dir by having no child DIRECTORIES, not by having files.
-    (tmp_path / "a-gmail-com").mkdir()
+    (tmp_path / "a-example-com").mkdir()
 
     # Act
     names = _names(tmp_path)
 
     # Assert
-    assert "a-gmail-com" in names
+    assert "a-example-com" in names
 
 
 def test_a_provider_dir_is_told_from_a_bare_dir_by_its_child_dirs(
@@ -189,13 +189,13 @@ def test_underscore_bookkeeping_dirs_stay_excluded(tmp_path: Path) -> None:
     # it can contain account-looking children.
     (tmp_path / "_rotations").mkdir()
     (tmp_path / "_backup").mkdir()
-    _account(tmp_path, "wyusuuke-gmail-com")
+    _account(tmp_path, "user-example-com")
 
     # Act
     names = _names(tmp_path)
 
     # Assert
-    assert names == ["wyusuuke-gmail-com"]
+    assert names == ["user-example-com"]
 
 
 def test_an_empty_store_lists_nothing(tmp_path: Path) -> None:

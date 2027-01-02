@@ -155,9 +155,9 @@ class TestDeclaredPoolWins:
     def test_account_snapshot_is_honoured(self, tmp_path: Path, clean_env) -> None:
         # Arrange
         store = tmp_path / ".scitex" / "agent-container" / "accounts"
-        good = _fresh(store / "ywata1989-gmail-com" / ".credentials.json")
+        good = _fresh(store / "user2-example-com" / ".credentials.json")
         cfg = AgentConfig(name="dotfiles")
-        cfg.claude.account = "ywata1989-gmail-com"
+        cfg.claude.account = "user2-example-com"
         # Act
         picked = check_spec_oauth_credentials(cfg, now=_FROZEN_NOW, home=tmp_path)
         # Assert

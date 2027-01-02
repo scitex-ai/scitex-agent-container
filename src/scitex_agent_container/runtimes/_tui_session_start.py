@@ -59,6 +59,18 @@ class TuiSessionStartMixin:
         returns ``False`` so ``agent_start`` surfaces the real boot failure.
         """
         del no_preflight, foreground, one_shot
+        from .._sandbox import (
+            admit_sealed_run,
+            runs_in_memory,
+            show_in_memory_run,
+        )
+
+        admit_sealed_run(
+            config, state_dir=None if dry_run else state_dir_for_config(config)
+        )
+        if dry_run and runs_in_memory(config):
+            return show_in_memory_run(config)
+        self._dry_run = dry_run  # the argv builder then writes no sign-in
         name = session_name_for(config)
         live_now = [
             c for c in candidate_session_names_for(config) if self._mux.exists(c)
@@ -178,9 +190,9 @@ class TuiSessionStartMixin:
                 config, argv, state_dir=state_dir_for_config(config), image=str(image)
             )
         command = " ".join(shlex.quote(a) for a in launch_argv)
-        from ._memory_scope import memory_scope_prefix
+        from ._memory_scope import launch_guard_prefix, memory_scope_prefix
 
-        scope = memory_scope_prefix(config)
+        scope = memory_scope_prefix(config) + launch_guard_prefix(config)
         limited = {"launch_prefix": shlex.join(scope)} if scope else {}
         started = bool(
             self._mux.start(

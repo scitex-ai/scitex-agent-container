@@ -16,30 +16,30 @@ metadata:
 spec:
   runtime: tui
   host: scitex-compute-01
-  workdir: /home/ywatanabe/proj/business
+  workdir: /home/developer/code/business
   apptainer:
     image: sac-base
     relaxed: true
     binds:
     - /scratch:/scratch:rw
-    - /home/ywatanabe:/home/ywatanabe:rw
-    - /home/ywatanabe/.ssh:/home/agent/.ssh:ro
-    - /home/ywatanabe/.config/gh:/home/agent/.config/gh:ro
+    - /home/developer:/home/developer:rw
+    - /home/developer/.ssh:/home/agent/.ssh:ro
+    - /home/developer/.config/gh:/home/agent/.config/gh:ro
     raw_args:
     - --userns
     - --containall
     - --home
     - /home/agent
     - --overlay
-    - /home/ywatanabe/.scitex/agent-container/containers/overlays/business/
+    - /home/developer/.scitex/agent-container/containers/overlays/business/
     - --env
-    - BUN_BIN=/home/ywatanabe/.bun/bin/bun
+    - BUN_BIN=/home/developer/.bun/bin/bun
     - --env
     - SCITEX_CARDS_AGENT_ID=business
     - --env
     - SCITEX_CARDS_DB=postgresql://scitex-primary:55432/scitex
     - --env
-    - PGPASSFILE=/home/ywatanabe/.pgpass
+    - PGPASSFILE=/home/developer/.pgpass
     - --env
     - GIT_AUTHOR_NAME=business
     - --env
@@ -105,10 +105,10 @@ spec:
   claude:
     model: ''   # explicit-empty (2026-07-21 rule): the engines carry the models
     credentials_files:
-    - /home/ywatanabe/.scitex/agent-container/accounts/scitex-01-scitex-ai/.credentials.json
-    - /home/ywatanabe/.scitex/agent-container/accounts/wyusuuke-gmail-com/.credentials.json
-    - /home/ywatanabe/.scitex/agent-container/accounts/ywata1989-gmail-com/.credentials.json
-    - /home/ywatanabe/.scitex/agent-container/accounts/ywatanabe-scitex-ai/.credentials.json
+    - /home/developer/.scitex/agent-container/accounts/team-example-com/.credentials.json
+    - /home/developer/.scitex/agent-container/accounts/user-example-com/.credentials.json
+    - /home/developer/.scitex/agent-container/accounts/user2-example-com/.credentials.json
+    - /home/developer/.scitex/agent-container/accounts/work-example-com/.credentials.json
     flags:
     - --dangerously-skip-permissions
     channels:
@@ -120,22 +120,22 @@ spec:
     continue_max_age_minutes: null
     resume_id: d3f1702b-18ad-424e-b8c5-4ebcf8dd2097
     auto_accept: true
-    account: scitex-01-scitex-ai
+    account: team-example-com
     credentials_file: ''
     provider: null
   a2a:
     port: auto
     host: 127.0.0.1
   startup_commands:
-  - command: '[ -L "$HOME/proj" ] && rm -f "$HOME/proj"; ln -sfn /home/ywatanabe/proj "$HOME/proj"'
+  - command: '[ -L "$HOME/proj" ] && rm -f "$HOME/proj"; ln -sfn /home/developer/code "$HOME/proj"'
   - command: mkdir -p /uvwork/tmp /uvwork/bin && export TMPDIR=/uvwork/tmp UV_INSTALL_DIR=/uvwork/bin
       UV_CACHE_DIR=/uvwork/uvcache PATH=/uvwork/bin:$PATH && { [ -x /uvwork/bin/uv ] || curl -LsSf https://astral.sh/uv/install.sh
       | env TMPDIR=/uvwork/tmp UV_INSTALL_DIR=/uvwork/bin sh; }
-  - command: bash /home/ywatanabe/proj/business/scitex-kk/scripts/tools/ensure_daemons.sh >>"$HOME/.scitex/ensure_daemons.boot.log" 2>&1 || true
+  - command: bash /home/developer/code/business/scitex-kk/scripts/tools/ensure_daemons.sh >>"$HOME/.scitex/ensure_daemons.boot.log" 2>&1 || true
   startup_prompts:
   - Start or continue. Scan your scitex-cards slices, resume any in-flight or assigned work (hold idle
     if none), then report readiness. Follow CLAUDE.md + your skills; don't restate, don't invent scope.
-  - Read and follow /home/ywatanabe/.claude/commands/constitution.md.
+  - Read and follow /home/developer/.claude/commands/constitution.md.
   health:
     enabled: true
     interval: 60

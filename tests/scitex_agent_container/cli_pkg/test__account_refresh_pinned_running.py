@@ -226,13 +226,13 @@ def test_collect_pinned_returns_empty_when_no_running_agents(
 def test_collect_pinned_returns_account_for_one_pinned_agent(
     sandbox_home, tmp_path
 ) -> None:
-    # Arrange — a single running agent pinned to ``wyusuuke``.
-    spec = _write_pinned_spec(tmp_path / "specs", name="alpha", account="wyusuuke")
+    # Arrange — a single running agent pinned to ``user``.
+    spec = _write_pinned_spec(tmp_path / "specs", name="alpha", account="user")
     _register_running(sandbox_home, name="alpha", config_path=str(spec))
     # Act
     pinned = _collect_pinned_running_accounts(sandbox_home)
     # Assert
-    assert pinned == {"wyusuuke"}
+    assert pinned == {"user"}
 
 
 def test_collect_pinned_returns_empty_for_running_unpinned_agent(

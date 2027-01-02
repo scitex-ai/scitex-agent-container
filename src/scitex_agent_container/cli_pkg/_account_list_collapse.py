@@ -201,7 +201,7 @@ def _fmt_identity_cell(group: AccountGroup) -> str:
         return "ok"
     # Account IDs are email-derived slugs, so a verified identity that matches
     # its slug restates the Account column one punctuation change apart
-    # (`scitex-01-scitex-ai` / `scitex-01@scitex.ai`). Say `ok` instead and
+    # (`team-example-com` / `team@example.com`). Say `ok` instead and
     # spend the width on the case that carries a fact: an email that does NOT
     # match the label it is filed under.
     from .._account.creds_sync import slugify_email

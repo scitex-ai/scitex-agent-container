@@ -604,7 +604,7 @@ class TestStageTuiAuthPinnedAccountSnapshot:
     ) -> None:
         # Arrange — stage a per-account snapshot under the SAC accounts
         # tree (rooted at ${HOME}/.scitex/agent-container/accounts/).
-        acct = "ywata1989"
+        acct = "user2"
         snapshot = (
             Path(os.environ["HOME"])
             / ".scitex"

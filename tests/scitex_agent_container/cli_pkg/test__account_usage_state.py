@@ -35,10 +35,10 @@ GOOD = AccountIdentity(
     name="acct", state=VERIFIED, verified_email="a@example.com", verified_uuid="u1"
 )
 WRONG_OWNER = AccountIdentity(
-    name="ywatanabe-scitex-ai",
+    name="work-example-com",
     state=MISMATCH,
-    claimed_email="ywatanabe@scitex.ai",
-    verified_email="ywata1989@gmail.com",
+    claimed_email="work@example.com",
+    verified_email="user2@example.com",
 )
 NOT_CHECKED = AccountIdentity(name="acct", state=UNVERIFIED)
 
@@ -157,7 +157,7 @@ def test_mismatch_reason_names_both_accounts():
     # Act
     reading = classify_usage(usage, WRONG_OWNER, now=NOW)
     # Assert
-    assert "ywata1989@gmail.com" in reading.reason
+    assert "user2@example.com" in reading.reason
 
 
 def test_unverified_identity_makes_usage_unknown():
@@ -172,15 +172,15 @@ def test_unverified_identity_makes_usage_unknown():
 def test_duplicate_account_usage_is_unknown():
     # Arrange — counting it again is what invented the phantom headroom.
     twin = AccountIdentity(
-        name="ywatanabe-scitex-ai",
+        name="work-example-com",
         state=VERIFIED,
-        verified_email="ywata1989@gmail.com",
-        duplicate_of="ywata1989-gmail-com",
+        verified_email="user2@example.com",
+        duplicate_of="user2-example-com",
     )
     # Act
     reading = classify_usage(_usage(age_seconds=1), twin, now=NOW)
     # Assert
-    assert reading.reason == "same Anthropic account as ywata1989-gmail-com"
+    assert reading.reason == "same Anthropic account as user2-example-com"
 
 
 # ---------------------------------------------------------------------------

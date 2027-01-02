@@ -754,6 +754,22 @@ def test_sac_profile_env_keeps_bus_bearer_in_secret_file_values():
     }
 
 
+@pytest.mark.parametrize("stage", [True, False])
+def test_only_a_start_stages_the_listener_token(tmp_path, stage):
+    # Arrange
+    config = AgentConfig(name="scholar", harness="hermes", runtime="tui")
+    servers = {"scitex-agent-container": {"command": "sac"}}
+    state = tmp_path / "state"
+    replacements = [
+        (_apptainer_build, "_read_listen_bearer", lambda: "host-listen-secret"),
+    ]
+    # Act
+    with _replace_attributes(replacements):
+        profile._sac_profile_env(config, servers, state_dir=state, stage_token=stage)
+    # Assert
+    assert state.exists() is stage
+
+
 def test_profile_env_file_is_owner_only(tmp_path):
     # Arrange
     env_path = tmp_path / ".env"

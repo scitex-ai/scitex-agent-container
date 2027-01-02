@@ -69,9 +69,9 @@ def _ok(h5: float | None, d7: float | None) -> dict[str, Any]:
 def test_refresh_writes_entry_read_back_by_reader(tmp_path: Path) -> None:
     # Arrange
     store = tmp_path / "store"
-    _make_account(store, "ywatanabe-scitex-ai", ttl_hours=7.5)
+    _make_account(store, "work-example-com", ttl_hours=7.5)
     cache = tmp_path / "quota-cache.json"
-    fetch = _fetcher({"ywatanabe-scitex-ai": _ok(19.0, 3.0)})
+    fetch = _fetcher({"work-example-com": _ok(19.0, 3.0)})
     # Act
     refresh_quota_cache(
         home=tmp_path,
@@ -80,17 +80,17 @@ def test_refresh_writes_entry_read_back_by_reader(tmp_path: Path) -> None:
         usage_fetcher=fetch,
         now=_NOW,
     )
-    entry = read_quota_entry(account="ywatanabe-scitex-ai", cache_path=cache)
+    entry = read_quota_entry(account="work-example-com", cache_path=cache)
     # Assert
-    assert entry is not None and entry["short"] == "ywatanabe"
+    assert entry is not None and entry["short"] == "work"
 
 
 def test_refresh_entry_carries_h5_d7_and_ttl(tmp_path: Path) -> None:
     # Arrange
     store = tmp_path / "store"
-    _make_account(store, "ywatanabe-scitex-ai", ttl_hours=7.5)
+    _make_account(store, "work-example-com", ttl_hours=7.5)
     cache = tmp_path / "quota-cache.json"
-    fetch = _fetcher({"ywatanabe-scitex-ai": _ok(19.0, 3.0)})
+    fetch = _fetcher({"work-example-com": _ok(19.0, 3.0)})
     # Act
     refresh_quota_cache(
         home=tmp_path,
@@ -99,11 +99,11 @@ def test_refresh_entry_carries_h5_d7_and_ttl(tmp_path: Path) -> None:
         usage_fetcher=fetch,
         now=_NOW,
     )
-    entry = read_quota_entry(account="ywatanabe-scitex-ai", cache_path=cache)
+    entry = read_quota_entry(account="work-example-com", cache_path=cache)
     # Assert — the reset stamps are part of the entry shape now (None here:
     # this fetcher's response omits them, which must stay a usable entry).
     assert entry == {
-        "short": "ywatanabe",
+        "short": "work",
         "h5": 19.0,
         "d7": 3.0,
         "ttl_h": 7.5,
@@ -119,11 +119,11 @@ def test_refresh_persists_the_7d_reset_stamp_for_the_picker(tmp_path: Path) -> N
     # to tell expiring quota from a reserve (it binned ~10% of every 7d
     # window). It must round-trip into the cache the picker reads.
     store = tmp_path / "store"
-    _make_account(store, "ywatanabe-scitex-ai", ttl_hours=7.5)
+    _make_account(store, "work-example-com", ttl_hours=7.5)
     cache = tmp_path / "quota-cache.json"
     usage = _ok(0.0, 90.0)
     usage["reset_at_7d"] = "2026-07-14T09:00:00+00:00"
-    fetch = _fetcher({"ywatanabe-scitex-ai": usage})
+    fetch = _fetcher({"work-example-com": usage})
     # Act
     refresh_quota_cache(
         home=tmp_path,
@@ -132,7 +132,7 @@ def test_refresh_persists_the_7d_reset_stamp_for_the_picker(tmp_path: Path) -> N
         usage_fetcher=fetch,
         now=_NOW,
     )
-    entry = read_quota_entry(account="ywatanabe-scitex-ai", cache_path=cache)
+    entry = read_quota_entry(account="work-example-com", cache_path=cache)
     # Assert
     assert entry is not None and entry["reset_at_7d"] == "2026-07-14T09:00:00+00:00"
 
@@ -142,9 +142,9 @@ def test_refresh_keeps_entry_usable_when_upstream_omits_reset(tmp_path: Path) ->
     # without them must still yield a cached entry (the picker just degrades
     # to its reset-unaware ranking), never blank the account.
     store = tmp_path / "store"
-    _make_account(store, "a-gmail-com", ttl_hours=3.0)
+    _make_account(store, "a-example-com", ttl_hours=3.0)
     cache = tmp_path / "quota-cache.json"
-    fetch = _fetcher({"a-gmail-com": _ok(5.0, 1.0)})
+    fetch = _fetcher({"a-example-com": _ok(5.0, 1.0)})
     # Act
     result = refresh_quota_cache(
         home=tmp_path,
@@ -160,10 +160,10 @@ def test_refresh_keeps_entry_usable_when_upstream_omits_reset(tmp_path: Path) ->
 def test_refresh_reports_ok_count(tmp_path: Path) -> None:
     # Arrange
     store = tmp_path / "store"
-    _make_account(store, "a-gmail-com")
-    _make_account(store, "b-gmail-com")
+    _make_account(store, "a-example-com")
+    _make_account(store, "b-example-com")
     cache = tmp_path / "quota-cache.json"
-    fetch = _fetcher({"a-gmail-com": _ok(10.0, 1.0), "b-gmail-com": _ok(20.0, 2.0)})
+    fetch = _fetcher({"a-example-com": _ok(10.0, 1.0), "b-example-com": _ok(20.0, 2.0)})
     # Act
     result = refresh_quota_cache(
         home=tmp_path,
@@ -184,13 +184,13 @@ def test_refresh_reports_ok_count(tmp_path: Path) -> None:
 def test_per_account_failure_does_not_block_others(tmp_path: Path) -> None:
     # Arrange — account b's fetch errors; a must still be written.
     store = tmp_path / "store"
-    _make_account(store, "a-gmail-com")
-    _make_account(store, "b-gmail-com")
+    _make_account(store, "a-example-com")
+    _make_account(store, "b-example-com")
     cache = tmp_path / "quota-cache.json"
     fetch = _fetcher(
         {
-            "a-gmail-com": _ok(10.0, 1.0),
-            "b-gmail-com": {
+            "a-example-com": _ok(10.0, 1.0),
+            "b-example-com": {
                 "used_pct_5h": None,
                 "used_pct_7d": None,
                 "error": "HTTP 429",
@@ -205,7 +205,7 @@ def test_per_account_failure_does_not_block_others(tmp_path: Path) -> None:
         usage_fetcher=fetch,
         now=_NOW,
     )
-    entry = read_quota_entry(account="a-gmail-com", cache_path=cache)
+    entry = read_quota_entry(account="a-example-com", cache_path=cache)
     # Assert
     assert entry is not None and entry["h5"] == 10.0
 
@@ -213,13 +213,13 @@ def test_per_account_failure_does_not_block_others(tmp_path: Path) -> None:
 def test_per_account_failure_is_counted(tmp_path: Path) -> None:
     # Arrange
     store = tmp_path / "store"
-    _make_account(store, "a-gmail-com")
-    _make_account(store, "b-gmail-com")
+    _make_account(store, "a-example-com")
+    _make_account(store, "b-example-com")
     cache = tmp_path / "quota-cache.json"
     fetch = _fetcher(
         {
-            "a-gmail-com": _ok(10.0, 1.0),
-            "b-gmail-com": {
+            "a-example-com": _ok(10.0, 1.0),
+            "b-example-com": {
                 "used_pct_5h": None,
                 "used_pct_7d": None,
                 "error": "HTTP 429",
@@ -241,10 +241,10 @@ def test_per_account_failure_is_counted(tmp_path: Path) -> None:
 def test_failed_account_absent_from_cache_when_no_prior(tmp_path: Path) -> None:
     # Arrange
     store = tmp_path / "store"
-    _make_account(store, "b-gmail-com")
+    _make_account(store, "b-example-com")
     cache = tmp_path / "quota-cache.json"
     fetch = _fetcher(
-        {"b-gmail-com": {"used_pct_5h": None, "used_pct_7d": None, "error": "boom"}}
+        {"b-example-com": {"used_pct_5h": None, "used_pct_7d": None, "error": "boom"}}
     )
     # Act
     refresh_quota_cache(
@@ -254,7 +254,7 @@ def test_failed_account_absent_from_cache_when_no_prior(tmp_path: Path) -> None:
         usage_fetcher=fetch,
         now=_NOW,
     )
-    entry = read_quota_entry(account="b-gmail-com", cache_path=cache)
+    entry = read_quota_entry(account="b-example-com", cache_path=cache)
     # Assert
     assert entry is None
 
@@ -262,7 +262,7 @@ def test_failed_account_absent_from_cache_when_no_prior(tmp_path: Path) -> None:
 def test_missing_snapshot_is_recorded_failure(tmp_path: Path) -> None:
     # Arrange — account dir exists (metadata only) but no .credentials.json.
     store = tmp_path / "store"
-    (store / "a-gmail-com").mkdir(parents=True)
+    (store / "a-example-com").mkdir(parents=True)
     cache = tmp_path / "quota-cache.json"
     fetch = _fetcher({})  # never called — snapshot missing short-circuits
     # Act
@@ -288,9 +288,9 @@ def test_missing_snapshot_is_recorded_failure(tmp_path: Path) -> None:
 def test_write_is_atomic_no_tmp_residue(tmp_path: Path) -> None:
     # Arrange
     store = tmp_path / "store"
-    _make_account(store, "a-gmail-com")
+    _make_account(store, "a-example-com")
     cache = tmp_path / "quota-cache.json"
-    fetch = _fetcher({"a-gmail-com": _ok(10.0, 1.0)})
+    fetch = _fetcher({"a-example-com": _ok(10.0, 1.0)})
     # Act
     refresh_quota_cache(
         home=tmp_path,
@@ -306,9 +306,9 @@ def test_write_is_atomic_no_tmp_residue(tmp_path: Path) -> None:
 def test_written_file_has_accounts_and_written_at(tmp_path: Path) -> None:
     # Arrange
     store = tmp_path / "store"
-    _make_account(store, "a-gmail-com")
+    _make_account(store, "a-example-com")
     cache = tmp_path / "quota-cache.json"
-    fetch = _fetcher({"a-gmail-com": _ok(10.0, 1.0)})
+    fetch = _fetcher({"a-example-com": _ok(10.0, 1.0)})
     # Act
     refresh_quota_cache(
         home=tmp_path,
@@ -319,7 +319,7 @@ def test_written_file_has_accounts_and_written_at(tmp_path: Path) -> None:
     )
     parsed = json.loads(cache.read_text(encoding="utf-8"))
     # Assert
-    assert parsed["written_at"] == _NOW and "a-gmail-com" in parsed["accounts"]
+    assert parsed["written_at"] == _NOW and "a-example-com" in parsed["accounts"]
 
 
 def test_empty_store_does_not_crash(tmp_path: Path) -> None:
@@ -433,7 +433,7 @@ def test_empty_store_leaves_prior_written_at_untouched(tmp_path: Path) -> None:
             {
                 "written_at": 1.0,
                 "accounts": {
-                    "a-gmail-com": {"short": "a", "h5": 5.0, "d7": 1.0, "ttl_h": 3.0}
+                    "a-example-com": {"short": "a", "h5": 5.0, "d7": 1.0, "ttl_h": 3.0}
                 },
             }
         ),
@@ -457,9 +457,9 @@ def test_populated_store_still_reports_written_and_no_reason(tmp_path: Path) -> 
     # Without this the "no-accounts" assertions above could pass on a
     # populator that had simply stopped writing altogether.
     store = tmp_path / "store"
-    _make_account(store, "a-gmail-com")
+    _make_account(store, "a-example-com")
     cache = tmp_path / "quota-cache.json"
-    fetch = _fetcher({"a-gmail-com": _ok(10.0, 1.0)})
+    fetch = _fetcher({"a-example-com": _ok(10.0, 1.0)})
     # Act
     result = refresh_quota_cache(
         home=tmp_path,
@@ -476,10 +476,10 @@ def test_all_accounts_failing_still_writes_the_merged_cache(tmp_path: Path) -> N
     # Arrange — "every account failed" must stay a WRITE (the merge is what
     # preserves prior good data); only "no accounts at all" skips it.
     store = tmp_path / "store"
-    _make_account(store, "a-gmail-com")
+    _make_account(store, "a-example-com")
     cache = tmp_path / "quota-cache.json"
     fetch = _fetcher(
-        {"a-gmail-com": {"used_pct_5h": None, "used_pct_7d": None, "error": "boom"}}
+        {"a-example-com": {"used_pct_5h": None, "used_pct_7d": None, "error": "boom"}}
     )
     # Act
     result = refresh_quota_cache(
@@ -502,21 +502,21 @@ def test_merge_preserves_prior_entry_on_failure(tmp_path: Path) -> None:
     # Arrange — seed a cache with a good entry, then a run where that
     # account's fetch fails. The prior entry must survive.
     store = tmp_path / "store"
-    _make_account(store, "a-gmail-com")
+    _make_account(store, "a-example-com")
     cache = tmp_path / "quota-cache.json"
     cache.write_text(
         json.dumps(
             {
                 "written_at": 1.0,
                 "accounts": {
-                    "a-gmail-com": {"short": "a", "h5": 5.0, "d7": 1.0, "ttl_h": 3.0}
+                    "a-example-com": {"short": "a", "h5": 5.0, "d7": 1.0, "ttl_h": 3.0}
                 },
             }
         ),
         encoding="utf-8",
     )
     fetch = _fetcher(
-        {"a-gmail-com": {"used_pct_5h": None, "used_pct_7d": None, "error": "boom"}}
+        {"a-example-com": {"used_pct_5h": None, "used_pct_7d": None, "error": "boom"}}
     )
     # Act
     refresh_quota_cache(
@@ -526,7 +526,7 @@ def test_merge_preserves_prior_entry_on_failure(tmp_path: Path) -> None:
         usage_fetcher=fetch,
         now=_NOW,
     )
-    entry = read_quota_entry(account="a-gmail-com", cache_path=cache)
+    entry = read_quota_entry(account="a-example-com", cache_path=cache)
     # Assert — the stale-but-good prior entry is still there.
     assert entry is not None and entry["h5"] == 5.0
 
@@ -538,13 +538,13 @@ def test_merge_preserves_prior_entry_on_failure(tmp_path: Path) -> None:
 
 def _refresh_without_5h(tmp_path: Path) -> tuple[dict[str, Any], Path]:
     store = tmp_path / "store"
-    _make_account(store, "ywatanabe-scitex-ai", ttl_hours=7.5)
+    _make_account(store, "work-example-com", ttl_hours=7.5)
     cache = tmp_path / "quota-cache.json"
     result = refresh_quota_cache(
         home=tmp_path,
         store_dir=store,
         cache_path=cache,
-        usage_fetcher=_fetcher({"ywatanabe-scitex-ai": _ok(None, 3.0)}),
+        usage_fetcher=_fetcher({"work-example-com": _ok(None, 3.0)}),
         now=_NOW,
     )
     return result, cache
@@ -563,7 +563,7 @@ def test_missing_5h_window_keeps_the_7d_figure_readable(tmp_path: Path) -> None:
     # Arrange
     _result, cache = _refresh_without_5h(tmp_path)
     # Act
-    entry = read_quota_entry(account="ywatanabe-scitex-ai", cache_path=cache)
+    entry = read_quota_entry(account="work-example-com", cache_path=cache)
     # Assert
     assert entry is not None and entry["d7"] == 3.0
 
@@ -572,7 +572,7 @@ def test_missing_5h_window_is_unknown_not_zero(tmp_path: Path) -> None:
     # Arrange
     _result, cache = _refresh_without_5h(tmp_path)
     # Act
-    entry = read_quota_entry(account="ywatanabe-scitex-ai", cache_path=cache)
+    entry = read_quota_entry(account="work-example-com", cache_path=cache)
     # Assert
     assert entry is not None and entry["h5"] is None
 
@@ -582,7 +582,7 @@ def test_missing_5h_window_still_lets_the_boot_picker_choose(tmp_path: Path) -> 
     _result, cache = _refresh_without_5h(tmp_path)
     # Act
     picked = pick_healthy_account(
-        preferred="ywatanabe-scitex-ai",
+        preferred="work-example-com",
         store_dir=tmp_path / "store",
         home=tmp_path,
         quota_cache_path=cache,
@@ -590,19 +590,19 @@ def test_missing_5h_window_still_lets_the_boot_picker_choose(tmp_path: Path) -> 
         now=_NOW,
     )
     # Assert
-    assert picked == "ywatanabe-scitex-ai"
+    assert picked == "work-example-com"
 
 
 def test_missing_7d_window_is_still_a_refresh_failure(tmp_path: Path) -> None:
     # Arrange
     store = tmp_path / "store"
-    _make_account(store, "ywatanabe-scitex-ai", ttl_hours=7.5)
+    _make_account(store, "work-example-com", ttl_hours=7.5)
     # Act
     result = refresh_quota_cache(
         home=tmp_path,
         store_dir=store,
         cache_path=tmp_path / "quota-cache.json",
-        usage_fetcher=_fetcher({"ywatanabe-scitex-ai": _ok(19.0, None)}),
+        usage_fetcher=_fetcher({"work-example-com": _ok(19.0, None)}),
         now=_NOW,
     )
     # Assert

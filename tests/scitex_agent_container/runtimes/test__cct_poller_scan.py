@@ -23,9 +23,9 @@ from scitex_agent_container.runtimes._cct_poller_scan import (
 )
 
 _BUN_POLLER = [
-    "/home/ywatanabe/.bun/bin/bun",
+    "/home/developer/.bun/bin/bun",
     "run",
-    "/home/y/proj/cct/ts/telegram-server.ts",
+    "/home/y/code/cct/ts/telegram-server.ts",
 ]
 _SH_WRAPPED = ["/bin/sh", "-c", "exec bun run /tg/telegram-server.ts"]
 _UNRELATED = ["/opt/venv-sac/bin/python", "/opt/venv-sac/bin/sac", "mcp", "start"]
@@ -72,7 +72,7 @@ def test_a_pgrep_searching_for_the_poller_is_not_one():
 
 def test_a_ripgrep_over_the_source_is_not_a_poller():
     # Arrange
-    argv = ["/usr/bin/rg", "-n", "telegram-server.ts", "/home/y/proj/cct"]
+    argv = ["/usr/bin/rg", "-n", "telegram-server.ts", "/home/y/code/cct"]
     # Act
     verdict = is_poller_argv(argv)
     # Assert

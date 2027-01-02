@@ -160,11 +160,11 @@ def account_list(
     # WHY A STALE SNAPSHOT IS WORSE THAN NO SNAPSHOT HERE. Measured the same
     # day, same account, two hosts:
     #
-    #     ywata-note-win cache (1d old)   scitex-01-scitex-ai  7d = 15%
-    #     scitex-compute-03, refreshed    scitex-01-scitex-ai  7d = 100%
+    #     ywata-note-win cache (1d old)   team-example-com     7d = 15%
+    #     scitex-compute-03, refreshed    team-example-com     7d = 100%
     #
     # The stale reading says the account has headroom while it is in fact
-    # capped until Aug 22 — the number is not merely old, it is INVERTED, and
+    # capped for days — the number is not merely old, it is INVERTED, and
     # this is the command an operator reaches for to decide which account to
     # use. The renderer already detects the condition and prints "! snapshot
     # older than the refresh window"; narrating a fixable staleness instead of

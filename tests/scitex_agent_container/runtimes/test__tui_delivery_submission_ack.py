@@ -15,13 +15,13 @@ from scitex_agent_container.runtimes._tui_delivery import send_turn_to_pane
 _PAYLOAD = "CI feedback [channel-submit:7f6c2d]: tests failed"
 _PENDING = (
     "› CI feedback [channel-submit:7f6c2d]: tests failed\n"
-    "  gpt-5.6-sol high · /home/ywatanabe/proj/scitex-agent-container\n"
+    "  gpt-5.6-sol high · /home/developer/code/scitex-agent-container\n"
 )
 _SUBMITTED = (
     "› CI feedback [channel-submit:7f6c2d]: tests failed\n"
     "• Working (0s • esc to interrupt)\n"
     "› Ask Codex to do anything\n"
-    "  gpt-5.6-sol high · /home/ywatanabe/proj/scitex-agent-container\n"
+    "  gpt-5.6-sol high · /home/developer/code/scitex-agent-container\n"
 )
 
 

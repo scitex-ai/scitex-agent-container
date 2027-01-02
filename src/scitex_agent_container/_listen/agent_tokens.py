@@ -19,8 +19,8 @@ STAGE, THEN COMMIT
 ==================
 The env emitters (``listen_env_flags``, Hermes ``_sac_profile_env``) run
 inside argv / profile assembly, which ``sac agents explain`` and
-``--dry-run`` also execute without starting anything. So emitting and
-activating are separate steps:
+``--dry-run`` also execute without starting anything. Those two stage
+nothing, and emitting and activating are separate steps:
 
 * :func:`stage_agent_token` (called by the emitters) returns the agent's
   PENDING token, creating one if none is pending. A pending token
@@ -80,6 +80,9 @@ AGENT_TOKEN_ENV = "SAC_AGENT_TOKEN"
 #: Request header the in-container client presents the token in.
 AGENT_TOKEN_HEADER = "X-SAC-Agent-Token"
 
+#: What a dry run and ``explain`` show in the place of a token.
+NOT_STAGED = "made-at-the-start"
+
 _REGISTRY_SUBDIR = ".agent-tokens"
 _PENDING_SUBDIR = "secret-env"
 _PENDING_FILENAME = "agent.token.pending"
@@ -137,17 +140,25 @@ def _read_pending(state_dir: Path) -> str | None:
         return fh.read().strip() or None
 
 
-def stage_agent_token(state_dir: Path) -> str:
+def stage_agent_token(state_dir: Path, *, in_memory: bool = False) -> str:
     """Return the agent's pending token, creating one if none is pending.
 
     Never activates anything; see the module docstring. Callers must never
-    log the return value.
+    log the return value. ``in_memory`` (``spec.sandbox.run.in_memory``): the
+    pending copy goes to a noswap tmpfs or the start is refused.
     """
-    existing = _read_pending(state_dir)
-    if existing:
-        return existing
-    token = secrets.token_urlsafe(32)
-    _write_owner_only(pending_token_path(state_dir), token)
+    token = _read_pending(state_dir)
+    if token and not in_memory:
+        return token
+    token = token or secrets.token_urlsafe(32)
+    path = pending_token_path(state_dir)
+    if in_memory:
+        # Also for a token that is pending already: its folder is checked now.
+        from .._sandbox._memory import write_secret
+
+        write_secret(path, token)
+    else:
+        _write_owner_only(path, token)
     return token
 
 
@@ -232,6 +243,7 @@ def revoke_agent_token(name: str, *, registry_dir: Path | None = None) -> None:
 __all__ = [
     "AGENT_TOKEN_ENV",
     "AGENT_TOKEN_HEADER",
+    "NOT_STAGED",
     "commit_agent_token",
     "default_registry_dir",
     "pending_token_path",

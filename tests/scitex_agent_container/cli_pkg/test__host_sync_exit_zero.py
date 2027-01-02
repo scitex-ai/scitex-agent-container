@@ -31,13 +31,13 @@ from click.testing import CliRunner
 
 from scitex_agent_container.cli_pkg._host_sync import host_sync
 
-# `.invalid` is reserved by RFC 2606 and can never resolve, so ssh fails
-# immediately rather than waiting on a network timeout.
+# `.invalid` is reserved by RFC 2606 and can never resolve; the `ssh` of the
+# fixture says so without asking the network.
 _UNREACHABLE = "host:\n  aliases: {}\npeers:\n  nowhere:\n    ssh: nowhere.invalid\n"
 
 
 @pytest.fixture
-def unreachable_peer_config(tmp_path, env_save_restore):
+def unreachable_peer_config(tmp_path, env_save_restore, ssh_finds_nobody):
     """One peer that cannot be reached -> UNDETERMINED -> non-zero verdict.
 
     The env var is ``SCITEX_AGENT_CONTAINER_CONFIG``, read from

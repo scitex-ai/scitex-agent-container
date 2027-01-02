@@ -6,6 +6,7 @@ import importlib
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -146,11 +147,15 @@ def test_an_older_headless_agent_is_running_also_when_the_clock_was_set(
     runtime, tmp_path
 ):
     # Arrange -- by the clock of today the process started after its pid file.
+    code = "import time; print('up', flush=True); time.sleep(60)"
     with open(tmp_path / APPTAINER_LOG_FILE, "w") as log:
         proc = subprocess.Popen(
-            [sys.executable, "-c", "import time; time.sleep(60)", "apptainer"],
+            [sys.executable, "-c", code, "apptainer"],
             stdout=log,
         )
+    # Until its program runs, Linux shows an empty command line for it.
+    while not (tmp_path / APPTAINER_LOG_FILE).read_text():
+        time.sleep(0.01)
     _write_old_file(tmp_path / APPTAINER_PID_FILE, proc.pid, age_s=3600)
     # Act
     running = runtime.is_running(CONFIG)

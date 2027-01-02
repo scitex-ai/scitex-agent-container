@@ -11,8 +11,14 @@ changes a COVERAGE_* variable, which belong to the caller.
 
 from __future__ import annotations
 
+import atexit
 import itertools
 import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 from typing import Iterator
 
@@ -28,6 +34,174 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # behavior is exercised in CHILD interpreters with a curated env — see
 # tests/scitex_agent_container/test__build_priority.py.
 os.environ.setdefault("SAC_BUILD_NO_NICE", "1")
+
+# --- the suite never sees a real key ----------------------------------------
+# pytest prints the difference of a failed comparison, so nothing key-like of
+# the caller may be in the environment. Tests set the fake ones they need.
+_KEY_LIKE = re.compile(r"(API_?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)", re.I)
+for _name in [n for n in os.environ if _KEY_LIKE.search(n)]:
+    del os.environ[_name]
+# An empty pool instead of the secret files below the real home.
+os.environ["SAC_SECRETS_ENVRC"] = os.devnull
+
+# --- nor the caller's home, nor a running key agent -------------------------
+# A child process inherits the environment: with the caller's HOME it reads the
+# caller's ~/.netrc or the login of gh or Claude, and with the address of a
+# running ssh or gpg agent it signs as the caller. So every process of this
+# suite gets an empty HOME of its own, and no such address.
+_CALLERS_OWN = re.compile(
+    r"^(SSH_(AUTH_SOCK|AGENT_PID|ASKPASS|CONNECTION|CLIENT|TTY)|GIT_ASKPASS"
+    r"|GIT_SSH(_COMMAND)?|GIT_CONFIG_GLOBAL|GPG_AGENT_INFO|GNUPGHOME|NETRC"
+    r"|DBUS_SESSION_BUS_ADDRESS|XDG_(RUNTIME_DIR|(CONFIG|DATA|STATE|CACHE)_HOME)"
+    r"|GH_CONFIG_DIR|CLAUDE_CONFIG_DIR|CODEX_HOME|HERMES_HOME|DOCKER_(CONFIG|HOST)"
+    r"|KUBECONFIG|PGPASSFILE|PGSERVICEFILE"
+    r"|AWS_(PROFILE|CONFIG_FILE)|CLOUDSDK_CONFIG)$"
+)
+for _name in [n for n in os.environ if _CALLERS_OWN.match(n)]:
+    del os.environ[_name]
+_EMPTY_HOME = Path(tempfile.mkdtemp(prefix="sac-test-home-"))
+os.environ["HOME"] = str(_EMPTY_HOME)
+atexit.register(shutil.rmtree, _EMPTY_HOME, ignore_errors=True)
+
+# --- no test reaches another machine ----------------------------------------
+# First on PATH lies a stand-in for every program that opens a session elsewhere.
+# It notes the call and refuses. rsync and git start `ssh` by name, so they meet
+# it too. A test that wants an answer puts its own stand-in in front.
+#
+# This is a guard against mistakes, not a wall. NOT covered:
+# - a program called by its absolute path (/usr/bin/ssh), or with another PATH;
+# - every other program that talks to the network (curl, gh, git over https, psql)
+#   and every connection that a process opens itself (socket, httpx, paramiko);
+# - a key in a variable whose name is in neither list above, and files of the
+#   caller that a program opens by their full path or by asking the system for
+#   the home of the user. Whoever needs that closed starts the suite as another
+#   user or in a closed box.
+_NO_REMOTE_DIR = Path(tempfile.mkdtemp(prefix="sac-no-remote-"))
+_NO_REMOTE_CALLS = _NO_REMOTE_DIR / "calls"
+for _name in ("ssh", "scp", "sftp", "sbatch", "srun"):
+    _stand_in = _NO_REMOTE_DIR / _name
+    _stand_in.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "{_name} $*" >> "{_NO_REMOTE_CALLS}"\n'
+        f'echo "refused: a test called {_name} $*" >&2\n'
+        "exit 255\n"
+    )
+    _stand_in.chmod(0o755)
+os.environ["PATH"] = f"{_NO_REMOTE_DIR}{os.pathsep}{os.environ.get('PATH', '')}"
+atexit.register(shutil.rmtree, _NO_REMOTE_DIR, ignore_errors=True)
+
+
+@pytest.fixture
+def ssh_finds_nobody(tmp_path, env_save_restore):  # noqa: F811
+    """An `ssh` of the test's own that answers like an unreachable machine."""
+    folder = tmp_path / "ssh-finds-nobody"
+    folder.mkdir()
+    program = folder / "ssh"
+    program.write_text(
+        "#!/bin/sh\necho 'ssh: Could not resolve hostname' >&2\nexit 255\n"
+    )
+    program.chmod(0o755)
+    env_save_restore.set("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+
+
+# The default tmux server holds the sessions of the person who runs the suite,
+# for example running agents. TMUX goes as well: inside a tmux window it names
+# that server and wins over TMUX_TMPDIR. This folder serves collection and the
+# fixtures of a module; each test gets one of its own below. It must exist: tmux
+# goes back to /tmp when TMUX_TMPDIR names a folder that is not there.
+os.environ.pop("TMUX", None)
+os.environ["TMUX_TMPDIR"] = str(_EMPTY_HOME)
+
+
+@pytest.fixture(autouse=True)
+def tmux_server_of_the_tests() -> Iterator[Path]:
+    """Every tmux that a test starts runs on a server of this test alone.
+
+    The folder lies directly below /tmp, because the path of a socket has at
+    most about 100 characters.
+    """
+    kept = {name: os.environ.pop(name, None) for name in ("TMUX", "TMUX_TMPDIR")}
+    folder = Path(tempfile.mkdtemp(prefix="sac-tmux-", dir="/tmp"))
+    os.environ["TMUX_TMPDIR"] = str(folder)
+    yield folder
+    for socket in folder.glob("tmux-*/*"):
+        subprocess.run(
+            ["tmux", "-S", str(socket), "kill-server"],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+    shutil.rmtree(folder, ignore_errors=True)
+    os.environ.pop("TMUX_TMPDIR", None)
+    os.environ.update({name: value for name, value in kept.items() if value})
+
+
+def _take_remote_calls() -> str:
+    """The refused calls noted since the last look; they are reported once."""
+    if not _NO_REMOTE_CALLS.exists():
+        return ""
+    calls = _NO_REMOTE_CALLS.read_text().strip()
+    _NO_REMOTE_CALLS.unlink()
+    return calls[:400]
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(collector):
+    """Fail the collection of the file that called a remote program on import."""
+    report = yield
+    if calls := _take_remote_calls():
+        report.outcome = "failed"
+        report.result = []
+        report.longrepr = (
+            f"collecting {collector.path} reached for another machine: {calls}"
+        )
+    return report
+
+
+@pytest.fixture(autouse=True)
+def no_test_reaches_another_machine():
+    """Fail the test that called a remote program without its own stand-in."""
+    if calls := _take_remote_calls():
+        pytest.fail(f"before this test, something reached for another machine: {calls}")
+    yield _NO_REMOTE_CALLS
+    if calls := _take_remote_calls():
+        pytest.fail(f"the test reached for another machine: {calls}")
+
+
+# A module or session fixture is torn down after the last look of the fixture
+# above. What it called is found here, before pytest settles its exit status. A
+# worker of xdist cannot fail the run itself: it hands its calls to the controller.
+_LATE_CALLS: list[str] = []
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node, error):
+    """Take over what a worker found after its last test."""
+    if calls := getattr(node, "workeroutput", {}).get("late_remote_calls"):
+        _LATE_CALLS.append(calls)
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_sessionfinish(session):
+    """Fail the run when something called a remote program after the last test."""
+    if calls := _take_remote_calls():
+        _LATE_CALLS.append(calls)
+    if not _LATE_CALLS:
+        return
+    told = "; ".join(_LATE_CALLS)
+    if hasattr(session.config, "workeroutput"):
+        session.config.workeroutput["late_remote_calls"] = told
+        return
+    if session.exitstatus in (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED):
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+    line = f"after the last test, something reached for another machine: {told}"
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if reporter is None:
+        print(line, file=sys.stderr)
+    else:
+        reporter.ensure_newline()
+        reporter.write_line(line, red=True)
+
 
 # --- the suite must not inherit the CONTAINER's spec-env manifest ----------
 # `SAC_SPEC_ENV_KEYS` is injected at agent launch and names the spec-env keys

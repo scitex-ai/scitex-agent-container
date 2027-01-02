@@ -82,6 +82,9 @@ def _probe_runs_readonly(script: Path, tmp_path: Path) -> subprocess.CompletedPr
         # fell through to sac's fleet default and dialled the LIVE pooler
         # scitex-primary:55432 as <user>__cli (measured 2026-11-19).
         "SCITEX_STORE_DSN": os.environ["SCITEX_STORE_DSN"],
+        # And its order to ask no other machine: without it `sac agents list`
+        # signs in to every machine of the built-in host list.
+        "SAC_AGENTS_LIST_NO_FANOUT": os.environ["SAC_AGENTS_LIST_NO_FANOUT"],
     }
     return subprocess.run(
         ["bash", str(script)],

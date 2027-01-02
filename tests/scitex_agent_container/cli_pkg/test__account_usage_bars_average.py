@@ -51,9 +51,9 @@ def _row(name, pct_5h, pct_7d, *, in_5h=1.0, in_7d=100.0, usage_state="known"):
 def _rows():
     # The operator's real 2026-07-30 readings.
     return [
-        _row("wyusuuke-gmail-com", 16, 64, in_5h=0.95, in_7d=91),
-        _row("ywata1989-gmail-com", 13, 41, in_5h=3.95, in_7d=134),
-        _row("ywatanabe-scitex-ai", 4, 52, in_5h=3.6, in_7d=125),
+        _row("user-example-com", 16, 64, in_5h=0.95, in_7d=91),
+        _row("user2-example-com", 13, 41, in_5h=3.95, in_7d=134),
+        _row("work-example-com", 4, 52, in_5h=3.6, in_7d=125),
     ]
 
 

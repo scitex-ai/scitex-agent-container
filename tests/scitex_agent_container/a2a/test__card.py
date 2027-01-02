@@ -453,7 +453,7 @@ def test_card_surfaces_project_owner_from_workdir() -> None:
     # Arrange
     v3 = {
         "metadata": {"labels": {"role": "worker"}},
-        "spec": {"runtime": "apptainer", "workdir": "/home/u/proj/scitex-dev"},
+        "spec": {"runtime": "apptainer", "workdir": "/home/u/code/scitex-dev"},
     }
     # Act
     card = project_card("alpha", v3, "http://127.0.0.1:7901")

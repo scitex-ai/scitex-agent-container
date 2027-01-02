@@ -48,6 +48,50 @@ not). The servers start healthy and write nothing to stdout; the failure is a
 3. **Lazy-import** of the tool modules (`_mcp/server.py` imports them inside
    `_build_server()`, not at module load) so `import scitex_agent_container._mcp`
    stays cheap.
+   Since 2026-12-31 the stdio server goes further: `_mcp/_stdio_front.py` answers
+   `initialize` and the lists with kept answers of the real server, and `fastmcp`
+   is loaded at the first tool call. The first start after a change of the code or
+   of a library finds no kept answers: it is the real server at once, waits for that
+   import as before, and keeps its answers for the next start.
+   When the code on disk has changed by the time of that first call, the server is
+   loaded as it is then; the client gets `notifications/tools/list_changed` if the
+   tools differ, and an error as the reply if the server cannot be loaded. The
+   code is compared by its contents (about 25 ms) before every answer. After a
+   change it is compiled from source: Python would believe bytecode by size and
+   time.
+   Kept answers are not used when another user owns the file or its folder, when
+   others may write them, or when either is a link; then the full server answers.
+   Another process of the same user can still write an agent's own copy.
+   `sac mcp channel --send-only` greets the same way (`_mcp/_channel_send_only.py`)
+   and loads `mcp` at the first `a2a_*` call; its kept greeting fits any agent name. A
+   channel that receives messages itself (without `--send-only`) does not.
+   Kept answers are looked for in two places, and never in a folder that several
+   agents can write: one agent could change the words that another agent's model reads.
+
+   | place | who writes it | used when |
+   |---|---|---|
+   | `mcp-greeting/` in the installed package | only `sac mcp save-greeting`, at the install | it has the owner of the code, nobody else may write it, and the reading process can write neither the file nor the folder |
+   | `~/.scitex/agent-container/runtime/mcp-greeting/` | the agent itself | as above: this user only |
+
+   With nothing that fits, the full server answers and the agent keeps its own copy.
+
+   **The install step.** The name of a kept file holds the path and contents of the
+   code, the Python, the library versions, the `FASTMCP_*` settings and the client's offer.
+   Made by the host's own Python it would not fit. So make it:
+
+   1. in a throw-away container of the same image, with the package at the path where
+      agents see it, and an empty writable folder of the host at `/out`;
+   2. with the client of the agents, whose MCP configuration names, in place of the two
+      programs, `sac mcp save-greeting --into /out --program start` and
+      `sac mcp save-greeting --into /out --program channel`. Or send such a command the
+      recorded first lines of that client (`server/discover`, `initialize`,
+      `notifications/initialized`) on stdin. Each ends with an error if nothing was kept;
+   3. copy `/out/mcp-greeting` into the package folder on the host, with the owner of the
+      package. Containers mount it read-only.
+
+   Repeat it after every change of the package, the image or the client. A forgotten
+   step costs memory, nothing else. An agent that has the package writable ignores the
+   folder, and could change the code there as well.
 4. **Auto-heal boot self-check** — `sac mcp recover-connections` (`_mcp/_healthcheck.py`),
    run at boot via a `SessionStart` hook: logs the expected capability surface,
    detects failed critical MCPs via `claude mcp list`, and on failure alarms +

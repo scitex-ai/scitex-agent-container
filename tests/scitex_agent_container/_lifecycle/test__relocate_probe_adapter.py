@@ -59,7 +59,7 @@ SAC_RELOC sac_found=/usr/local/bin/sac
 SAC_RELOC sac_usable=/usr/local/bin/sac
 SAC_RELOC runtimes=apptainer,claude-agent-sdk,tui
 SAC_RELOC speckeys=apiVersion,kind,metadata,spec
-SAC_RELOC startdrift=current|0|0|/home/ywatanabe/.dotfiles|origin/main
+SAC_RELOC startdrift=current|0|0|/home/developer/.dotfiles|origin/main
 SAC_RELOC startdirty=0
 SAC_RELOC groups=developer
 SAC_RELOC end
@@ -73,7 +73,7 @@ SAC_OFF_PATH = HEALTHY.replace(
     "SAC_RELOC sac_path=",
 ).replace(
     "SAC_RELOC sac_found=/usr/local/bin/sac",
-    "SAC_RELOC sac_found=/home/ywatanabe/.env-sac/bin/sac",
+    "SAC_RELOC sac_found=/home/developer/.env-sac/bin/sac",
 )
 
 # An env with a routable hub, so the hub section is asked about at all.
@@ -90,10 +90,10 @@ def spec():
         "spec": {
             "runtime": "tui",
             "host": "ywata-note-win",
-            "workdir": "/home/ywatanabe/proj/thing",
+            "workdir": "/home/developer/code/thing",
             "apptainer": {
                 "image": "/srv/sac-base.sif",
-                "binds": ["/home/ywatanabe:/home/ywatanabe:rw", "/mnt/c:/mnt/c:rw"],
+                "binds": ["/home/developer:/home/developer:rw", "/mnt/c:/mnt/c:rw"],
                 "env": {},
                 # 55432, not postgres's 5432: the DSN check refuses the latter
                 # outright, so a fixture carrying it would make every "healthy
@@ -507,13 +507,13 @@ def test_a_healthy_target_reaches_preflight_as_a_go(spec) -> None:
 
 def test_sac_installed_off_the_ssh_path_is_read_as_a_path_problem(spec) -> None:
     # Arrange: the scitex-compute-04 readout. `command -v sac` prints nothing
-    # while /home/ywatanabe/.env-sac/bin/sac exists and works — two different
+    # while /home/developer/.env-sac/bin/sac exists and works — two different
     # states behind one "No such file or directory".
     gathered = _facts(spec, SAC_OFF_PATH)
     # Act
     resolved = gathered.facts.sac_resolved_path
     # Assert
-    assert resolved == "/home/ywatanabe/.env-sac/bin/sac"
+    assert resolved == "/home/developer/.env-sac/bin/sac"
 
 
 def test_an_empty_sac_path_line_is_an_answer_not_a_missing_fact(spec) -> None:

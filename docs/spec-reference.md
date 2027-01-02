@@ -172,7 +172,8 @@ when `spec.a2a.port` is set) and `GET /agents/<name>/card`
 | `overlay`     | path                          | Writable rw layer above the SIF                            |
 | `overlay_size` | size string (e.g. `"5G"`, `"500M"`) | When set together with `overlay`, sac auto-creates the overlay image at that path with the given size if it doesn't exist (declarative — no manual `apptainer overlay create` step). Units: M/MB/G/GB only (K/KB rejected). Empty = no auto-create (missing overlay raises a clear FileNotFoundError at launch). |
 | `overlay_create_if_missing` | bool (default `true`) | Gate for the auto-create behaviour above. When `false` AND the overlay is missing, sac raises FileNotFoundError without attempting creation (operator must pre-create with `apptainer overlay create`). |
-| `memory_max` | size string (default empty = no limit) | Most memory the agent and everything it starts may use, e.g. `"16G"`. The agent starts in a systemd scope of its own with `OOMPolicy=continue` and no swap: beyond the limit the kernel ends the largest process of this agent, and neither the rest of the agent nor other agents. TUI runtime only. The start is refused when systemd for the user does not answer. A limit cannot be added to a running agent; restart it. |
+| `memory_max` | size string (default empty = no limit) | Most memory the agent and everything it starts may use, e.g. `"16G"`. The agent starts in a systemd scope of its own with `OOMPolicy=continue` and no swap: beyond the limit the kernel ends the largest process of this agent, and neither the rest of the agent nor other agents. TUI runtime only: a definition with another runtime is refused, and so is `sac sandbox exec-agent`. Any value that is not a string (`false`, `0`, a number without a unit) is refused. The start is refused when systemd for the user does not answer. A limit cannot be added to a running agent; restart it. |
+| `launch_guard` | absolute path (default empty = no guard) | Program that starts the agent: called with `run` and the launch command, it checks what this host demands and then becomes that command. When it refuses, no agent starts. TUI runtime only: a definition with another runtime is refused, and so is `sac sandbox exec-agent`. A relative path and any value that is not a string (`false`, `0`, `null`) are refused |
 | `tmpfs_size`  | size string (default `"2G"`)  | Minimum free-space guarantee for the container's `/tmp` (and `/var/tmp`). A `--containall` container otherwise gets a 64 MB session tmpfs at `/tmp` that fills mid-run during the full test suite. sac emits `--workdir <scratch_root>/sac/agents/<agent>/apptainer-workdir` to relocate `/tmp` onto the host scratch filesystem and fails loud (`TmpfsSpaceError`) if that filesystem has less than `tmpfs_size` free. Units: M/MB/G/GB only (K/KB rejected). NOT a hard cap (unprivileged apptainer can't size-cap a tmpfs). Set to `""` to opt out (legacy 64 MB tmpfs). Skipped when the operator declares their own `--workdir`/`-W` in `raw_args`. |
 | `binds[]`     | `host:container[:ro\|rw]` (or legacy `{src,dst,mode}` dict) | Bind mounts. Source side supports `~` / `$VAR` (sac expands before calling apptainer). Destination MUST be absolute (apptainer rejects relative / `~` / `$VAR`); conventional roots are `/home/agent/...` (D5 canonical HOME), `/srv/`, `/work/`, `/opt/`, `/data/`. The legacy `{src, dst, mode}` dict form is still accepted by the parser and normalized to the string form. |
 | `env`         | key-value dict                | Env vars exported into the container                       |
@@ -236,7 +237,7 @@ spec:
   harness: claude-code
   available_harnesses:
     claude-code:
-      account: scitex-01-scitex-ai
+      account: team-example-com
       session: {mode: continue, max_age_minutes: null}
       approval_policy: never
       watchdog:
@@ -377,7 +378,7 @@ available_harnesses:
         command-code-muse-spark-1.3-contributor:
           - COMMANDCODE_API_KEY_01
           - COMMANDCODE_API_KEY_02
-          - COMMANDCODE_API_KEY_ywatanabe
+          - COMMANDCODE_API_KEY_work
       engines:
         - command-code-muse-spark-1.3-contributor
 ```

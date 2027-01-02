@@ -4,7 +4,7 @@ A NEW STATE FLOWING INTO A MESSAGE WRITTEN FOR TWO is the defect this
 file guards, and it has now happened three times in this codebase. The
 original was :func:`._account.mint_token.mint_access_only_artifact`: a
 two-way branch (EXPIRED, else "no snapshot on disk") written before
-FORBIDDEN existed, so on 2026-08-26 the operator's timer told him a
+FORBIDDEN existed, so the operator's timer told him a
 file was missing while it sat there, refreshed hours earlier.
 
 Reviewed 2026-08-26: that repair was applied at the mint and NOT at its

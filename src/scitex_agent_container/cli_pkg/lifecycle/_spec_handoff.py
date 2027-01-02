@@ -52,7 +52,7 @@ Three deliberate differences from the old rsync behaviour
 2. **The destination is resolved by the peer's shell** (``"$HOME/.scitex/..."``)
    rather than sent as a home-relative path. A bare relative destination
    resolves against the remote CWD, and on ``scitex-nas-03`` a non-interactive
-   ``ssh … pwd`` is ``/home/ywatanabe/proj/scitex-hub``, not ``$HOME`` — which,
+   ``ssh … pwd`` is ``/home/<user>/proj/scitex-hub``, not ``$HOME`` — which,
    with the old ``--delete``, aimed a mirroring delete at an unrelated repo.
    A registry-pinned ABSOLUTE root still wins; see :mod:`._dispatch_paths` for
    the Spartan incident that makes the registry authoritative.

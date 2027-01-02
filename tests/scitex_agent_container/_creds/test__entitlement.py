@@ -1,10 +1,10 @@
 """Entitlement is a THIRD question, and it is three-valued.
 
-INCIDENT 2026-08-25 (the reason this module exists). A cancelled
+INCIDENT (the reason this module exists). A cancelled
 subscription went undetected because every gate asked whether the
 token was FRESH, and a cancelled account's token refreshes perfectly
-well. ``wyusuuke-gmail-com`` refreshed at 09:17 UTC with a new expiry
-of 17:17 and read ``VALID`` everywhere, while a real request returned::
+well. ``user-example-com`` refreshed with a new expiry
+and read ``VALID`` everywhere, while a real request returned::
 
     403 permission_error - "OAuth authentication is currently not
     allowed for this organization"
@@ -112,7 +112,7 @@ def _boom_opener(exc: Exception):
 
 def test_a_fresh_token_can_still_be_forbidden(tmp_path):
     # Arrange: a perfectly readable, perfectly fresh credential -- the
-    # exact state wyusuuke was in while unusable.
+    # exact state user was in while unusable.
     d = _account(tmp_path)
     # Act
     verdict = probe_entitlement(

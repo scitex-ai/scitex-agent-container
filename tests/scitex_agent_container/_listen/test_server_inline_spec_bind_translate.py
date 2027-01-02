@@ -259,7 +259,7 @@ def test_translate_passthrough_for_non_work_bind_still_caught_by_pr1(
 ):
     # Arrange — caller IS known but the child requested a bind
     # source the parent doesn't expose (e.g. /scratch/X when the
-    # parent only binds /home/y/proj/foo at /work). Translate is
+    # parent only binds /home/y/code/foo at /work). Translate is
     # a no-op for the /scratch path; PR-1 catches it.
     host_root = tmp_path / "proj" / "foo"
     host_root.mkdir(parents=True)

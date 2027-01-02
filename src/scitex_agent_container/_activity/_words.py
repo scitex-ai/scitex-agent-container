@@ -27,6 +27,7 @@ WORDS = {
             "idle": "idle",
             "working": "working",
             "done": "just finished",
+            "resting": "resting",
             "unknown": "unknown",
         },
         # Other words of the list are shown as they are.
@@ -65,6 +66,7 @@ WORDS = {
             "idle": "待機",
             "working": "作業中",
             "done": "終わったところ",
+            "resting": "休み",
             "unknown": "不明",
         },
         "terms": {

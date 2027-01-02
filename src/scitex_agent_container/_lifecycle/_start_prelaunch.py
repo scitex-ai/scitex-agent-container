@@ -92,6 +92,11 @@ def run_prelaunch(
         config, engine_override, probe=probe_engine
     )
 
+    # Again: the selected engine can bring a harness or a login of its own.
+    from .._sandbox import admit_sealed_run
+
+    admit_sealed_run(config)
+
     # Rotate only the SELECTED engine's Claude OAuth pool. Applying an
     # explicit provider engine first clears its unused default-engine pin;
     # checking that old pin would refuse a launch with unrelated auth.

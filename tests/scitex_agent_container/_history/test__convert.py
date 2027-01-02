@@ -16,6 +16,7 @@ from scitex_agent_container._history import (
     HistoryError,
     check_converter,
     convert_history,
+    shorten_history,
 )
 
 SESSION = "01a28732-0f9d-7bf1-9f5c-c203724e4732"
@@ -174,3 +175,16 @@ def test_workdir_chooses_the_folder_claude_code_looks_in(
     )
     # Assert
     assert done.path == out / "-data-repo--worktrees-agent" / f"{SESSION}.jsonl"
+
+
+def test_a_line_separator_inside_a_text_does_not_split_its_record(tmp_path: Path):
+    # Arrange -- U+2028 may stand unescaped in JSON; only a newline ends a record.
+    line = json.dumps(
+        {"type": "user", "message": {"content": "one\u2028two"}}, ensure_ascii=False
+    )
+    session = tmp_path / f"{SESSION}.jsonl"
+    session.write_text(line + "\n", encoding="utf-8")
+    # Act
+    short = shorten_history(session)
+    # Assert
+    assert short.lines == [line]
