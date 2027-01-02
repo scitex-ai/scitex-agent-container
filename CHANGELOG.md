@@ -6,15 +6,22 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.49.0] - 2027-01-02
+
 ### Added
 
-- `sac agents send-from-folder [FOLDER...]`: a program wakes an agent. It leaves
-  `NAME--ID.txt` in a folder of `wake.folders` (`config.yaml`), and this command, run by a
-  timer, types it into the window of the agent, Claude Code or Codex. Long texts come in
-  numbered parts; each file ends as `.delivered` or `.failed`, with the reason beside it.
-  It only looks unless `--apply` is given. The texts are in no output and no log.
-- `sac agents validate-wake` tests that way with two stand-in windows and names the stage
-  that is broken. See `docs/wake-from-folder.md`.
+- `sac agents send-from-folder [FOLDER...]`: a program can wake an agent. It leaves a file
+  `NAME--ID.txt` in a folder named under `wake.folders` in `config.yaml`. This command, run
+  by a timer, types the text into the agent's window, Claude Code or Codex. Long texts come
+  in numbered parts. Each file ends as `.delivered` or `.failed`, with the reason beside it.
+  Without `--apply` it only looks. The texts appear in no output and no log.
+- `sac agents validate-wake` tests this with two stand-in windows and names the step that is
+  broken. See `docs/wake-from-folder.md`.
+- `spec.apptainer.launch_guard` names a program that checks the host and then starts the
+  agent. When it refuses, the agent does not start. For agents in a terminal only.
+- `run.in_memory: true` under `spec.sandbox` keeps a sealed run and its sign-in off every
+  disk. It needs Linux 6.4 or newer and a memory folder mounted with `noswap`, and works with
+  Claude Code only. See `docs/sandbox.md`.
 - The status line shows the effort level of a Claude Code session after the model
   (`effort: high`), when Claude Code names one.
 - `sac agents list-activity --resting AGENT` shows an agent that is idle on purpose as
@@ -22,60 +29,63 @@ versioning follows [SemVer](https://semver.org/).
 
 ### Changed
 
-- The two helpers that stand idle beside every agent hold far less memory. `sac mcp start`
-  (stdio) greets its client with kept answers of the real server and loads FastMCP at the
-  first tool call: about 20 MB instead of 70 until then. The answers lie under
-  `~/.scitex/agent-container/runtime/mcp-greeting/` of each agent. An install can put them
-  into the package as well (`sac mcp save-greeting`, see `docs/mcp-cold-start.md`); they
-  are used only where the agent cannot write them. Otherwise the first start after a change of
-  the code, a library version or the client's offer is the full server and makes them
-  anew. When the code has changed before the first call, the new server answers.
-  Importing a small part of
-  `scitex_agent_container.a2a` no longer loads the A2A SDK, which saves about 30 MB in
-  every process that only builds an agent card.
-- `sac mcp channel --send-only`, which every managed agent keeps open, greets the same
-  way and loads the `mcp` library at the first `a2a_*` call. A channel that receives
-  messages itself works as before.
+- The two helper programs that stand idle beside every agent need far less memory. Until its
+  first tool call, `sac mcp start` holds about 20 MB instead of 70. The first start after an
+  update is a full start, because it prepares the short greeting for the later ones. An
+  install can prepare it too: `docs/mcp-cold-start.md`.
+- `sac mcp channel --send-only` also loads its library only when it is first used. A channel
+  that receives messages works as before.
+- Making an agent card alone no longer loads the whole A2A library (about 30 MB less).
+- `--dry-run` and `sac agents explain` never build or download an image; one that is not
+  there is named. For a run in memory they write no file at all.
+- The code check `STX-SAC001` reports agent cards only, not every record that has a name and
+  an address.
 
 ### Fixed
 
-- An agent that changed to another topic branch in its own worktree can be started again.
-  Another worktree that was moved to the same path is refused.
-- The cache of read definitions (`runtime/spec-parse-cache.pkl`) is readable by its owner
-  only. A cache that an older version wrote is thrown away and made anew.
-- A conversation taken over from Claude Code to Codex no longer holds `reasoning` items
-  without their encrypted part, the likely reason why the service refused to continue one
-  (`unsupported_persisted_item_context`). Claude's thinking goes on as text marked as a
-  thought; empty thinking is left out. In both directions a kind of record that is not
-  known to be safe to send again refuses the change of engine before the old agent stops.
-- When the service refuses to continue a conversation, the error of a headless agent says
-  so and names the way out: `sac agents restart NAME --fresh`, then the handoff.
-- A Unicode line separator inside a text no longer breaks the conversion of a history.
-- `sac sandbox exec`: `-e`, `--env` and `--env-file` in the command behind the image are passed
-  on as they are. They were removed there, so that `-- test -e FILE` always answered 1, and an
-  `--env-file X` of the command could rewrite a file X of the host.
+- **Taking over a conversation from Claude Code to Codex.** When a conversation had thinking in
+  it, the service sometimes refused to continue it (`unsupported_persisted_item_context`).
+  Thinking is now carried over as text that is marked as a thought; empty thinking is left
+  out. We continued such a conversation live on 2 January 2027, with an invented one. That the
+  old form of the thinking was the cause is likely, not proven: in that trial the old form
+  could be continued too.
+- In both directions, a conversation with a kind of record that is not known to be safe to
+  send again is not taken over. The agent is then not stopped and keeps its engine.
+- When the service refuses to continue a conversation, the error of an agent without a
+  terminal says so and names the way out: `sac agents restart NAME --fresh`, then the handoff.
+- A rare line-break character inside a text no longer breaks the takeover of a conversation.
+- An agent that changed to another topic branch in its own working folder can be started
+  again. A different folder put in its place is refused.
+- The check of an agent's working folder before a start runs no program that the folder's git
+  settings name. A changed file that only such a program could judge (for example with
+  git-lfs) stops the start, with the file named, instead of passing unseen.
+- The cache of parsed definitions is now readable only by its owner. A cache from an older
+  version is thrown away and made again.
+- `sac sandbox exec`: `-e`, `--env` and `--env-file` in the command behind the image reach that
+  command. Before, they were removed, so `-- test -e FILE` always answered 1.
 - Claude Code's window that suggests a language-server plugin no longer opens in front of
-  an agent's input line: a start switches it off in `~/.claude.json`, in existing files too.
-- `sac listen` no longer burns a whole core on the heartbeats of Codex agents. With 81 of
-  them one round took 140 s, was given up after 30 s and began again. It takes about 1 s
-  now: one instance record is asked for instead of all, `/proc` and the birth records are
-  read once per round, and of a session file only what is new.
-- A Codex agent with a session file of more than 64 MiB gets its heartbeat again.
-- A Codex history that begins with the ends of earlier turns, as one taken over from
-  Claude Code does, no longer keeps its agent without a heartbeat. The end of an unknown
-  turn after the first start is still refused. Records end at a newline only, not at the
-  other separators that a text may contain.
-- One agent with an unreadable folder, a damaged registry file or a damaged instance id no
-  longer costs the other agents their heartbeat. It is named once in the log.
-- `spec.apptainer.memory_max: false`, `0`, `[]` or `{}` no longer means "no limit"
-  without a word, and a headless agent or `sac sandbox exec-agent` no longer starts
-  without the limit its definition states. Such a definition is refused with the name
-  of the field. The same holds for `spec.apptainer.launch_guard`.
-- `sac agents list --no-fanout` and `sac agents list-activity` no longer sign in to the
-  host of every agent that was started elsewhere. A listing of this host asks this host
-  only; such an agent is listed with its host and the status `unknown`.
-- A release no longer fails because removing the job's own temporary folder takes
-  longer than 10 s on a busy machine; it may take 120 s.
+  an agent's input line.
+- `sac listen` no longer keeps a processor core busy with the heartbeats of many Codex agents. With
+  81 of them one round takes about 1 second instead of 140.
+- A Codex agent gets its heartbeat again when its session file is larger than 64 MiB, or when its
+  conversation was taken over from Claude Code.
+- One agent with an unreadable folder or a damaged file no longer costs the other agents their
+  heartbeat. It is named once in the log.
+- A memory limit (`spec.apptainer.memory_max`) or a `launch_guard` with a value that would have been
+  ignored, such as `false` or `0`, is refused with the name of the field. So is one of the two
+  on an agent without a terminal and in `sac sandbox exec-agent`, which do not apply them.
+- `sac agents list --no-fanout` and `sac agents list-activity` no longer sign in to other hosts
+  when they list this one. An agent that was started elsewhere is listed with its host and
+  the status `unknown`.
+- A release no longer fails when removing its own temporary folder takes longer than
+  10 seconds on a busy machine.
+
+### Documentation and tests
+
+- Names in examples, comments and tests are invented ones.
+- The tests start their tmux windows on a tmux server of their own, never on that of the person
+  who runs them, and run without that person's keys, home folder and other machines.
+- README: commands brought up to date; `sac mcp start` is named as sac's own MCP server.
 
 ## [0.48.0] - 2026-12-25
 
