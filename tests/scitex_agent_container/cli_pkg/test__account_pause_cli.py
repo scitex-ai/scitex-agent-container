@@ -1,9 +1,8 @@
 """``sac accounts pause`` / ``resume`` — the operator's own switch.
 
-OPERATOR REQUEST 2026-08-26. He offered 「除外」 (exclusion) and rejected
-it, in the same sentence, for 「休止」 — a PAUSE. These two verbs are
-that word, and 「また復活させる」 is why ``resume`` exists at all: he
-intends to bring the accounts back, so stopping one must cost one
+OPERATOR REQUEST: exclusion was considered and rejected for a PAUSE.
+These two verbs are that word, and ``resume`` exists because a paused
+account is meant to come back, so stopping one must cost one
 command and lifting it must cost one command.
 
 WHAT THESE TESTS PIN, beyond "the file gets written":

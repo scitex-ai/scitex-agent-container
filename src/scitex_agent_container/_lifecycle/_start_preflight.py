@@ -301,7 +301,7 @@ def _rotate_among_credentials_files(
     #
     # Anything below 30 is dropped at the HANDLER, so both fixes moved the
     # number without crossing the line that matters. Measured 2026-08-15 on the
-    # live scitex-dev spec: a 4-entry pool, a real pick (scitex-01-scitex-ai),
+    # live scitex-dev spec: a 4-entry pool, a real pick (team-example-com),
     # and NOTHING printed. The operator's words: 「this is really crazy that no
     # info shown for which account selected」.
     #

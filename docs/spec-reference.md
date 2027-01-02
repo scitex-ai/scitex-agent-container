@@ -237,7 +237,7 @@ spec:
   harness: claude-code
   available_harnesses:
     claude-code:
-      account: scitex-01-scitex-ai
+      account: team-example-com
       session: {mode: continue, max_age_minutes: null}
       approval_policy: never
       watchdog:
@@ -378,7 +378,7 @@ available_harnesses:
         command-code-muse-spark-1.3-contributor:
           - COMMANDCODE_API_KEY_01
           - COMMANDCODE_API_KEY_02
-          - COMMANDCODE_API_KEY_ywatanabe
+          - COMMANDCODE_API_KEY_work
       engines:
         - command-code-muse-spark-1.3-contributor
 ```

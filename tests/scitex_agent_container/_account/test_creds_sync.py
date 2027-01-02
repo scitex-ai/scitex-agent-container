@@ -74,7 +74,7 @@ def _store_snapshot_path(home: Path, slug: str) -> Path:
     ("email", "slug"),
     [
         ("alpha@example.com", "alpha-example-com"),
-        ("ywatanabe@scitex.ai", "ywatanabe-scitex-ai"),
+        ("work@example.com", "work-example-com"),
         ("Mixed.Case@Example.COM", "mixed-case-example-com"),
     ],
 )
@@ -123,11 +123,11 @@ def test_sync_live_derives_store_name_from_active_email(
     # Arrange
     home = _isolate_home
     future_ms = int((time.time() + 3_600) * 1_000)
-    _write_live(home, "ywatanabe@scitex.ai", future_ms)
+    _write_live(home, "work@example.com", future_ms)
     # Act
     result = sync_live(home=home)
     # Assert
-    assert result.store_name == "ywatanabe-scitex-ai"
+    assert result.store_name == "work-example-com"
 
 
 def test_sync_live_writes_account_metadata_email(_isolate_home: Path) -> None:
@@ -293,9 +293,9 @@ def test_sync_live_mismatched_identity_writes_token_store_not_metadata(
     future_ms = int((time.time() + 3_600) * 1_000)
     _write_live(home, "alpha@example.com", future_ms)
     # Act
-    result = sync_live(home=home, identity_fn=lambda _p: "ywatanabe@scitex.ai")
+    result = sync_live(home=home, identity_fn=lambda _p: "work@example.com")
     # Assert — the token's identity wins, not the stale metadata email.
-    assert result.store_name == "ywatanabe-scitex-ai"
+    assert result.store_name == "work-example-com"
 
 
 def test_sync_live_mismatched_identity_does_not_corrupt_wrong_store(
@@ -311,7 +311,7 @@ def test_sync_live_mismatched_identity_does_not_corrupt_wrong_store(
     user_one_snap.write_text(json.dumps({"claudeAiOauth": {"expiresAt": user_one_ms}}))
     _write_live(home, "alpha@example.com", live_ms)
     # Act
-    sync_live(home=home, identity_fn=lambda _p: "ywatanabe@scitex.ai")
+    sync_live(home=home, identity_fn=lambda _p: "work@example.com")
     # Assert — the alpha store's credential is untouched (not clobbered).
     assert (
         json.loads(user_one_snap.read_text())["claudeAiOauth"]["expiresAt"]
@@ -327,9 +327,9 @@ def test_sync_live_mismatched_identity_writes_token_store_snapshot(
     live_ms = int((time.time() + 3_600) * 1_000)
     _write_live(home, "alpha@example.com", live_ms)
     # Act
-    sync_live(home=home, identity_fn=lambda _p: "ywatanabe@scitex.ai")
+    sync_live(home=home, identity_fn=lambda _p: "work@example.com")
     # Assert — the token-identity store received the live credential.
-    token_snap = _store_snapshot_path(home, "ywatanabe-scitex-ai")
+    token_snap = _store_snapshot_path(home, "work-example-com")
     assert json.loads(token_snap.read_text())["claudeAiOauth"]["expiresAt"] == live_ms
 
 
@@ -341,7 +341,7 @@ def test_sync_live_offline_aborts_when_store_identity_differs(
     home = _isolate_home
     live_ms = int((time.time() + 3_600) * 1_000)
     _write_live(home, "alpha@example.com", live_ms)
-    _write_store_account_json(home, "alpha-example-com", "ywatanabe@scitex.ai")
+    _write_store_account_json(home, "alpha-example-com", "work@example.com")
     # Act
     ctx = pytest.raises(AccountIdentityError)
     # Assert
@@ -359,7 +359,7 @@ def test_sync_live_offline_abort_does_not_overwrite_snapshot(
     snap = _store_snapshot_path(home, "alpha-example-com")
     snap.parent.mkdir(parents=True, exist_ok=True)
     snap.write_text(json.dumps({"claudeAiOauth": {"expiresAt": guarded_ms}}))
-    _write_store_account_json(home, "alpha-example-com", "ywatanabe@scitex.ai")
+    _write_store_account_json(home, "alpha-example-com", "work@example.com")
     _write_live(home, "alpha@example.com", live_ms)
     # Act
     try:

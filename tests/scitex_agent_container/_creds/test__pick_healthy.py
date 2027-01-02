@@ -134,16 +134,16 @@ def test_account_health_returns_absent_when_snapshot_missing(
 def test_pick_returns_preferred_when_preferred_is_healthy(_isolate_home: Path) -> None:
     # Arrange
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _future_ms())
+    _write_snapshot(home, "work-example-com", _future_ms())
     _write_snapshot(home, "alpha-example-com", _future_ms())
     # Act
     picked = pick_healthy_account(
-        "ywatanabe-scitex-ai",
-        candidates=["ywatanabe-scitex-ai", "alpha-example-com"],
+        "work-example-com",
+        candidates=["work-example-com", "alpha-example-com"],
         home=home,
     )
     # Assert
-    assert picked == "ywatanabe-scitex-ai"
+    assert picked == "work-example-com"
 
 
 # ---------------------------------------------------------------------------
@@ -156,12 +156,12 @@ def test_pick_rotates_to_healthy_when_preferred_is_expired(
 ) -> None:
     # Arrange
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _past_ms(60))
+    _write_snapshot(home, "work-example-com", _past_ms(60))
     _write_snapshot(home, "alpha-example-com", _future_ms())
     # Act
     picked = pick_healthy_account(
-        "ywatanabe-scitex-ai",
-        candidates=["ywatanabe-scitex-ai", "alpha-example-com"],
+        "work-example-com",
+        candidates=["work-example-com", "alpha-example-com"],
         home=home,
     )
     # Assert
@@ -172,11 +172,11 @@ def test_pick_rotates_when_preferred_snapshot_absent(_isolate_home: Path) -> Non
     # Arrange
     home = _isolate_home
     _write_snapshot(home, "alpha-example-com", _future_ms())
-    # ywatanabe-scitex-ai snapshot deliberately missing
+    # work-example-com snapshot deliberately missing
     # Act
     picked = pick_healthy_account(
-        "ywatanabe-scitex-ai",
-        candidates=["ywatanabe-scitex-ai", "alpha-example-com"],
+        "work-example-com",
+        candidates=["work-example-com", "alpha-example-com"],
         home=home,
     )
     # Assert
@@ -193,8 +193,8 @@ def test_pick_falls_back_to_first_healthy_in_alphabetic_order(
     _write_snapshot(home, "beta-example-com", _future_ms())
     # Act
     picked = pick_healthy_account(
-        "ywatanabe-scitex-ai",
-        candidates=["ywatanabe-scitex-ai", "alpha-example-com", "beta-example-com"],
+        "work-example-com",
+        candidates=["work-example-com", "alpha-example-com", "beta-example-com"],
         home=home,
     )
     # Assert
@@ -213,7 +213,7 @@ def test_pick_with_none_preferred_returns_first_healthy(_isolate_home: Path) -> 
     # Act
     picked = pick_healthy_account(
         None,
-        candidates=["ywatanabe-scitex-ai", "beta-example-com"],
+        candidates=["work-example-com", "beta-example-com"],
         home=home,
     )
     # Assert
@@ -228,7 +228,7 @@ def test_pick_with_none_preferred_returns_first_healthy(_isolate_home: Path) -> 
 def test_pick_raises_when_every_candidate_is_expired(_isolate_home: Path) -> None:
     # Arrange — all three accounts expired (the "all capped" worst case).
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _past_ms(120))
+    _write_snapshot(home, "work-example-com", _past_ms(120))
     _write_snapshot(home, "alpha-example-com", _past_ms(120))
     _write_snapshot(home, "beta-example-com", _past_ms(120))
     # Act
@@ -236,9 +236,9 @@ def test_pick_raises_when_every_candidate_is_expired(_isolate_home: Path) -> Non
     # Assert
     with ctx:
         pick_healthy_account(
-            "ywatanabe-scitex-ai",
+            "work-example-com",
             candidates=[
-                "ywatanabe-scitex-ai",
+                "work-example-com",
                 "alpha-example-com",
                 "beta-example-com",
             ],
@@ -253,22 +253,22 @@ def test_pick_raises_when_candidate_list_is_empty(_isolate_home: Path) -> None:
     ctx = pytest.raises(NoHealthyAccountError)
     # Assert
     with ctx:
-        pick_healthy_account("ywatanabe-scitex-ai", candidates=[], home=home)
+        pick_healthy_account("work-example-com", candidates=[], home=home)
 
 
 def test_pick_error_message_names_every_candidate_state(_isolate_home: Path) -> None:
     # Arrange
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _past_ms(60))
+    _write_snapshot(home, "work-example-com", _past_ms(60))
     _write_snapshot(home, "alpha-example-com", _past_ms(60))
     # Act — the message must let the operator see which accounts are
     # stale so they know which to `claude /login`.
-    ctx = pytest.raises(NoHealthyAccountError, match=r"ywatanabe-scitex-ai")
+    ctx = pytest.raises(NoHealthyAccountError, match=r"work-example-com")
     # Assert
     with ctx:
         pick_healthy_account(
-            "ywatanabe-scitex-ai",
-            candidates=["ywatanabe-scitex-ai", "alpha-example-com"],
+            "work-example-com",
+            candidates=["work-example-com", "alpha-example-com"],
             home=home,
         )
 
@@ -285,7 +285,7 @@ def test_pick_discovers_candidates_from_store_when_unspecified(
     home = _isolate_home
     _write_snapshot(home, "beta-example-com", _future_ms())
     # Act
-    picked = pick_healthy_account("ywatanabe-scitex-ai", home=home)
+    picked = pick_healthy_account("work-example-com", home=home)
     # Assert
     assert picked == "beta-example-com"
 
@@ -320,20 +320,20 @@ def test_pick_prefers_fresh_candidate_with_most_headroom(_isolate_home: Path) ->
     # Arrange — three fresh accounts; the middle one has the most 7d
     # headroom (lowest usage). No pinned preference.
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _future_ms())
+    _write_snapshot(home, "work-example-com", _future_ms())
     _write_snapshot(home, "alpha-example-com", _future_ms())
     _write_snapshot(home, "beta-example-com", _future_ms())
     # Act
     picked = pick_healthy_account(
         None,
         candidates=[
-            "ywatanabe-scitex-ai",
+            "work-example-com",
             "alpha-example-com",
             "beta-example-com",
         ],
         home=home,
         usage_7d={
-            "ywatanabe-scitex-ai": 50.0,
+            "work-example-com": 50.0,
             "alpha-example-com": 10.0,
             "beta-example-com": 80.0,
         },
@@ -348,14 +348,14 @@ def test_pick_avoids_near_capped_preferred_for_fresh_low_usage(
     # Arrange — preferred is fresh but 95% capped; a fresh low-usage
     # alternative exists.
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _future_ms())
+    _write_snapshot(home, "work-example-com", _future_ms())
     _write_snapshot(home, "alpha-example-com", _future_ms())
     # Act
     picked = pick_healthy_account(
-        "ywatanabe-scitex-ai",
-        candidates=["ywatanabe-scitex-ai", "alpha-example-com"],
+        "work-example-com",
+        candidates=["work-example-com", "alpha-example-com"],
         home=home,
-        usage_7d={"ywatanabe-scitex-ai": 95.0, "alpha-example-com": 12.0},
+        usage_7d={"work-example-com": 95.0, "alpha-example-com": 12.0},
     )
     # Assert
     assert picked == "alpha-example-com"
@@ -365,17 +365,17 @@ def test_pick_keeps_preferred_when_fresh_and_has_headroom(_isolate_home: Path) -
     # Arrange — preferred is fresh with headroom (40% < 90%). Even though
     # another fresh account has LOWER usage, churn is minimised: keep pref.
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _future_ms())
+    _write_snapshot(home, "work-example-com", _future_ms())
     _write_snapshot(home, "alpha-example-com", _future_ms())
     # Act
     picked = pick_healthy_account(
-        "ywatanabe-scitex-ai",
-        candidates=["ywatanabe-scitex-ai", "alpha-example-com"],
+        "work-example-com",
+        candidates=["work-example-com", "alpha-example-com"],
         home=home,
-        usage_7d={"ywatanabe-scitex-ai": 40.0, "alpha-example-com": 10.0},
+        usage_7d={"work-example-com": 40.0, "alpha-example-com": 10.0},
     )
     # Assert
-    assert picked == "ywatanabe-scitex-ai"
+    assert picked == "work-example-com"
 
 
 def test_pick_falls_back_to_freshness_only_when_quota_cache_absent(
@@ -385,19 +385,19 @@ def test_pick_falls_back_to_freshness_only_when_quota_cache_absent(
     # account's 7d% reads as unknown, so the pick degrades to the legacy
     # freshness-only behavior (first fresh candidate in order).
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _future_ms())
+    _write_snapshot(home, "work-example-com", _future_ms())
     _write_snapshot(home, "alpha-example-com", _future_ms())
     missing_cache = home / "no-such-quota-cache.json"
     # Act
     picked = pick_healthy_account(
         None,
-        candidates=["ywatanabe-scitex-ai", "alpha-example-com"],
+        candidates=["work-example-com", "alpha-example-com"],
         home=home,
         usage_7d=None,
         quota_cache_path=missing_cache,
     )
     # Assert
-    assert picked == "ywatanabe-scitex-ai"
+    assert picked == "work-example-com"
 
 
 def test_pick_keeps_preferred_when_its_usage_unknown_despite_known_alt(
@@ -408,17 +408,17 @@ def test_pick_keeps_preferred_when_its_usage_unknown_despite_known_alt(
     # keeps the preferred (freshness-only for that account), minimising
     # churn rather than rotating on incomplete data.
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _future_ms())
+    _write_snapshot(home, "work-example-com", _future_ms())
     _write_snapshot(home, "alpha-example-com", _future_ms())
     # Act
     picked = pick_healthy_account(
-        "ywatanabe-scitex-ai",
-        candidates=["ywatanabe-scitex-ai", "alpha-example-com"],
+        "work-example-com",
+        candidates=["work-example-com", "alpha-example-com"],
         home=home,
         usage_7d={"alpha-example-com": 10.0},  # preferred deliberately absent
     )
     # Assert
-    assert picked == "ywatanabe-scitex-ai"
+    assert picked == "work-example-com"
 
 
 def test_pick_returns_least_used_fresh_when_all_near_capped(
@@ -429,20 +429,20 @@ def test_pick_returns_least_used_fresh_when_all_near_capped(
     # fresh account rather than raising (fail-loud is reserved for the
     # nothing-fresh case).
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _future_ms())
+    _write_snapshot(home, "work-example-com", _future_ms())
     _write_snapshot(home, "alpha-example-com", _future_ms())
     _write_snapshot(home, "beta-example-com", _future_ms())
     # Act
     picked = pick_healthy_account(
         None,
         candidates=[
-            "ywatanabe-scitex-ai",
+            "work-example-com",
             "alpha-example-com",
             "beta-example-com",
         ],
         home=home,
         usage_7d={
-            "ywatanabe-scitex-ai": 99.0,
+            "work-example-com": 99.0,
             "alpha-example-com": 96.0,
             "beta-example-com": 91.0,
         },
@@ -458,17 +458,17 @@ def test_pick_ignores_quota_when_only_capped_account_is_fresh(
     # EXPIRED. A near-capped-but-fresh account must still win over a stale
     # token (freshness is the gate; quota only orders the fresh set).
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _future_ms())
+    _write_snapshot(home, "work-example-com", _future_ms())
     _write_snapshot(home, "alpha-example-com", _past_ms(120))
     # Act
     picked = pick_healthy_account(
-        "ywatanabe-scitex-ai",
-        candidates=["ywatanabe-scitex-ai", "alpha-example-com"],
+        "work-example-com",
+        candidates=["work-example-com", "alpha-example-com"],
         home=home,
-        usage_7d={"ywatanabe-scitex-ai": 98.0, "alpha-example-com": 5.0},
+        usage_7d={"work-example-com": 98.0, "alpha-example-com": 5.0},
     )
     # Assert
-    assert picked == "ywatanabe-scitex-ai"
+    assert picked == "work-example-com"
 
 
 # ---------------------------------------------------------------------------
@@ -483,10 +483,10 @@ def test_pick_ignores_quota_when_only_capped_account_is_fresh(
 def _write_three_fresh(home: Path) -> None:
     _write_snapshot(home, "alpha-example-com", _future_ms())
     _write_snapshot(home, "beta-example-com", _future_ms())
-    _write_snapshot(home, "ywatanabe-scitex-ai", _future_ms())
+    _write_snapshot(home, "work-example-com", _future_ms())
 
 
-_THREE = ["alpha-example-com", "beta-example-com", "ywatanabe-scitex-ai"]
+_THREE = ["alpha-example-com", "beta-example-com", "work-example-com"]
 
 
 def test_pick_rotates_off_preferred_at_5h_cap_despite_7d_headroom(
@@ -505,16 +505,16 @@ def test_pick_rotates_off_preferred_at_5h_cap_despite_7d_headroom(
         usage_5h={
             "alpha-example-com": 100.0,
             "beta-example-com": 0.0,
-            "ywatanabe-scitex-ai": 0.0,
+            "work-example-com": 0.0,
         },
         usage_7d={
             "alpha-example-com": 60.0,
             "beta-example-com": 25.0,
-            "ywatanabe-scitex-ai": 2.0,
+            "work-example-com": 2.0,
         },
     )
     # Assert — no spread key → deterministic lowest-7d winner.
-    assert picked == "ywatanabe-scitex-ai"
+    assert picked == "work-example-com"
 
 
 def test_pick_skips_5h_blocked_candidate_with_best_7d_headroom(
@@ -532,12 +532,12 @@ def test_pick_skips_5h_blocked_candidate_with_best_7d_headroom(
         usage_5h={
             "alpha-example-com": 0.0,
             "beta-example-com": 0.0,
-            "ywatanabe-scitex-ai": 97.0,
+            "work-example-com": 97.0,
         },
         usage_7d={
             "alpha-example-com": 60.0,
             "beta-example-com": 25.0,
-            "ywatanabe-scitex-ai": 2.0,
+            "work-example-com": 2.0,
         },
     )
     # Assert
@@ -560,16 +560,16 @@ def test_pick_returns_least_weekly_used_when_every_account_5h_blocked(
         usage_5h={
             "alpha-example-com": 100.0,
             "beta-example-com": 96.0,
-            "ywatanabe-scitex-ai": 99.0,
+            "work-example-com": 99.0,
         },
         usage_7d={
             "alpha-example-com": 60.0,
             "beta-example-com": 25.0,
-            "ywatanabe-scitex-ai": 2.0,
+            "work-example-com": 2.0,
         },
     )
     # Assert
-    assert picked == "ywatanabe-scitex-ai"
+    assert picked == "work-example-com"
 
 
 def test_pick_keeps_preferred_when_its_5h_usage_unknown(
@@ -579,18 +579,18 @@ def test_pick_keeps_preferred_when_its_5h_usage_unknown(
     # the cache. Unknown quota degrades to freshness-only for that
     # account: keep the preferred (only rotate on KNOWN bad quota).
     home = _isolate_home
-    _write_snapshot(home, "ywatanabe-scitex-ai", _future_ms())
+    _write_snapshot(home, "work-example-com", _future_ms())
     _write_snapshot(home, "alpha-example-com", _future_ms())
     # Act
     picked = pick_healthy_account(
-        "ywatanabe-scitex-ai",
-        candidates=["ywatanabe-scitex-ai", "alpha-example-com"],
+        "work-example-com",
+        candidates=["work-example-com", "alpha-example-com"],
         home=home,
         usage_5h={"alpha-example-com": 0.0},  # preferred deliberately absent
-        usage_7d={"ywatanabe-scitex-ai": 40.0, "alpha-example-com": 10.0},
+        usage_7d={"work-example-com": 40.0, "alpha-example-com": 10.0},
     )
     # Assert
-    assert picked == "ywatanabe-scitex-ai"
+    assert picked == "work-example-com"
 
 
 # ---------------------------------------------------------------------------
@@ -620,7 +620,7 @@ def test_pick_with_spread_key_is_deterministic_per_agent(
             usage_7d={
                 "alpha-example-com": 95.0,
                 "beta-example-com": 25.0,
-                "ywatanabe-scitex-ai": 2.0,
+                "work-example-com": 2.0,
             },
             spread_key="claude-code-telegrammer",
         )
@@ -642,7 +642,7 @@ def test_pick_spread_distributes_fleet_across_eligible_accounts(
     usage_7d = {
         "alpha-example-com": 95.0,  # near-capped — out of the tier
         "beta-example-com": 25.0,
-        "ywatanabe-scitex-ai": 2.0,
+        "work-example-com": 2.0,
     }
     # Act
     picks = {
@@ -657,7 +657,7 @@ def test_pick_spread_distributes_fleet_across_eligible_accounts(
         for i in range(12)
     }
     # Assert
-    assert picks == {"beta-example-com", "ywatanabe-scitex-ai"}
+    assert picks == {"beta-example-com", "work-example-com"}
 
 
 def test_pick_spread_never_selects_a_5h_blocked_account(
@@ -676,12 +676,12 @@ def test_pick_spread_never_selects_a_5h_blocked_account(
             usage_5h={
                 "alpha-example-com": 100.0,
                 "beta-example-com": 0.0,
-                "ywatanabe-scitex-ai": 0.0,
+                "work-example-com": 0.0,
             },
             usage_7d={
                 "alpha-example-com": 60.0,
                 "beta-example-com": 25.0,
-                "ywatanabe-scitex-ai": 2.0,
+                "work-example-com": 2.0,
             },
             spread_key=f"agent-{i}",
         )
@@ -734,14 +734,14 @@ def _make_fresh_account(store: Path, slug: str) -> None:
 def _refuse(tmp_path: Path, cache_accounts: dict) -> str:
     """Drive the blind gate and return the refusal message."""
     store = tmp_path / "store"
-    _make_fresh_account(store, "ywatanabe-scitex-ai")
+    _make_fresh_account(store, "work-example-com")
     cache = tmp_path / "quota-cache.json"
     cache.write_text(
         json.dumps({"written_at": 1.0, "accounts": cache_accounts}), encoding="utf-8"
     )
     with pytest.raises(NoHealthyAccountError) as excinfo:
         pick_healthy_account(
-            "ywatanabe-scitex-ai",
+            "work-example-com",
             store_dir=store,
             home=tmp_path,
             now=_BLIND_NOW,

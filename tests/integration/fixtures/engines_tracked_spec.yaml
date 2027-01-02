@@ -105,10 +105,10 @@ spec:
   claude:
     model: ''   # explicit-empty (2026-07-21 rule): the engines carry the models
     credentials_files:
-    - /home/ywatanabe/.scitex/agent-container/accounts/scitex-01-scitex-ai/.credentials.json
-    - /home/ywatanabe/.scitex/agent-container/accounts/wyusuuke-gmail-com/.credentials.json
-    - /home/ywatanabe/.scitex/agent-container/accounts/ywata1989-gmail-com/.credentials.json
-    - /home/ywatanabe/.scitex/agent-container/accounts/ywatanabe-scitex-ai/.credentials.json
+    - /home/ywatanabe/.scitex/agent-container/accounts/team-example-com/.credentials.json
+    - /home/ywatanabe/.scitex/agent-container/accounts/user-example-com/.credentials.json
+    - /home/ywatanabe/.scitex/agent-container/accounts/user2-example-com/.credentials.json
+    - /home/ywatanabe/.scitex/agent-container/accounts/work-example-com/.credentials.json
     flags:
     - --dangerously-skip-permissions
     channels:
@@ -120,7 +120,7 @@ spec:
     continue_max_age_minutes: null
     resume_id: d3f1702b-18ad-424e-b8c5-4ebcf8dd2097
     auto_accept: true
-    account: scitex-01-scitex-ai
+    account: team-example-com
     credentials_file: ''
     provider: null
   a2a:

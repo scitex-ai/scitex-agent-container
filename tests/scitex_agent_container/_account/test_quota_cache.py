@@ -53,8 +53,8 @@ SAMPLE = {
             "d7": 2.0,
             "ttl_h": 6.52,
         },
-        "ywatanabe@scitex.ai": {
-            "short": "ywatanabe",
+        "work@example.com": {
+            "short": "work",
             "h5": 19.0,
             "d7": 3.0,
             "ttl_h": 7.74,
@@ -108,13 +108,13 @@ def test_read_quota_entry_short_match_returns_field(
 
 
 def test_read_quota_entry_handles_multi_dot_tld(cache_file, clean_env) -> None:
-    # Arrange — ywatanabe-scitex-ai → short=ywatanabe. Domain side has
+    # Arrange — work-example-com → short=ywatanabe. Domain side has
     # TWO dashes — the lookup must not be fooled by hyphen counting.
-    dirname = "ywatanabe-scitex-ai"
+    dirname = "work-example-com"
     # Act
     entry = read_quota_entry(account=dirname, cache_path=cache_file)
     # Assert
-    assert entry is not None and entry["short"] == "ywatanabe"
+    assert entry is not None and entry["short"] == "work"
 
 
 def test_read_quota_entry_reads_account_from_env(

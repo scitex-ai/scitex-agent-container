@@ -15,11 +15,11 @@ Two consequences, and both are the operator's own words:
   and starts being ATTEMPTED on every pass. Each failure feeds
   ``alert_failed_refreshes``; when he has paused EVERYTHING, every
   attempt fails and ``all_attempted_failed`` exits 1 on every pass.
-  That is 「休止の間も失敗しないようにしてほしい」 — the requirement
+  That is "nothing may fail during the pause" — the requirement
   the whole change exists for — one timer over from the one that was
   fixed.
 * Each attempt is a network round-trip against a subscription he asked
-  us to stop touching, which is 「無駄遣いをしないように」 whatever the
+  us to stop touching, which is waste whatever the
   exit code says.
 
 A half-honoured pause is worse than none, because it teaches him the

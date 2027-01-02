@@ -13,11 +13,11 @@ importers keep working unchanged.
 
 Identity, and why it is fetched here
 ------------------------------------
-INCIDENT 2026-08-12: ``sac accounts list`` showed ``ywatanabe-scitex-ai`` at
-2 % weekly while the Anthropic console showed 92 % for that account. Neither
+INCIDENT: ``sac accounts list`` showed ``work-example-com`` nearly
+unused while the Anthropic console showed it nearly used up. Neither
 number was wrong — they described DIFFERENT accounts. The directory
-``accounts/anthropic/ywatanabe-scitex-ai/`` held a credential belonging to
-``ywata1989@gmail.com``, so one Anthropic account was rendered as two rows
+``accounts/anthropic/work-example-com/`` held a credential belonging to
+``user2@example.com``, so one Anthropic account was rendered as two rows
 and the fleet looked to have headroom it did not have.
 
 A stored credential contains no identity claim of any kind, so nothing in

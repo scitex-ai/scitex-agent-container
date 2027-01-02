@@ -22,7 +22,7 @@ RIGHT ABOUT THE FEATURE and wrong about the population it ran on.
 * ``resume`` called ``clear_pause`` bare. Its refusal to absorb a
   non-FileNotFoundError is correct — the pause is STILL THERE — but
   the rendering was missing, so the one verb whose whole promise is
-  that 「また復活させる」 costs one command ended in a stack trace.
+  that bringing an account back costs one command ended in a stack trace.
 
 * NOTHING PINNED THE ON-DISK KEY NAMES, so a lockstep rename of
   ``write_pause`` and ``read_pause`` would have kept every test green
@@ -129,7 +129,7 @@ def two_accounts(store: Path) -> Path:
 def only_a_forbidden_account(store: Path) -> Path:
     """One account, fresh token, and a measured 403 underneath it.
 
-    The operator's own 2026-08-26 case: ``wyusuuke-gmail-com``'s
+    The case of the incident: ``user-example-com``'s
     credential is fine and the API refuses it. Nothing here reads VALID,
     so pausing it removes nothing from the picker.
     """
@@ -268,7 +268,7 @@ def test_a_real_account_in_the_same_store_is_still_pausable(
 # and reporting that as "nothing to lift" would tell the operator he had
 # resumed an account that stays paused. That decision is right and its
 # RENDERING was missing — the call was bare, so the one verb whose whole
-# promise is that 「また復活させる」 costs one command ended in a Python
+# promise is that bringing an account back costs one command ended in a Python
 # traceback instead of a sentence.
 #
 # The unremovable record here is a DIRECTORY named ``pause.json``, not a

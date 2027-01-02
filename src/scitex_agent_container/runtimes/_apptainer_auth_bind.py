@@ -34,7 +34,7 @@ class CredentialExpiredError(RuntimeError):
     ``claude`` then 401'd and exited before rendering, and
     ``sac agents start`` collapsed to the opaque "runtime.start()
     returned False / <empty — inner process exited before any output>"
-    failure with no cause (2026-06-17 ``ywatanabe-scitex-ai``). The
+    failure with no cause (2026-06-17 ``work-example-com``). The
     message names the resolved path and the remedy (``claude /login``
     then re-snapshot) so the operator's next step is unambiguous.
     """
@@ -176,7 +176,7 @@ def credentials_file_bind(
         # the explicit-file branch was not, so a dead pinned token bound
         # :rw made the in-container claude 401 and exit, collapsing
         # ``sac agents start`` into the opaque "runtime.start() returned
-        # False / empty pane" failure (2026-06-17 ywatanabe-scitex-ai).
+        # False / empty pane" failure (2026-06-17 work-example-com).
         _assert_credential_unexpired(src, origin=src_origin, now=now)
     elif stored_token_file(str(getattr(claude_spec, "account", "") or "").strip()):
         return []  # logs in with the account's one-year token

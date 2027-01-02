@@ -4,7 +4,7 @@ MEASURED 2026-08-17, scitex-hub on scitex-compute-03. Its quota cache was
 present, well-formed, and 23 hours old. The boot decision asked only "does a
 cache exist", so the armed path trusted it and the picker read the pinned
 account's previous-day percentages — 7d=15% — as evidence the pin was fine.
-The account was at 7d=100%, capped until Aug 22. hub answered "You've hit
+The account was at 7d=100%, capped for days. hub answered "You've hit
 your weekly limit" on every turn while the restart reported success.
 Refreshing that one cache revived it: the picker then chose a 7d=8% account
 by itself. The selector was never wrong; it was fed a day-old number and had
@@ -45,8 +45,8 @@ _NOW = 1_786_000_000.0
 
 # hub's pair. Distinct first dash-segments, because that segment is the quota
 # cache's per-account match key (``short``).
-_EXHAUSTED = "wyusuuke-gmail-com"
-_HEALTHY = "ywatanabe-scitex-ai"
+_EXHAUSTED = "user-example-com"
+_HEALTHY = "work-example-com"
 
 # Older than QUOTA_EVIDENCE_MAX_AGE_S by a wide margin, and the incident's own
 # age. Written relative to the real clock because these boots go through the
@@ -207,8 +207,8 @@ def _stale_inverted_cache(tmp_path: Path) -> Iterator[Path]:
     yield from _install_cache(
         tmp_path,
         {
-            _EXHAUSTED: _entry("wyusuuke", h5=2.0, d7=5.0),
-            _HEALTHY: _entry("ywatanabe", h5=40.0, d7=100.0),
+            _EXHAUSTED: _entry("user", h5=2.0, d7=5.0),
+            _HEALTHY: _entry("work", h5=40.0, d7=100.0),
         },
     )
 

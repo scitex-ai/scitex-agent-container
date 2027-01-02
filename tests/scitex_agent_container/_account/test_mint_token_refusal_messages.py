@@ -1,10 +1,10 @@
 """WHICH fault the mint refusal names, and which remedy it offers.
 
-THIS FILE EXISTS BECAUSE THE MESSAGE WAS THE INCIDENT. On 2026-08-26
-the operator's credential timer told him, on every pass, that
-``wyusuuke-gmail-com`` had "no credential snapshot on disk" — while
-that account's ``.credentials.json`` sat there, 1146 bytes, refreshed
-hours earlier. The file was never the problem: the API had started
+THIS FILE EXISTS BECAUSE THE MESSAGE WAS THE INCIDENT.
+The operator's credential timer told him, on every pass, that
+``user-example-com`` had "no credential snapshot on disk" — while
+that account's ``.credentials.json`` sat there, freshly
+refreshed. The file was never the problem: the API had started
 answering 403 ``oauth_not_allowed_for_organization`` because the
 subscription was cancelled. The refusal in
 :func:`_account.mint_token.mint_access_only_artifact` was a two-way
@@ -107,7 +107,7 @@ def paused(store: Path) -> Path:
 
 @pytest.fixture
 def forbidden(store: Path) -> Path:
-    """A fresh account the API refuses — the operator's 2026-08-26 case."""
+    """A fresh account the API refuses — the case of the incident."""
     account_dir = _write_fresh_account(store)
     write_entitlement(
         account_dir,
@@ -199,7 +199,7 @@ def test_a_forbidden_account_is_refused_as_forbidden(forbidden, tmp_path):
 def test_a_forbidden_refusal_does_not_claim_the_snapshot_is_missing(
     forbidden, tmp_path
 ):
-    """THE ASSERTION THAT PINS THE 2026-08-26 BUG. Negative on purpose.
+    """THE ASSERTION THAT PINS THE BUG. Negative on purpose.
 
     Asserting only that the new words appear would stay green if the
     old sentence came back beside them, and the old sentence is what

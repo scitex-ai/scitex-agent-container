@@ -141,7 +141,7 @@ def passive_cli_inventory(tmp_path, env_save_restore):
         if name.startswith(("COMMANDCODE_API_KEY", "OPENCODE_GO_API_KEY")):
             env_save_restore.delete(name)
     env_save_restore.set("COMMANDCODE_API_KEY_01", "synthetic-same")
-    env_save_restore.set("COMMANDCODE_API_KEY_ywatanabe", "synthetic-same")
+    env_save_restore.set("COMMANDCODE_API_KEY_work", "synthetic-same")
     # Act
     result = CliRunner().invoke(account_list, [
         "--json", "--passive", "--no-fanout", "--no-refresh-quota",

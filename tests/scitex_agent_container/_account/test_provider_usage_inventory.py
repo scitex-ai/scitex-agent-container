@@ -89,7 +89,7 @@ def targets():
 
 def test_same_credential_aliases_do_not_duplicate_rows():
     # Arrange
-    env = {"COMMANDCODE_API_KEY_01": "synthetic-same", "COMMANDCODE_API_KEY_ywatanabe": "synthetic-same"}
+    env = {"COMMANDCODE_API_KEY_01": "synthetic-same", "COMMANDCODE_API_KEY_work": "synthetic-same"}
     # Act
     result = discover([], env=env)
     # Assert
@@ -98,11 +98,11 @@ def test_same_credential_aliases_do_not_duplicate_rows():
 
 def test_shared_credential_retains_both_configured_alias_names():
     # Arrange
-    env = {"COMMANDCODE_API_KEY_01": "synthetic-same", "COMMANDCODE_API_KEY_ywatanabe": "synthetic-same"}
+    env = {"COMMANDCODE_API_KEY_01": "synthetic-same", "COMMANDCODE_API_KEY_work": "synthetic-same"}
     # Act
     result = discover([], env=env)
     # Assert
-    assert result[0].aliases == ["COMMANDCODE_API_KEY_01", "COMMANDCODE_API_KEY_ywatanabe"]
+    assert result[0].aliases == ["COMMANDCODE_API_KEY_01", "COMMANDCODE_API_KEY_work"]
 
 
 def test_unrelated_env_is_not_a_configured_provider():

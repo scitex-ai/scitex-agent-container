@@ -17,7 +17,7 @@ never tried to build it.
 MEASURED 2026-08-06, scitex-02 (a newly-provisioned compute node, no quota cron, no
 ``quota-cache.json``): ``quota_cache_present()`` returned False, the gate was
 disarmed, and the pick read "5h=? 7d=?" and landed agent ``figrecipe`` on
-``wyusuuke-gmail-com`` at **d7=100.0%**. sac printed ``SUCC``, tmux was alive, the
+``user-example-com`` at **d7=100.0%**. sac printed ``SUCC``, tmux was alive, the
 TUI rendered — and every turn answered "You've hit your weekly limit". Startup
 reported success; the agent was functionally dead. Copying ``quota-cache.json`` by
 hand fixed it, a repair that leaves no detector.
@@ -75,10 +75,9 @@ SELECTION_MARKER = "ACCOUNT SELECTED"
 #: budget left, so the agent will boot, report success, and answer "You've hit
 #: your weekly limit" on every turn.
 #:
-#: MEASURED 2026-08-21, ywata-note-win, all four stored accounts at once:
-#: scitex-01=100%, wyusuuke=100%, ywatanabe-scitex-ai=99%, ywata1989=90%. A
-#: near-cap threshold would have warned about all four and distinguished
-#: nothing. Only two of them were actually unusable.
+#: Example with four stored accounts at once: A=100%, B=100%, C=99%, D=90%.
+#: A near-cap threshold would warn about all four and distinguish nothing.
+#: Only two of them are actually unusable.
 NO_HEADROOM_7D_PCT = 100.0
 
 #: Which branch of :func:`pick_with_quota_evidence` produced the account. The
@@ -149,8 +148,8 @@ def pick_with_quota_evidence(
     # present, well-formed, and 23 HOURS OLD. Nothing in this decision looked
     # at age, so the armed path trusted it and the picker read the pinned
     # account's stale percentages — 7d=15% from the previous day — as evidence
-    # that the pin was fine. The account was actually at 7d=100%, capped until
-    # Aug 22. hub kept the pin and answered "You've hit your weekly limit" on
+    # that the pin was fine. The account was actually at 7d=100%, capped for
+    # days. hub kept the pin and answered "You've hit your weekly limit" on
     # every turn while the restart reported success. Refreshing that one cache
     # was what revived it: the picker then chose a 7d=8% account by itself. The
     # selector was never wrong; it was fed a day-old number and had no way to
@@ -256,8 +255,8 @@ def _record_selection(
 
     TWO FAILURE MODES, ONE LINE. Besides the unanswerable-afterwards problem, it
     closes a second one measured the same night: the operator had DISTRIBUTED
-    ``ywata1989`` to that host with ``sac accounts send-credentials --to`` and
-    the launcher selected ``scitex-01`` regardless. Distributing credential
+    account A to that host with ``sac accounts send-credentials --to`` and
+    the launcher selected account B regardless. Distributing credential
     material and selecting the boot account are decided in different places, and
     nothing in either output said so. This line is where they become comparable.
     """

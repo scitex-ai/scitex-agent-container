@@ -16,7 +16,7 @@ nothing. Keeping them separate means a de-entitled account can be
 re-checked as often as we like without touching credential material,
 and a probe failure can never cost us a token.
 
-INCIDENT 2026-08-25 is the reason the verb exists: a cancelled
+An incident is the reason the verb exists: a cancelled
 subscription kept refreshing its token successfully and so passed every
 freshness gate while returning 403 on every real turn.
 """
@@ -71,7 +71,7 @@ def register_probe_entitlement_command(group) -> None:
         \b
         Examples:
           $ sac accounts probe-entitlement --all
-          $ sac accounts probe-entitlement wyusuuke-gmail-com
+          $ sac accounts probe-entitlement user-example-com
           $ sac accounts probe-entitlement --all --json
         """
         import json as _json

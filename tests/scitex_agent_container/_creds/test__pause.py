@@ -1,8 +1,7 @@
 """A pause is a DECISION, and no probe may write it, lift it, or expire it.
 
-OPERATOR REQUEST 2026-08-26. He stops and restarts Anthropic
-subscriptions while watching quota, and asked for exactly one property
-of the gap between: 「その休止の間も失敗しないようにしてほしい」 --
+OPERATOR REQUEST: an account may be stopped on purpose and started
+again later, with exactly one requirement about the gap between:
 while an account is paused, nothing must fail because of it.
 
 The design that delivers that has one load-bearing claim, and
@@ -491,7 +490,7 @@ def test_clear_pause_reports_nothing_to_lift_the_second_time(paused_account: Pat
 def test_lifting_a_pause_makes_the_account_usable_again(
     store: Path, tmp_path: Path, paused_account: Path
 ):
-    """One command, no spec edit, no rename — 「また復活させる」."""
+    """One command, no spec edit, no rename."""
     # Arrange
     clear_pause(paused_account)
     # Act
@@ -546,7 +545,7 @@ def test_the_picker_rotates_off_a_pinned_paused_account(
 
     A spec that PINS the paused account is exactly how an agent would
     otherwise keep booting onto the account the operator is resting --
-    the waste 「無駄遣いをしないように」 names.
+    the waste a pause is meant to stop.
     """
     # Arrange
     store_dir = one_paused_one_running

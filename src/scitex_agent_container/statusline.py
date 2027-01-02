@@ -218,10 +218,10 @@ def _short_model(model: str) -> str:
 def _short_account(acct: str) -> str:
     """First dash-segment, which is the fleet's EXISTING key for an account.
 
-    ``wyusuuke-gmail-com`` -> ``wyusuuke``. Not an invention: the quota cache
+    ``user-example-com`` -> ``user``. Not an invention: the quota cache
     already indexes accounts by exactly this segment under the name ``short``,
-    and the stored accounts are distinct in it (scitex, ywatanabe, wyusuuke,
-    ywata1989). So the pane and the quota cache name accounts the same way.
+    and the stored accounts are distinct in it (team, work, user,
+    user2). So the pane and the quota cache name accounts the same way.
     """
     return acct.split("-", 1)[0] if "-" in acct else acct
 

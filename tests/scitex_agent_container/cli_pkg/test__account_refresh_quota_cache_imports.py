@@ -15,7 +15,7 @@ HOME with at least one stored account.
 
 Consequence, measured on compute-04 2026-08-14: the usage cache could never be
 refreshed, so `sac accounts list` kept serving a stale figure —
-`ywatanabe-scitex-ai` showed 35% used while the account was at 92%. The fleet
+`work-example-com` showed 35% used while the account was at 92%. The fleet
 believed it had most of a week's capacity that did not exist.
 
 No mocks: a real temporary HOME with real files on disk, and the real Click

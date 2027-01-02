@@ -189,7 +189,7 @@ spec:
   harness: claude-code
   available_harnesses:
     claude-code:
-      account: scitex-01-scitex-ai
+      account: team-example-com
       session: {mode: continue, max_age_minutes: null}
       approval_policy: never
       watchdog:

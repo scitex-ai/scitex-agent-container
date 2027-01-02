@@ -2218,7 +2218,7 @@ in the field.
   (#1095).** Measured on scitex-hub, compute-03: its quota cache was present,
   well-formed, and 23 HOURS OLD. The boot gate asked only "does a cache exist",
   so the picker read the pinned account's previous-day percentages — 7d=15% —
-  as evidence the pin was fine. The account was at 7d=100%, capped until Aug 22.
+  as evidence the pin was fine. The account was at 7d=100%, capped for days.
   hub answered "You've hit your weekly limit" on every turn while the restart
   reported success. Refreshing that one cache revived it: the picker then chose
   a 7d=8% account by itself. The selector was never wrong; it was fed a day-old
@@ -3313,7 +3313,7 @@ change that needs one.
     longer lets it escape as a traceback (a stack trace reads "sac crashed,
     file a bug", which is false) nor prints the same paragraph twice. It
     carries a new one-line `brief` — e.g. `ERRO: dotfiles: quota unknown for
-    wyusuuke-gmail-com — run \`sac accounts refresh-quota-cache\`` — and the
+    user-example-com — run \`sac accounts refresh-quota-cache\`` — and the
     full per-account diagnosis drops to DEBUG. `--json` gains a
     `no-healthy-account` status.
   - `sac accounts refresh-quota-cache` reports through `logger.success`
@@ -4777,10 +4777,10 @@ artifact**, so a ghost is now a RED release rather than a silent success.
   ```
   alpha-example-com   5h 28%   7d 67%  (resets in 5d 14h)
   beta-example-com  5h  0%   7d 90%  (resets in 9h06m)
-  ywatanabe-scitex-ai  5h  0%   7d 90%  (resets in 6 MINUTES)   <- 10% about to evaporate
+  work-example-com  5h  0%   7d 90%  (resets in 6 MINUTES)   <- 10% about to evaporate
   ```
 
-  The picker sent every agent to `alpha` (67%), so `ywatanabe-scitex-ai`'s
+  The picker sent every agent to `alpha` (67%), so `work-example-com`'s
   remaining **10% of a 7-day window was deleted unused six minutes later**
   (operator: 「毎回 90%で10%捨ててる」 — we bin it every cycle).
 
@@ -5632,7 +5632,7 @@ set + the empty-ack fix + the smoke-test contract update.
   moment the operator runs `claude /login`, with zero manual `sac
   accounts save`. `sync-live` reads the live `~/.claude/.credentials.json`
   + the active email from `~/.claude.json`, derives the store-name
-  (email slugified, e.g. `ywatanabe@scitex.ai` → `ywatanabe-scitex-ai`),
+  (email slugified, e.g. `work@example.com` → `work-example-com`),
   and atomically snapshots the live cred in when the matching store is
   absent / older / expired (idempotent no-op otherwise). `watch-live`
   is the always-on daemon: watches the live credential (inotify via

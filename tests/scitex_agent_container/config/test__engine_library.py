@@ -95,7 +95,7 @@ CASE_1_FOLLOWS_THE_FLEET = """
       claude:
         model: ''
         provider: null
-        account: scitex-01-scitex-ai
+        account: team-example-com
 """
 
 CASE_2_CODEX_ON_QWEN = """
@@ -117,7 +117,7 @@ CASE_3_THE_ONE_LINE_SWITCH = """
       claude:
         model: ''
         provider: null
-        account: scitex-01-scitex-ai
+        account: team-example-com
 """
 
 
@@ -159,7 +159,7 @@ class _Claude:
     def __init__(self) -> None:
         self.model = "UNSET"
         self.provider = None
-        self.account = "scitex-01-scitex-ai"
+        self.account = "team-example-com"
         self.credentials_files: list = ["a.json", "b.json"]
         self.credentials_file = "a.json"
 

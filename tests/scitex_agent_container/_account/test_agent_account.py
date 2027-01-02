@@ -115,12 +115,12 @@ def test_host_oauth_email_when_no_saved_account_match(tmp_path):
 def test_host_oauth_prefers_saved_account_name_on_email_match(tmp_path):
     # Arrange — a saved account whose email matches the host OAuth email.
     _write_credentials(tmp_path)
-    _write_claude_json(tmp_path, "ywata@example.com")
-    save_account("primary", {"email_address": "ywata@example.com"}, home=tmp_path)
+    _write_claude_json(tmp_path, "user@example.com")
+    save_account("primary", {"email_address": "user@example.com"}, home=tmp_path)
     # Act
     label = resolve_agent_account_label({}, home=tmp_path)
     # Assert
-    assert label == "primary (ywata@example.com)"
+    assert label == "primary (user@example.com)"
 
 
 def test_host_oauth_ignores_saved_account_with_different_email(tmp_path):

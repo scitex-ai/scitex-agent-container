@@ -20,7 +20,7 @@ from scitex_agent_container.cli_pkg._helpers._agent_list_bound_account import (
 REAL_BIND_LINE = (
     "2749 2730 8:48 "
     "/home/ywatanabe/.dotfiles/src/.scitex/agent-container/accounts/anthropic/"
-    "wyusuuke-gmail-com/.credentials.json "
+    "user-example-com/.credentials.json "
     "/home/agent/.claude/.credentials.json rw,nosuid,nodev,relatime master:797 "
     "- ext4 /dev/sdd rw,discard,errors=remount-ro,data=ordered"
 )
@@ -38,7 +38,7 @@ def test_extracts_account_from_real_bind_line() -> None:
     # Act
     account = account_from_mountinfo(mountinfo)
     # Assert
-    assert account == "wyusuuke-gmail-com"
+    assert account == "user-example-com"
 
 
 def test_ignores_mount_table_without_credential_bind() -> None:
@@ -69,7 +69,7 @@ def test_layout_without_provider_segment_still_resolves() -> None:
     # Act
     account = account_from_mountinfo(legacy)
     # Assert
-    assert account == "wyusuuke-gmail-com"
+    assert account == "user-example-com"
 
 
 def test_empty_mount_table_resolves_to_nothing() -> None:

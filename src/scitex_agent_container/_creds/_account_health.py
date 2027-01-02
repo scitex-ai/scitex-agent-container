@@ -35,8 +35,8 @@ from ._pause import read_pause
 _VALID = "VALID"
 _EXPIRED = "EXPIRED"
 _ABSENT = "ABSENT"
-#: The token is FRESH but the account may not USE it. INCIDENT
-#: 2026-08-25: a cancelled subscription refreshes its OAuth token
+#: The token is FRESH but the account may not USE it. INCIDENT:
+#: a cancelled subscription refreshes its OAuth token
 #: perfectly well, so it read VALID here while every real turn on it
 #: returned 403 "OAuth authentication is currently not allowed for this
 #: organization". Freshness and entitlement are different questions;
@@ -45,8 +45,8 @@ _ABSENT = "ABSENT"
 #: must not be probed live at boot, and why UNKNOWN never lands here.
 _FORBIDDEN = "FORBIDDEN"
 #: The operator has DECIDED to stop using this account for a while.
-#: OPERATOR REQUEST 2026-08-26: he stops and restarts subscriptions
-#: while watching quota, and asked that nothing fail during the rest.
+#: OPERATOR REQUEST: an account may rest on purpose, and nothing may
+#: fail during the rest.
 #: Read from an operator-authored sidecar -- see :mod:`._pause` for why
 #: a decision must not share a file with an observation, and why this
 #: state outranks every measured one below.

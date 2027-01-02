@@ -1,20 +1,15 @@
 """A PAUSED account must not make the credential alarm red. Ever.
 
-THIS IS THE OPERATOR'S ACTUAL REQUIREMENT, 2026-08-26::
-
-    …また アカウント復活させるので…クオーターを見ながら無駄遣いを
-    しないように止めたり再開したりしてるんですけど、なのでその休止の
-    間も失敗しないようにしてほしいんですよ。
-
-"…so I'd like it not to FAIL during the pause either." Everything else
+THIS IS THE OPERATOR'S ACTUAL REQUIREMENT: nothing may fail during the
+pause. Everything else
 in this change is machinery; this file is the requirement.
 
 WHAT IT REPLACES. ``sac accounts send-credentials --all`` enumerates
 every account this host holds refresh material for. A rested account
 still holds refresh material, so it was still enumerated, and minting
 from it raised ``MintError`` -> ``KeepaliveError`` on every peer, which
-set the run's single ``failed`` boolean, which exited 1. Measured
-2026-08-26: ``wyusuuke-gmail-com`` reads FORBIDDEN (403,
+set the run's single ``failed`` boolean, which exited 1. Measured:
+``user-example-com`` reads FORBIDDEN (403,
 ``oauth_not_allowed_for_organization``) and the unit had been failing
 on it on every pass. One account the operator had deliberately stopped
 was pinning the fleet's credential alarm red permanently — and a
@@ -240,7 +235,7 @@ def test_the_all_path_still_says_holds_refresh_material_for(
 
 
 def test_pausing_every_account_exits_zero(result_with_everything_paused):
-    """THE REQUIREMENT. 「その休止の間も失敗しないようにしてほしい」.
+    """THE REQUIREMENT. Nothing may fail during the pause.
 
     WHERE THE 0 COMES FROM, said plainly so the pairing does not imply
     more than it measures. It is the PARTITION: the paused accounts

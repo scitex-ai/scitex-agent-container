@@ -1,7 +1,7 @@
 """The picker must actually ROTATE OFF a de-entitled account.
 
 :mod:`test__entitlement` proves the verdict module in isolation. That
-is not the thing that failed on 2026-08-25 — the thing that failed is
+is not the thing that failed on the day of the incident — the thing that failed is
 that a de-entitled account stayed SELECTABLE. So these tests drive the
 real :func:`account_health` and :func:`pick_healthy_account` over a
 real on-disk store, and assert on the choice they make.
@@ -87,7 +87,7 @@ def _account(
 def forbidden_store(tmp_path: Path) -> Path:
     """One account: token FRESH, subscription CANCELLED.
 
-    This is wyusuuke on the morning of 2026-08-25 — refreshed at 09:17
+    This is user on the morning of the incident — refreshed at 09:17
     with a new expiry of 17:17, and a 403 on every real turn.
     """
     store = _store(tmp_path)

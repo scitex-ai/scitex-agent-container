@@ -20,7 +20,7 @@ wiring left all of the new tests green:
   second is a command he runs.
 
 That matters more here than it would elsewhere: a pause never expires
-and nothing nags him about one, so 「また復活させる」 depends on the
+and nothing nags him about one, so bringing it back depends on the
 listing BEING the standing reminder. A reminder that renders only under
 a flag he does not type is not one.
 

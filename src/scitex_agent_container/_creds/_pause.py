@@ -1,20 +1,13 @@
 """Has the operator DECIDED to stop using this account for a while?
 
-OPERATOR REQUEST 2026-08-26, verbatim::
-
-    WYSU、u、Ke のほうは除外というか休止ってできますか？すなわちまた
-    アカウント復活させるので場合によってそれはクオーターを見ながら
-    無駄遣いをしないように止めたり再開したりしてるんですけど、なので
-    その休止の間も失敗しないようにしてほしいんですよ。
-
-He offered 「除外」 (exclusion) and rejected it for 「休止」 -- a PAUSE. He
-stops and restarts subscriptions deliberately, watching quota, and the
-requirement is the last clause: **while an account is paused, nothing
+OPERATOR REQUEST: let an account rest for a while and bring it back
+later. Exclusion was considered and rejected for a PAUSE, and the
+requirement is: **while an account is paused, nothing
 must fail because of it.**
 
 WHAT FAILS TODAY. One unusable account reds the credential-distribution
-timer on every single pass. Measured chain, 2026-08-26:
-``entitlement.json`` for ``wyusuuke-gmail-com`` holds ``{"state":
+timer on every single pass. Measured chain:
+``entitlement.json`` for ``user-example-com`` holds ``{"state":
 "FORBIDDEN", "http_status": 403}``; :func:`._account_health.account_health`
 turns a VALID snapshot with a blocking verdict into ``FORBIDDEN``;
 :func:`_account.mint_token.mint_access_only_artifact` refuses to mint from

@@ -89,15 +89,15 @@ def test_all_blind_and_required_raises_no_healthy_account_error(_isolate_home):
     # about either (empty injection = every account reads 5h=? 7d=?).
     home = _isolate_home
     now = 1_784_530_000.0
-    for name in ("wyusuuke-gmail-com", "ywatanabe-scitex-ai"):
+    for name in ("user-example-com", "work-example-com"):
         _write_fresh_snapshot(home, name, now)
 
     # Act
     # Assert: the boot gate refuses a fully-blind pick.
     with pytest.raises(NoHealthyAccountError):
         pick_healthy_account(
-            "ywatanabe-scitex-ai",
-            candidates=["wyusuuke-gmail-com", "ywatanabe-scitex-ai"],
+            "work-example-com",
+            candidates=["user-example-com", "work-example-com"],
             home=home,
             now=now,
             usage_5h={},
@@ -120,15 +120,15 @@ def test_all_blind_raises_the_REPAIRABLE_subclass_so_the_caller_retries(
 
     home = _isolate_home
     now = 1_784_530_000.0
-    for name in ("wyusuuke-gmail-com", "ywatanabe-scitex-ai"):
+    for name in ("user-example-com", "work-example-com"):
         _write_fresh_snapshot(home, name, now)
 
     # Act
     # Assert
     with pytest.raises(BlindQuotaCacheError):
         pick_healthy_account(
-            "ywatanabe-scitex-ai",
-            candidates=["wyusuuke-gmail-com", "ywatanabe-scitex-ai"],
+            "work-example-com",
+            candidates=["user-example-com", "work-example-com"],
             home=home,
             now=now,
             usage_5h={},
@@ -141,13 +141,13 @@ def test_all_blind_without_requirement_returns_a_fresh_account(_isolate_home):
     # Arrange: identical all-blind fleet, but the caller does NOT opt in.
     home = _isolate_home
     now = 1_784_530_000.0
-    for name in ("wyusuuke-gmail-com", "ywatanabe-scitex-ai"):
+    for name in ("user-example-com", "work-example-com"):
         _write_fresh_snapshot(home, name, now)
 
     # Act: default require_quota_evidence=False keeps graceful degradation.
     picked = pick_healthy_account(
-        "ywatanabe-scitex-ai",
-        candidates=["wyusuuke-gmail-com", "ywatanabe-scitex-ai"],
+        "work-example-com",
+        candidates=["user-example-com", "work-example-com"],
         home=home,
         now=now,
         usage_5h={},
@@ -155,53 +155,53 @@ def test_all_blind_without_requirement_returns_a_fresh_account(_isolate_home):
     )
 
     # Assert: a fresh account is still returned — no fail-loud, no crash.
-    assert picked in {"wyusuuke-gmail-com", "ywatanabe-scitex-ai"}
+    assert picked in {"user-example-com", "work-example-com"}
 
 
 def test_known_headroom_account_wins_over_blind_preferred(_isolate_home):
     # Arrange: the pinned account is BLIND; a sibling has KNOWN headroom.
     home = _isolate_home
     now = 1_784_530_000.0
-    for name in ("ywatanabe-scitex-ai", "wyusuuke-gmail-com"):
+    for name in ("work-example-com", "user-example-com"):
         _write_fresh_snapshot(home, name, now)
 
     # Act: under the gate a blind pin is rotated off in favour of the account
     # we can actually see is healthy.
     picked = pick_healthy_account(
-        "ywatanabe-scitex-ai",  # blind (no injected quota)
-        candidates=["ywatanabe-scitex-ai", "wyusuuke-gmail-com"],
+        "work-example-com",  # blind (no injected quota)
+        candidates=["work-example-com", "user-example-com"],
         home=home,
         now=now,
-        usage_5h={"wyusuuke-gmail-com": 5.0},
-        usage_7d={"wyusuuke-gmail-com": 5.0},
+        usage_5h={"user-example-com": 5.0},
+        usage_7d={"user-example-com": 5.0},
         require_quota_evidence=True,
     )
 
     # Assert: rotated to the known-headroom account, not the blind pin.
-    assert picked == "wyusuuke-gmail-com"
+    assert picked == "user-example-com"
 
 
 def test_known_but_capped_fleet_returns_least_bad_not_raise(_isolate_home):
     # Arrange: every account's quota is KNOWN (not blind) but near-capped.
     home = _isolate_home
     now = 1_784_530_000.0
-    for name in ("wyusuuke-gmail-com", "ywatanabe-scitex-ai"):
+    for name in ("user-example-com", "work-example-com"):
         _write_fresh_snapshot(home, name, now)
 
     # Act: the gate fires on BLIND, never on merely-busy — a fleet whose quota
     # is visible-but-high still returns the least-bad account.
     picked = pick_healthy_account(
         None,
-        candidates=["wyusuuke-gmail-com", "ywatanabe-scitex-ai"],
+        candidates=["user-example-com", "work-example-com"],
         home=home,
         now=now,
-        usage_5h={"wyusuuke-gmail-com": 10.0, "ywatanabe-scitex-ai": 10.0},
-        usage_7d={"wyusuuke-gmail-com": 92.0, "ywatanabe-scitex-ai": 95.0},
+        usage_5h={"user-example-com": 10.0, "work-example-com": 10.0},
+        usage_7d={"user-example-com": 92.0, "work-example-com": 95.0},
         require_quota_evidence=True,
     )
 
     # Assert: no NoHealthyAccountError; a known account is returned.
-    assert picked in {"wyusuuke-gmail-com", "ywatanabe-scitex-ai"}
+    assert picked in {"user-example-com", "work-example-com"}
 
 
 def test_blind_pin_with_sighted_near_capped_siblings_boots_on_a_sighted_one(
@@ -216,40 +216,40 @@ def test_blind_pin_with_sighted_near_capped_siblings_boots_on_a_sighted_one(
     # though a verifiable least-bad account exists.
     home = _isolate_home
     now = 1_784_530_000.0
-    for name in ("wyusuuke-gmail-com", "ywata1989-gmail-com", "ywatanabe-scitex-ai"):
+    for name in ("user-example-com", "user2-example-com", "work-example-com"):
         _write_fresh_snapshot(home, name, now)
 
     # Act: under the gate, blind candidates must not displace sighted ones.
     picked = pick_healthy_account(
-        "wyusuuke-gmail-com",  # blind pin (no cached quota at all)
+        "user-example-com",  # blind pin (no cached quota at all)
         candidates=[
-            "wyusuuke-gmail-com",
-            "ywata1989-gmail-com",
-            "ywatanabe-scitex-ai",
+            "user-example-com",
+            "user2-example-com",
+            "work-example-com",
         ],
         home=home,
         now=now,
-        usage_5h={"ywata1989-gmail-com": 0.0, "ywatanabe-scitex-ai": 1.0},
-        usage_7d={"ywata1989-gmail-com": 100.0, "ywatanabe-scitex-ai": 90.0},
+        usage_5h={"user2-example-com": 0.0, "work-example-com": 1.0},
+        usage_7d={"user2-example-com": 100.0, "work-example-com": 90.0},
         require_quota_evidence=True,
     )
 
     # Assert: least-bad SIGHTED account (lowest 7d %), not a refusal.
-    assert picked == "ywatanabe-scitex-ai"
+    assert picked == "work-example-com"
 
 
 def test_blind_pick_error_names_the_selected_account(_isolate_home):
     # Arrange: a single fresh account with no quota evidence.
     home = _isolate_home
     now = 1_784_530_000.0
-    _write_fresh_snapshot(home, "ywatanabe-scitex-ai", now)
+    _write_fresh_snapshot(home, "work-example-com", now)
 
     # Act
     # Assert: the error identifies which account could not be verified.
-    with pytest.raises(NoHealthyAccountError, match="ywatanabe-scitex-ai"):
+    with pytest.raises(NoHealthyAccountError, match="work-example-com"):
         pick_healthy_account(
-            "ywatanabe-scitex-ai",
-            candidates=["ywatanabe-scitex-ai"],
+            "work-example-com",
+            candidates=["work-example-com"],
             home=home,
             now=now,
             usage_5h={},
@@ -262,14 +262,14 @@ def test_blind_pick_error_names_the_refresh_command(_isolate_home):
     # Arrange: a single fresh account with no quota evidence.
     home = _isolate_home
     now = 1_784_530_000.0
-    _write_fresh_snapshot(home, "ywatanabe-scitex-ai", now)
+    _write_fresh_snapshot(home, "work-example-com", now)
 
     # Act
     # Assert: the error is actionable — it names the fix command to run.
     with pytest.raises(NoHealthyAccountError, match="refresh-quota-cache"):
         pick_healthy_account(
-            "ywatanabe-scitex-ai",
-            candidates=["ywatanabe-scitex-ai"],
+            "work-example-com",
+            candidates=["work-example-com"],
             home=home,
             now=now,
             usage_5h={},
@@ -282,19 +282,19 @@ def test_known_headroom_preferred_is_kept_under_requirement(_isolate_home):
     # Arrange: the pinned account has KNOWN headroom on both axes.
     home = _isolate_home
     now = 1_784_530_000.0
-    for name in ("ywatanabe-scitex-ai", "wyusuuke-gmail-com"):
+    for name in ("work-example-com", "user-example-com"):
         _write_fresh_snapshot(home, name, now)
 
     # Act: the gate must not over-fire — a visibly-healthy pin is kept.
     picked = pick_healthy_account(
-        "ywatanabe-scitex-ai",
-        candidates=["ywatanabe-scitex-ai", "wyusuuke-gmail-com"],
+        "work-example-com",
+        candidates=["work-example-com", "user-example-com"],
         home=home,
         now=now,
-        usage_5h={"ywatanabe-scitex-ai": 10.0, "wyusuuke-gmail-com": 20.0},
-        usage_7d={"ywatanabe-scitex-ai": 10.0, "wyusuuke-gmail-com": 20.0},
+        usage_5h={"work-example-com": 10.0, "user-example-com": 20.0},
+        usage_7d={"work-example-com": 10.0, "user-example-com": 20.0},
         require_quota_evidence=True,
     )
 
     # Assert: the known-good pin is retained.
-    assert picked == "ywatanabe-scitex-ai"
+    assert picked == "work-example-com"

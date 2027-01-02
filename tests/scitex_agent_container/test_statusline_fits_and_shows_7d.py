@@ -354,15 +354,15 @@ def test_the_account_is_shortened_to_the_fleets_own_key():
     """Not an invention: the quota cache already indexes accounts by this segment.
 
     It calls it `short`, and the four stored accounts are distinct in it
-    (scitex, ywatanabe, wyusuuke, ywata1989), so the pane and the quota cache
+    (team, work, user, user2), so the pane and the quota cache
     name an account the same way.
     """
     # Arrange
-    account = "wyusuuke-gmail-com"
+    account = "user-example-com"
     # Act
     short = _short_account(account)
     # Assert
-    assert short == "wyusuuke"
+    assert short == "user"
 
 
 # ---------------------------------------------------------------------------
