@@ -413,15 +413,31 @@ def test_foreign_untracked_file_survives_the_refusal(made, tmp_path):
     assert (made.linked / "untracked.txt").read_text() == "foreign work\n"
 
 
-@pytest.mark.parametrize("provision", [True, False])
-def test_missing_token_in_the_checkout_is_refused(made, provision):
-    # Arrange: for example after `git clean -fdx`
+@pytest.fixture(params=[True, False], ids=["start", "dry-run"])
+def start_without_token(made, request) -> WorktreePolicyError | None:
+    """What a start says when the checkout lost its token, as by `git clean -fdx`."""
     (made.linked / CHECKOUT_FILE).unlink()
+    try:
+        _start(made.repo, provision=request.param)
+    except WorktreePolicyError as exc:
+        return exc
+    return None
+
+
+def test_missing_token_in_the_checkout_is_refused(start_without_token):
+    # Arrange
     # Act
-    with pytest.raises(WorktreePolicyError) as caught:
-        _start(made.repo, provision=provision)
+    error = start_without_token
     # Assert
-    assert f"sac agents restore-worktree {AGENT}" in str(caught.value)
+    assert error is not None
+
+
+def test_refusal_over_a_missing_token_names_the_approval(start_without_token):
+    # Arrange
+    # Act
+    message = str(start_without_token)
+    # Assert
+    assert f"sac agents restore-worktree {AGENT}" in message
 
 
 def test_different_token_in_the_checkout_is_refused(made):

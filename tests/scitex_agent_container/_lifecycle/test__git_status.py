@@ -511,7 +511,9 @@ TABLE = WITHOUT_A_PROGRAM + WITH_A_PROGRAM
 
 
 @pytest.mark.parametrize("name, state, git, without, sac", TABLE)
-def test_every_combination(filtered, name, state, git, without, sac):
+def test_answer_for_every_filter_and_file_state(
+    filtered, name, state, git, without, sac
+):
     # Arrange
     repo = filtered.repo
     state(repo, name)
