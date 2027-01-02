@@ -152,13 +152,13 @@ the harness/runtime/inference layering work.
 
 Anthropic aliases:
 
-| Alias    | Model (current)             | Use for                         |
-|----------|-----------------------------|---------------------------------|
-| `opus`   | Claude Opus 4.7             | Hardest reasoning; slowest      |
-| `sonnet` | Claude Sonnet 4.6 *(default)* | Balanced capability and speed |
-| `haiku`  | Claude Haiku 4.5            | Fast, cheap, light tasks        |
+| Alias                | Use for                         |
+|----------------------|---------------------------------|
+| `opus`               | Hardest reasoning; slowest      |
+| `sonnet` *(default)* | Balanced capability and speed   |
+| `haiku`              | Fast, cheap, light tasks        |
 
-Aliases auto-track the latest version of each family; append `[1m]` for the 1M-token context window (`opus[1m]`, `sonnet[1m]`). Pin an exact build with a full ID like `claude-opus-4-7` or `claude-haiku-4-5-20251001`.
+sac hands the alias to Claude Code, which picks the version of that family; append `[1m]` for the 1M-token context window (`opus[1m]`, `sonnet[1m]`). Pin an exact build with a full ID like `claude-opus-4-7` or `claude-haiku-4-5-20251001`.
 
 **A non-Anthropic inference endpoint?** `spec.claude.provider` swaps the
 ENDPOINT, not the harness — the Claude-family harness keeps running, pointed
@@ -304,6 +304,9 @@ sac agents recall <name>                  # human-readable session summary
 sac agents check  <name>                  # preflight (validates yaml + probes runtime deps)
 sac agents find   <capability>            # search by metadata.labels.capabilities
 sac agents list-activity                 # what each agent does now, also outside sac
+sac agents send-from-folder [--apply]     # type texts that programs left in a folder
+                                           # into agents' windows (docs/wake-from-folder.md)
+sac agents validate-wake                  # test that way with two stand-in windows
 sac agents list-roles --json              # inspect declared role definitions
 sac agents show-auth-status --help        # auth observations and cache behavior
 sac agents validate-auth-verdicts --help  # compare auth verdicts with pane layout
@@ -311,11 +314,11 @@ sac agents validate-telegram --help       # inspect declared and resolved Telegr
 sac a2a list-grants --json                 # inspect directional send permissions
 
 # Control plane (HTTP/JSON, loopback-only)
-sac listen --bind 127.0.0.1:7878 start --yes  # boot per-host REST API (bearer-auth)
+sac listener --bind 127.0.0.1:7878 start --yes  # boot per-host REST API (bearer-auth)
                                            # single-instance flock guard fails loud
                                            # on a duplicate launch (PID + lockfile shown)
-sac listen restart --dry-run               # preview arguments; no runtime inspection
-sac listen restart --yes                   # approved stop, cleanup, relaunch
+sac listener restart --dry-run             # preview arguments; no runtime inspection
+sac listener restart --yes                 # approved stop, cleanup, relaunch
 sac peer post-turn <to> "<msg>"           # local agent-to-agent message via sac listen
 sac peer resolve-url <to>                 # print URL post-turn would target
 
@@ -376,11 +379,12 @@ sac doctor [--fleet]                      # diagnose agent-spec source drift
 sac agents start <name>                   # fail-closed source authority (docs/spec-authority.md)
 sac doctor --pollers                      # >1 live Telegram poller per bot token?
 sac subagent get-state                    # Claude Code Agent-tool subagent state
+sac mcp start                             # sac's own MCP server (stdio; --http for HTTP)
 sac mcp list-tools --json                 # registered names/descriptions
 sac mcp show-tool agent_send --json       # one registered input schema
 sac mcp doctor                           # installation/registration checks
 sac mcp validate-connections --json       # Claude Code observation; no restart request
-sac skills list / get                     # bundled agent-facing skills
+sac dev skills list / get                 # bundled agent-facing skills
 sac dev skills install [--dry-run]        # → ~/.scitex/skills/agent-container/public/ + Hermes exposure
 
 # Federated scheduled jobs (delegates to scitex-dev ecosystem)
@@ -454,11 +458,11 @@ See [`docs/spec-reference.md`](docs/spec-reference.md) for `AgentConfig` fields.
 </details>
 
 <details>
-<summary><strong>MCP ⭐</strong> (no server bundled — agents spawn their own)</summary>
+<summary><strong>MCP ⭐</strong> (sac's own server, and those an agent declares)</summary>
 
 <br>
 
-sac itself does not ship an MCP server. Each agent declares its own MCP servers in `spec.mcp_servers` (which is mirrored into `$HOME/.mcp.json` at start via `to_home/`), so per-agent MCP surface is part of the YAML spec rather than a sac-global service.
+`sac mcp start` is sac's own MCP server: it offers the lifecycle and messaging commands as tools (`sac mcp list-tools`). Each agent can declare further MCP servers in `spec.mcp_servers`, which are mirrored into `$HOME/.mcp.json` at start, so what an agent may use is part of its YAML spec.
 
 ```yaml
 spec:
