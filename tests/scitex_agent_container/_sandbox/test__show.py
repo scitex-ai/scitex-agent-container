@@ -12,6 +12,7 @@ file as it was, in a home that an earlier start prepared.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -334,6 +335,49 @@ def test_showing_a_valid_definition_shows_it_without_a_secret(prepared, capfd, n
     text = str(DRY[name](config, path)) + "".join(capfd.readouterr())
     # Assert
     assert ("A_PLAIN=shown" in text, VALUE in text) == (True, False)
+
+
+#: What the start of ``sac`` itself makes in an empty home: name -> its size, if known.
+OWN_FILES = {"logging/runtime/scitex-DAY.log": 0, "dev/hosts.yaml": None}
+
+
+@pytest.fixture
+def first_use(prepared):
+    """The home of somebody who never ran ``sac``; gives what ``name`` makes there."""
+    config, path, roots = prepared
+    own = roots[0] / "home" / ".scitex"
+    for folder in ("logging", "dev"):
+        shutil.rmtree(own / folder)
+
+    def made(name: str) -> dict[str, bytes]:
+        before = _contents(*roots)
+        DRY[name](config, path)
+        return {k: v for k, v in _contents(*roots).items() if before.get(k) != v}
+
+    return own, made
+
+
+@pytest.mark.parametrize("name", [n for n in DRY if "command" in n])
+def test_the_first_look_makes_only_an_empty_log_and_the_host_list(first_use, name):
+    # Arrange
+    own, made = first_use
+    # Act
+    files = {
+        re.sub(r"\d{4}-\d\d-\d\d", "DAY", os.path.relpath(path, own)): len(text)
+        for path, text in made(name).items()
+    }
+    # Assert
+    assert [f for f in files if OWN_FILES.get(f, -1) not in (None, files[f])] == []
+
+
+@pytest.mark.parametrize("name", [n for n in DRY if "command" in n])
+def test_the_first_look_leaves_no_sign_in_behind(first_use, name):
+    # Arrange
+    _own, made = first_use
+    # Act
+    texts = made(name).values()
+    # Assert
+    assert [text for text in texts if VALUE.encode() in text] == []
 
 
 def test_keeping_log_files_out_makes_none_in_a_fresh_process(tmp_path):

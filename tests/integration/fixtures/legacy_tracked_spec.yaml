@@ -78,10 +78,10 @@ spec:
   claude:
     model: opus[1m]
     credentials_files:
-    - /home/ywatanabe/.scitex/agent-container/accounts/scitex-01-scitex-ai/.credentials.json
-    - /home/ywatanabe/.scitex/agent-container/accounts/wyusuuke-gmail-com/.credentials.json
-    - /home/ywatanabe/.scitex/agent-container/accounts/ywata1989-gmail-com/.credentials.json
-    - /home/ywatanabe/.scitex/agent-container/accounts/ywatanabe-scitex-ai/.credentials.json
+    - /home/ywatanabe/.scitex/agent-container/accounts/team-example-com/.credentials.json
+    - /home/ywatanabe/.scitex/agent-container/accounts/user-example-com/.credentials.json
+    - /home/ywatanabe/.scitex/agent-container/accounts/user2-example-com/.credentials.json
+    - /home/ywatanabe/.scitex/agent-container/accounts/work-example-com/.credentials.json
     flags:
     - --dangerously-skip-permissions
     - --effort=max

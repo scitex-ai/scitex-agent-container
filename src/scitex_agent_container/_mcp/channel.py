@@ -154,7 +154,7 @@ def _build_notification(event: dict[str, Any]) -> dict[str, Any]:
     # Operator #16: surface the sender's account + live quota fields to
     # the receiving agent so peer-side back-pressure logic (and the
     # human reader of <channel> tags) can see "this came from
-    # `ywatanabe` at 5h:19% / 7d:3% / TTL=7.7h" at a glance. Names
+    # `work` at 5h:19% / 7d:3% / TTL=7.7h" at a glance. Names
     # match the wire keys emitted by
     # ``_account.quota_cache.build_a2a_metadata``.
     for k in (

@@ -646,7 +646,7 @@ def test_render_stored_table_width_fits_80_cols(env_save_restore):
     env_save_restore.set("TZ", "Asia/Tokyo")
     rows = [
         _table_row(
-            name="ywatanabe-scitex-ai",
+            name="work-example-com",
             reset_at_5h="2026-05-31T12:05:00+00:00",
             reset_at_7d="2026-06-04T08:00:00+00:00",
         ),

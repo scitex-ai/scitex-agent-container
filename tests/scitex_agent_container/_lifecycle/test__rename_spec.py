@@ -70,30 +70,30 @@ def test_sub_token_leaves_a_name_embedded_in_a_longer_word_alone():
 
 def test_sub_path_rewrites_a_whole_path_component():
     # Arrange
-    value = "/home/u/proj/scitex-todo"
+    value = "/home/u/code/scitex-todo"
     # Act
     result = sub_path(value, OLD, NEW)
     # Assert
-    assert result == "/home/u/proj/scitex-cards"
+    assert result == "/home/u/code/scitex-cards"
 
 
 def test_sub_path_leaves_a_component_that_merely_contains_the_name():
     """``scitex-todo-archive`` is a DIFFERENT directory. Do not touch it."""
     # Arrange
-    value = "/home/u/proj/scitex-todo-archive/x"
+    value = "/home/u/code/scitex-todo-archive/x"
     # Act
     result = sub_path(value, OLD, NEW)
     # Assert
-    assert result == "/home/u/proj/scitex-todo-archive/x"
+    assert result == "/home/u/code/scitex-todo-archive/x"
 
 
 def test_sub_bind_preserves_the_mount_option():
     # Arrange
-    value = "/home/u/proj/scitex-todo:/home/u/proj/scitex-todo:ro"
+    value = "/home/u/code/scitex-todo:/home/u/code/scitex-todo:ro"
     # Act
     result = sub_bind(value, OLD, NEW)
     # Assert
-    assert result == "/home/u/proj/scitex-cards:/home/u/proj/scitex-cards:ro"
+    assert result == "/home/u/code/scitex-cards:/home/u/code/scitex-cards:ro"
 
 
 def test_sub_env_value_rewrites_the_board_identity():
@@ -177,7 +177,7 @@ def test_rewrite_updates_the_workdir(doc: dict):
     # Act
     workdir = spec["workdir"]
     # Assert
-    assert workdir == f"/home/tester/proj/{NEW}"
+    assert workdir == f"/home/tester/code/{NEW}"
 
 
 def test_rewrite_updates_the_overlay_path_inside_flat_raw_args(raw_args: list):
@@ -213,12 +213,12 @@ def test_rewrite_updates_a_bind_that_carries_the_name():
     # Arrange
     spec = make_spec(OLD).replace(
         "      - /home/tester/.ssh:/home/agent/.ssh:ro",
-        "      - /home/tester/proj/scitex-todo:/work:rw",
+        "      - /home/tester/code/scitex-todo:/work:rw",
     )
     # Act
     text, _changes = rewrite_spec(spec, OLD, NEW)
     # Assert
-    assert "/home/tester/proj/scitex-cards:/work:rw" in text
+    assert "/home/tester/code/scitex-cards:/work:rw" in text
 
 
 def test_rewrite_updates_the_equals_joined_overlay_spelling():

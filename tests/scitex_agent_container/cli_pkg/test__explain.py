@@ -69,7 +69,7 @@ def test_pwd_is_backed_true_when_under_a_bind_target() -> None:
     # Arrange — workdir nested inside a bound directory.
     binds = [("/home/u", "/home/u", "rw")]
     # Act
-    backed = _pwd_is_backed("/home/u/proj/x", binds)
+    backed = _pwd_is_backed("/home/u/code/x", binds)
     # Assert
     assert backed is True
 

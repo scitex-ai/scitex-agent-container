@@ -100,15 +100,15 @@ def test_block_states_why_a_reading_is_not_known():
     # Arrange — "network down" and "wrong account" need opposite responses,
     # and a bare `unknown` cannot tell them apart.
     row = _row(
-        "ywatanabe-scitex-ai",
+        "work-example-com",
         None,
         UNKNOWN,
-        usage_reason="credential belongs to ywata1989@gmail.com",
+        usage_reason="credential belongs to user2@example.com",
     )
     # Act
     block = render_account_block(row, hint_5h="", hint_7d="", hint_width=0)
     # Assert
-    assert block[-1].strip() == "! credential belongs to ywata1989@gmail.com"
+    assert block[-1].strip() == "! credential belongs to user2@example.com"
 
 
 def test_known_block_has_no_explanation_line():

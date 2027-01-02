@@ -31,7 +31,7 @@ from scitex_agent_container._lifecycle._relocate_bind_kind import (
     group_by_action,
 )
 
-WORKDIR = "/home/ywatanabe/proj/paper-scitex-clew"
+WORKDIR = "/home/developer/code/paper-scitex-clew"
 SPARTAN_WORKDIR = "/data/gpfs/projects/punim0264/ywatanabe/paper-scitex-clew"
 SRC = "ywata-note-win"
 
@@ -48,11 +48,11 @@ def _kind(path: str, workdir: str = WORKDIR) -> str:
 @pytest.mark.parametrize(
     "path",
     [
-        "/home/ywatanabe/.ssh",
-        "/home/ywatanabe/.config/gh",
-        "/home/ywatanabe/.scitex/agent-container/accounts/x/.credentials.json",
-        "/home/ywatanabe/.pgpass",
-        "/home/ywatanabe/.gnupg",
+        "/home/developer/.ssh",
+        "/home/developer/.config/gh",
+        "/home/developer/.scitex/agent-container/accounts/x/.credentials.json",
+        "/home/developer/.pgpass",
+        "/home/developer/.gnupg",
     ],
 )
 def test_key_material_is_recognised_as_a_credential(path: str) -> None:
@@ -67,7 +67,7 @@ def test_key_material_is_recognised_as_a_credential(path: str) -> None:
 def test_a_credential_is_never_told_to_travel() -> None:
     # Arrange: "move it with the agent" applied to ~/.ssh means copying key
     # material between machines, which this fleet forbids outright.
-    result = classify_bind("/home/ywatanabe/.ssh", workdir=WORKDIR, from_host=SRC)
+    result = classify_bind("/home/developer/.ssh", workdir=WORKDIR, from_host=SRC)
     # Act
     action = result.action
     # Assert
@@ -76,7 +76,7 @@ def test_a_credential_is_never_told_to_travel() -> None:
 
 def test_a_credential_hint_says_not_to_copy_it() -> None:
     # Arrange
-    result = classify_bind("/home/ywatanabe/.ssh", workdir=WORKDIR, from_host=SRC)
+    result = classify_bind("/home/developer/.ssh", workdir=WORKDIR, from_host=SRC)
     # Act
     fix = result.fix
     # Assert
@@ -86,7 +86,7 @@ def test_a_credential_hint_says_not_to_copy_it() -> None:
 def test_an_account_file_under_the_agents_own_home_is_still_a_credential() -> None:
     # Arrange: it sits under .scitex, which would otherwise read as agent data.
     # Credentials are decided FIRST for exactly this collision.
-    path = "/home/ywatanabe/.scitex/agent-container/accounts/y/.credentials.json"
+    path = "/home/developer/.scitex/agent-container/accounts/y/.credentials.json"
     # Act
     kind = _kind(path)
     # Assert
@@ -100,7 +100,7 @@ def test_an_account_file_under_the_agents_own_home_is_still_a_credential() -> No
 
 def test_a_dataset_path_must_travel_with_the_agent() -> None:
     # Arrange: the laptop shape — the dataset exists where it was made.
-    path = "/home/ywatanabe/proj/paper-scitex-clew/.scitex/dataset/bixbench/capsule-001"
+    path = "/home/developer/code/paper-scitex-clew/.scitex/dataset/bixbench/capsule-001"
     # Act
     action = classify_bind(path, workdir=WORKDIR, from_host=SRC).action
     # Assert
@@ -131,7 +131,7 @@ def test_a_sibling_of_the_workdir_is_agent_local_not_infrastructure() -> None:
 def test_the_agent_local_hint_mentions_cloning_when_it_might_be_a_checkout() -> None:
     # Arrange: the classifier cannot stat the target, so it names both routes
     # rather than asserting which one applies.
-    path = "/home/ywatanabe/proj/scitex-clew/src"
+    path = "/home/developer/code/scitex-clew/src"
     # Act
     fix = classify_bind(path, workdir=WORKDIR, from_host=SRC).fix
     # Assert
@@ -224,7 +224,7 @@ def test_an_unclassified_hint_states_both_possibilities() -> None:
 def test_a_missing_workdir_context_does_not_invent_a_category() -> None:
     # Arrange: with no workdir, a home path cannot be told from infrastructure.
     # Act
-    kind = _kind("/home/ywatanabe/proj/thing", workdir="")
+    kind = _kind("/home/developer/code/thing", workdir="")
     # Assert
     assert kind == KIND_UNCLASSIFIED
 
@@ -235,11 +235,11 @@ def test_a_missing_workdir_context_does_not_invent_a_category() -> None:
 
 
 def test_a_prefix_sharing_sibling_is_not_treated_as_a_child() -> None:
-    # Arrange: /home/ywatanabe/proj-old starts with /home/ywatanabe/proj but is
+    # Arrange: /home/developer/code-old starts with /home/developer/code but is
     # a different directory. Compared component-wise for exactly this.
     # Act
     result = classify_bind(
-        "/home/ywatanabe/proj-old/x", workdir="/home/ywatanabe/proj/a", from_host=SRC
+        "/home/developer/code-old/x", workdir="/home/developer/code/a", from_host=SRC
     )
     # Assert
     assert result.kind == KIND_UNCLASSIFIED
@@ -282,7 +282,7 @@ def test_grouping_omits_buckets_nothing_landed_in() -> None:
 
 def test_grouping_keeps_every_path() -> None:
     # Arrange: a split that drops a path is worse than no split.
-    paths = (f"{WORKDIR}/runs/x", "/mnt/c", "/home/ywatanabe/.ssh", "/exports/thing")
+    paths = (f"{WORKDIR}/runs/x", "/mnt/c", "/home/developer/.ssh", "/exports/thing")
     classified = classify_binds(paths, workdir=WORKDIR, from_host=SRC)
     # Act
     kept = {b.path for _, members in group_by_action(classified) for b in members}

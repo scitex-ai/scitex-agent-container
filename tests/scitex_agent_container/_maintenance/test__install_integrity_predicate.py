@@ -72,7 +72,7 @@ def test_healthy_wheel_install_reads_ok():
 # ---------------------------------------------------------------------------
 def test_unexplained_outside_resolution_reads_broken():
     # Arrange — imports land in a worktree no pointer accounts for.
-    evidence = _evidence(imported_path="/home/u/proj/pkg/.worktrees/scratch/src/pkg")
+    evidence = _evidence(imported_path="/home/u/code/pkg/.worktrees/scratch/src/pkg")
     # Act
     verdict = P.classify_distribution(evidence, _SITE)
     # Assert
@@ -81,7 +81,7 @@ def test_unexplained_outside_resolution_reads_broken():
 
 def test_outside_resolution_names_the_real_path():
     # Arrange
-    outside = "/home/u/proj/pkg/.worktrees/scratch/src/pkg"
+    outside = "/home/u/code/pkg/.worktrees/scratch/src/pkg"
     evidence = _evidence(imported_path=outside)
     # Act
     verdict = P.classify_distribution(evidence, _SITE)
@@ -91,7 +91,7 @@ def test_outside_resolution_names_the_real_path():
 
 def test_live_editable_pointer_explains_outside_resolution():
     # Arrange — GREEN: a healthy editable install IS outside site-packages.
-    target = "/home/u/proj/pkg/src"
+    target = "/home/u/code/pkg/src"
     evidence = _evidence(
         code_paths=(),
         imported_path=target + "/pkg",
@@ -119,7 +119,7 @@ def test_dead_pointer_reads_broken():
     # Arrange — the August shape's pointer: target deleted with its worktree.
     evidence = _evidence(
         code_paths=(),
-        pointers=(_pointer("/home/u/proj/sac/.worktrees/gone/src", exists=False),),
+        pointers=(_pointer("/home/u/code/sac/.worktrees/gone/src", exists=False),),
     )
     # Act
     verdict = P.classify_distribution(evidence, _SITE)
@@ -129,7 +129,7 @@ def test_dead_pointer_reads_broken():
 
 def test_live_pointer_is_not_dead():
     # Arrange — GREEN
-    evidence = _evidence(code_paths=(), pointers=(_pointer("/home/u/proj/x/src"),))
+    evidence = _evidence(code_paths=(), pointers=(_pointer("/home/u/code/x/src"),))
     # Act
     verdict = P.classify_distribution(evidence, _SITE)
     # Assert
@@ -159,7 +159,7 @@ def test_unstatable_pointer_target_reads_unknown():
 # ---------------------------------------------------------------------------
 def test_pointer_beside_real_package_reads_shadowed():
     # Arrange — pointer AND a real package dir: imports work, pointer inert.
-    evidence = _evidence(pointers=(_pointer("/home/u/proj/sac/src"),))
+    evidence = _evidence(pointers=(_pointer("/home/u/code/sac/src"),))
     # Act
     verdict = P.classify_distribution(evidence, _SITE)
     # Assert
@@ -168,7 +168,7 @@ def test_pointer_beside_real_package_reads_shadowed():
 
 def test_pointer_without_real_package_is_not_shadowed():
     # Arrange — GREEN: a plain editable install has no copy to shadow it.
-    evidence = _evidence(code_paths=(), pointers=(_pointer("/home/u/proj/sac/src"),))
+    evidence = _evidence(code_paths=(), pointers=(_pointer("/home/u/code/sac/src"),))
     # Act
     verdict = P.classify_distribution(evidence, _SITE)
     # Assert
@@ -182,7 +182,7 @@ def test_shadowing_alone_reads_broken():
     # so propagation is silently dead. Isolated from every other reason on
     # purpose: shadowing has to stand on its own, or the August case is
     # only ever caught by accident through its dead pointer.
-    evidence = _evidence(pointers=(_pointer("/home/u/proj/sac/src", exists=True),))
+    evidence = _evidence(pointers=(_pointer("/home/u/code/sac/src", exists=True),))
     # Act
     verdict = P.classify_distribution(evidence, _SITE)
     # Assert
@@ -191,7 +191,7 @@ def test_shadowing_alone_reads_broken():
 
 def test_shadowing_alone_names_only_that_reason():
     # Arrange — same isolated shape; nothing else may fire.
-    evidence = _evidence(pointers=(_pointer("/home/u/proj/sac/src", exists=True),))
+    evidence = _evidence(pointers=(_pointer("/home/u/code/sac/src", exists=True),))
     # Act
     verdict = P.classify_distribution(evidence, _SITE)
     # Assert
@@ -202,7 +202,7 @@ def test_august_shape_reports_both_shadowed_and_dead():
     # Arrange — one verdict must carry BOTH findings; either alone hides half
     # the repair.
     evidence = _evidence(
-        pointers=(_pointer("/home/u/proj/sac/.worktrees/gone/src", exists=False),)
+        pointers=(_pointer("/home/u/code/sac/.worktrees/gone/src", exists=False),)
     )
     # Act
     verdict = P.classify_distribution(evidence, _SITE)
@@ -230,7 +230,7 @@ def test_live_pointer_prevents_orphan_verdict():
     evidence = _evidence(
         code_paths=(),
         imported_path="",
-        pointers=(_pointer("/home/u/proj/x/src"),),
+        pointers=(_pointer("/home/u/code/x/src"),),
         declared_editable=True,
     )
     # Act

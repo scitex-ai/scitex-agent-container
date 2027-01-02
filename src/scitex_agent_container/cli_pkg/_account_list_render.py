@@ -143,8 +143,8 @@ class AccountRow:
     # so every hand-rolled AccountRow in the existing tests still
     # constructs, which is this dataclass's stated design.
     #
-    # It is here at all because 「また復活させる」 — he intends to bring
-    # these accounts back. A pause that is invisible on the screen he
+    # It is here at all because a paused account is meant to come
+    # back. A pause that is invisible on the screen he
     # actually reads is a trap: it never expires and nothing nags, so the
     # listing IS the reminder.
     pause_reason: str = ""

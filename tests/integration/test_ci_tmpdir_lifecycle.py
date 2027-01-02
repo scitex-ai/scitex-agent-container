@@ -820,10 +820,14 @@ def _tail_invocation(run: str, script: str):
 # Function-scoped for the same reason as `scratch_creating_scripts` above.
 @pytest.fixture
 def wiring():
+    return _wiring_of(_WORKFLOWS)
+
+
+def _wiring_of(workflows: Path):
     """Every (workflow, job, inner, args) that creates scratch, paired with the
     cleanup invocations present in the same job."""
     pairs = []
-    for wf in sorted(_WORKFLOWS.glob("*.y*ml")):
+    for wf in sorted(workflows.glob("*.y*ml")):
         for job_name, steps in _steps_of(wf):
             cleans = []
             for step in steps:
@@ -837,17 +841,17 @@ def wiring():
     return pairs
 
 
-def test_workflow_scan_finds_the_scratch_creating_steps(wiring):
-    """Positive control: an empty scan would pass the two tests below
-    vacuously — exactly the failure mode this whole fix is about."""
+def test_workflow_scan_finds_the_scratch_creating_steps(tmp_path):
+    """Positive control on a workflow of its own: since the standard release
+    program runs on GitHub's machines, no workflow here creates scratch, and the
+    two tests below hold for the next one that does."""
     # Arrange
-    # build + publish; the release TEST gate is the shared org pytest-matrix
-    # (no in-repo scratch) since the 2026-11-16 one-CI-SSOT change.
-    expected_minimum = 2
+    run = "bash .github/ci/exec-in-sif.sh build-in-sif.sh 3.12"
+    (tmp_path / "a.yml").write_text(f"jobs:\n  build:\n    steps:\n      - run: {run}\n")
     # Act
-    found = len(wiring)
+    found = _wiring_of(tmp_path)
     # Assert
-    assert found >= expected_minimum, f"scanned only {found} scratch-creating steps"
+    assert found == [("a.yml:build", ("build-in-sif.sh", "3.12"), [])]
 
 
 def test_every_scratch_creating_job_has_a_cleanup_step(wiring):

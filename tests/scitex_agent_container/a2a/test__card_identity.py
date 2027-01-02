@@ -169,7 +169,7 @@ def test_spec_identity_reads_purpose_string() -> None:
 
 def test_spec_identity_reads_project_from_workdir_basename() -> None:
     # Arrange
-    v3 = {"spec": {"workdir": "/home/u/proj/scitex-dev/"}}
+    v3 = {"spec": {"workdir": "/home/u/code/scitex-dev/"}}
     # Act
     identity = spec_identity(v3)
     # Assert

@@ -26,7 +26,7 @@ from scitex_agent_container._lifecycle._relocate_source_scan import (
     scan_source,
 )
 
-REPO = "/home/ywatanabe/proj/scitex-agent-container"
+REPO = "/home/developer/code/scitex-agent-container"
 
 
 def _runner(answers: dict[str, CommandResult]):

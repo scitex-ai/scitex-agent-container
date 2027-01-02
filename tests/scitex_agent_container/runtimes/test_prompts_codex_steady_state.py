@@ -19,7 +19,7 @@ s., url: http://127.0.0.1:18772/v1/responses
 
 \u203a Use /skills to list available skills
 
-  qwen38-27b default \u00b7 /home/ywatanabe/proj/local-coder
+  qwen38-27b default \u00b7 /home/developer/code/local-coder
 """
 
 
@@ -77,7 +77,7 @@ def test_current_codex_reasoning_and_processing_footer_is_ready(
     effort, ready, marker
 ) -> None:
     # Arrange
-    pane = f"{marker} Inspect this project\n\n  GPT-6.1-Sol {effort} · /home/ywatanabe/proj/lead\n"
+    pane = f"{marker} Inspect this project\n\n  GPT-6.1-Sol {effort} · /home/developer/code/lead\n"
     # Act
     state = (ready(pane), is_accepting(pane))
     # Assert
@@ -89,7 +89,7 @@ def test_working_ultra_fast_codex_is_ready_but_not_accepting() -> None:
     pane = """
 • Working (28s • esc to interrupt)
 › Inspect this project
-  GPT-6.1-Sol ultra fast · /home/ywatanabe/proj/lead
+  GPT-6.1-Sol ultra fast · /home/developer/code/lead
 """
     # Act
     state = (is_ready(pane), is_accepting(pane))

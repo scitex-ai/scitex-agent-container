@@ -56,11 +56,11 @@ def test_returns_email_from_profile_payload(tmp_path: Path) -> None:
     # Arrange
     creds = tmp_path / ".credentials.json"
     _write_creds(creds, "sk-ant-live-token")
-    opener = _opener_returning({"account": {"email": "ywatanabe@scitex.ai"}})
+    opener = _opener_returning({"account": {"email": "work@example.com"}})
     # Act
     email = fetch_account_email(creds, opener=opener)
     # Assert
-    assert email == "ywatanabe@scitex.ai"
+    assert email == "work@example.com"
 
 
 def test_returns_none_when_no_access_token(tmp_path: Path) -> None:

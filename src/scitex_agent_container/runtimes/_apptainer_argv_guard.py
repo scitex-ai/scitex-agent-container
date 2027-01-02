@@ -277,7 +277,7 @@ def find_stray_env_pair(raw_args: Iterable[Any] | None) -> tuple[int, str] | Non
     apptainer resolved that bare token against the launch cwd and reported::
 
         FATAL: While checking container encryption: could not open image
-          /home/ywatanabe/proj/business/SCITEX_CARDS_AGENT_ID=business
+          /home/<user>/proj/business/SCITEX_CARDS_AGENT_ID=business
 
     — a message that names an image nobody wrote, blames encryption, and
     never mentions the missing flag. ``sac agents check`` answered "Ready to

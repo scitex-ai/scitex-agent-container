@@ -110,7 +110,7 @@ def _clean_lease(**overrides: object) -> LeaseFacts:
     return LeaseFacts(**base)  # type: ignore[arg-type]
 
 
-WORKDIR = "/home/ywatanabe/proj/scitex-agent-container"
+WORKDIR = "/home/developer/code/scitex-agent-container"
 GROUPS = ("developer", "infra")
 
 
@@ -743,7 +743,7 @@ def test_the_blanking_table_covers_every_check_there_is() -> None:
 def test_a_workdir_absent_on_the_target_fails() -> None:
     # Arrange: spec.workdir becomes apptainer's --pwd. Absent, the agent fails at
     # boot — which under relocation is after the source has been stopped.
-    report = _run(missing_workdir_paths=("/home/ywatanabe/proj/scitex-hpc",))
+    report = _run(missing_workdir_paths=("/home/developer/code/scitex-hpc",))
     # Act
     check = _named(report, CHECK_WORKDIR)
     # Assert
@@ -752,11 +752,11 @@ def test_a_workdir_absent_on_the_target_fails() -> None:
 
 def test_the_missing_workdir_is_named_with_its_host() -> None:
     # Arrange: a path without a vantage point is a fix applied on the wrong machine.
-    report = _run(missing_workdir_paths=("/home/ywatanabe/proj/scitex-hpc",))
+    report = _run(missing_workdir_paths=("/home/developer/code/scitex-hpc",))
     # Act
     check = _named(report, CHECK_WORKDIR)
     # Assert
-    assert "/home/ywatanabe/proj/scitex-hpc" in check.detail and DST in check.detail
+    assert "/home/developer/code/scitex-hpc" in check.detail and DST in check.detail
 
 
 def test_a_card_store_dsn_naming_5432_fails_however_reachable_it_is() -> None:

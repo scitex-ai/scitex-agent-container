@@ -51,10 +51,10 @@ def _render(rows: list[AccountRow]) -> str:
 def four_accounts_on_four_hosts() -> list[AccountRow]:
     """The shape the operator actually sees: 4 accounts x 4 hosts = 16 rows."""
     names = [
-        "scitex-01-scitex-ai",
-        "wyusuuke-gmail-com",
-        "ywata1989-gmail-com",
-        "ywatanabe-scitex-ai",
+        "team-example-com",
+        "user-example-com",
+        "user2-example-com",
+        "work-example-com",
     ]
     hosts = ["h1", "h2", "h3", "h4"]
     return [_row(n, h) for h in hosts for n in names]
@@ -98,7 +98,7 @@ def test_rendered_table_prints_each_account_once(
     # Act
     text = _render(rows)
     # Assert
-    assert text.count("wyusuuke-gmail-com") == 1
+    assert text.count("user-example-com") == 1
 
 
 def test_hosts_cell_says_all_when_every_host_holds_the_account(
@@ -173,17 +173,17 @@ def test_status_does_not_report_a_clean_ttl_when_hosts_disagree() -> None:
 def test_identity_says_ok_when_the_verified_email_matches_the_slug() -> None:
     """Do not restate the Account column one punctuation change apart."""
     # Arrange
-    rows = [_row("scitex-01-scitex-ai", "h1", verified_email="scitex-01@scitex.ai")]
+    rows = [_row("team-example-com", "h1", verified_email="team@example.com")]
     # Act
     text = _render(rows)
     # Assert
-    assert "scitex-01@scitex.ai" not in text
+    assert "team@example.com" not in text
 
 
 def test_identity_prints_the_email_when_it_does_not_match_the_slug() -> None:
     """A credential filed under the wrong label is what this column is for."""
     # Arrange
-    rows = [_row("scitex-01-scitex-ai", "h1", verified_email="someone@else.com")]
+    rows = [_row("team-example-com", "h1", verified_email="someone@else.com")]
     # Act
     text = _render(rows)
     # Assert

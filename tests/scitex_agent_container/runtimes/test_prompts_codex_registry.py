@@ -16,7 +16,7 @@ from scitex_agent_container.runtimes import _tui_drain
 from scitex_agent_container.runtimes.prompts import detect, is_ready
 
 _TRUST = """
-> You are in /home/ywatanabe/proj/local-coder
+> You are in /home/developer/code/local-coder
   Do you trust the contents of this directory? Working with untrusted contents
 › 1. Yes, continue
   2. No, quit
@@ -63,7 +63,7 @@ def test_codex_159_folder_access_picker_is_detected_and_not_ready(registry):
     # Arrange
     content = """
   Folder access
-  /home/ywatanabe/proj/scitex-infrastructure-lead/.worktrees/lead
+  /home/developer/code/scitex-infrastructure-lead/.worktrees/lead
   Trust this folder? Codex can read, edit, and run files here.
 › 1. Trust and continue
   2. Quit

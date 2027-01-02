@@ -10,7 +10,7 @@ from scitex_agent_container._runners._tmux.prompts import (
 
 _TRUST_SCREEN = """
   Welcome to Codex, OpenAI's command-line coding agent
-> You are in /home/ywatanabe/proj/local-coder
+> You are in /home/developer/code/local-coder
   Do you trust the contents of this directory? Working with untrusted contents
 › 1. Yes, continue
   2. No, quit
@@ -21,11 +21,11 @@ _READY_SCREEN = """
 ╭───────────────────────────────────────────────╮
 │ >_ OpenAI Codex (v0.147.0)                    │
 │ model:       qwen38-27b   /model to change    │
-│ directory:   /home/ywatanabe/proj/local-coder │
+│ directory:   /home/developer/code/local-coder │
 │ permissions: YOLO mode                        │
 ╰───────────────────────────────────────────────╯
 › Explain this codebase
-  qwen38-27b default · /home/ywatanabe/proj/local-coder
+  qwen38-27b default · /home/developer/code/local-coder
 """
 
 

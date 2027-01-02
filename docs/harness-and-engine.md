@@ -24,7 +24,7 @@ spec:
   claude:
     model: ''        # explicit-empty: the ENGINE carries the model
     provider: null   # explicit-null:  the ENGINE carries the endpoint
-    account: scitex-01-scitex-ai
+    account: team-example-com
 ```
 
 #### Case 2 — a Codex agent on Qwen

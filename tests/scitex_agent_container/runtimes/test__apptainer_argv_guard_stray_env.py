@@ -13,7 +13,7 @@ has to precede it::
 apptainer resolved that bare token against the launch directory and reported::
 
     FATAL: While checking container encryption: could not open image
-      /home/ywatanabe/proj/business/SCITEX_CARDS_AGENT_ID=business
+      /home/developer/code/business/SCITEX_CARDS_AGENT_ID=business
 
 The message names an image nobody wrote, blames encryption, and never mentions
 the missing flag. ``sac agents check`` had answered "Ready to deploy" on that

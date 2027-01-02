@@ -595,7 +595,7 @@ def installed_plugins_two_distinct(tmp_path: Path) -> list[dict]:
                             "scope": "local",
                             "version": "0.0.4",
                             "installedAt": "2026-04-10T08:25:12.944Z",
-                            "projectPath": "/home/u/proj/foo",
+                            "projectPath": "/home/u/code/foo",
                         }
                     ],
                 },

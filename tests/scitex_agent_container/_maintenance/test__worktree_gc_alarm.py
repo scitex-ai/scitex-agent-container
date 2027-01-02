@@ -254,7 +254,7 @@ def test_the_subject_is_the_readable_repo_name(events):
     # stable AND readable: a full path would work but says nothing at a glance.
     # Act
     record_gc_results(
-        [_over_cap("/home/user/proj/scitex-agent-container")], path=events, now=NOW
+        [_over_cap("/home/user/code/scitex-agent-container")], path=events, now=NOW
     )
     # Assert
     assert read_events(events)[0].subject == "scitex-agent-container"

@@ -32,7 +32,7 @@ from scitex_agent_container._authevents import (
 from ._helpers import NOW
 
 
-def _rotate(store: Path, *, reason: str, now: float, to: str = "ywata1989") -> None:
+def _rotate(store: Path, *, reason: str, now: float, to: str = "user2") -> None:
     """Write ONE rotation record with the real production writer."""
     ra.log_rotation_event(
         store=store,
@@ -69,10 +69,10 @@ def test_the_rotated_account_survives_the_projection(tmp_path: Path) -> None:
     store = tmp_path / "accounts"
 
     # Act
-    _rotate(store, reason="headless access-token refresh", now=NOW, to="ywata1989")
+    _rotate(store, reason="headless access-token refresh", now=NOW, to="user2")
 
     # Assert
-    assert rotation_events(store / ra.AUDIT_FILENAME)[0].account == "ywata1989"
+    assert rotation_events(store / ra.AUDIT_FILENAME)[0].account == "user2"
 
 
 def test_the_rotation_reason_survives_the_projection(tmp_path: Path) -> None:

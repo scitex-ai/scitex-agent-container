@@ -1,6 +1,6 @@
 """A pause the operator cannot SEE is a trap, so the listing has to show it.
 
-He said 「また復活させる」 — he intends to bring these accounts back.
+A paused account is meant to come back.
 A pause never expires and nothing nags him about one, so the screen he
 already watches (``sac accounts list``, refreshed every few seconds) is
 the only standing reminder that an account is resting rather than

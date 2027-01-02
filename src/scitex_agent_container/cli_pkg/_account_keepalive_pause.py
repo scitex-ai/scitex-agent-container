@@ -1,8 +1,7 @@
 """The credential-distribution run's PAUSE partition, and how it says so.
 
-OPERATOR REQUEST 2026-08-26. He stops and restarts Anthropic
-subscriptions deliberately, watching quota, and asked for one thing
-about the gap between: 「その休止の間も失敗しないようにしてほしい」 --
+OPERATOR REQUEST: an account may be stopped on purpose and started
+again later, with one requirement about the gap between:
 while an account is paused, nothing must fail because of it.
 
 WHAT FAILED. ``sac accounts send-credentials --all`` enumerates every
@@ -122,10 +121,10 @@ def refresh_targets_and_notes(
       fresh" and starts being ATTEMPTED every pass. Each failure feeds
       ``alert_failed_refreshes``, and when he has paused EVERYTHING
       every attempt fails and this command exits 1 on every pass --
-      「休止の間も失敗しないようにしてほしい」, one timer over from the
+      "nothing may fail during the pause", one timer over from the
       one that was fixed.
     * Each attempt is a network round-trip against a subscription he
-      asked us to stop touching, which is 「無駄遣いをしないように」
+      asked us to stop touching, which is waste
       whatever the exit code says.
 
     A half-honoured pause is worse than none, because it teaches him
@@ -164,10 +163,10 @@ def skip_line(account: str, pause: Pause, *, now: float | None = None) -> str:
     States four things, and each earns its place: that nothing was
     pushed, that nothing FAILED (the operator's actual requirement --
     the line must not read like a soft error), how long the pause has
-    stood, and the exact command that lifts it. His words are quoted
-    back to him verbatim: 「また復活させる」 -- he intends to bring these
-    accounts back, so the line has to be readable as a standing
-    reminder, not as noise to filter out.
+    stood, and the exact command that lifts it. The operator's reason
+    is quoted back verbatim: a paused account is meant to come back,
+    so the line has to be readable as a standing reminder, not as
+    noise to filter out.
     """
     return (
         f"  {'(paused)':20s}  {account}: SKIPPED — paused "

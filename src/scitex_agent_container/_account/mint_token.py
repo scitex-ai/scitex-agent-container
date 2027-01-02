@@ -134,10 +134,10 @@ def mint_access_only_artifact(
         # ONE BRANCH PER STATE, and the remedy belongs to the state.
         # This was a two-way branch written before FORBIDDEN existed, so
         # every non-EXPIRED refusal claimed "no credential snapshot on
-        # disk" — which is what the operator's red keepalive told him
-        # about `wyusuuke-gmail-com` on 2026-08-26 while that account's
-        # .credentials.json sat there, 1146 bytes, refreshed hours
-        # earlier. It named the wrong fault and offered a remedy that
+        # disk" — which is what a red keepalive once said about
+        # `user-example-com` while that account's .credentials.json
+        # sat there, freshly refreshed.
+        # It named the wrong fault and offered a remedy that
         # cannot work. PAUSED would have fallen into the same else, so
         # the branch is made explicit here rather than compounded.
         if health.state == "PAUSED":

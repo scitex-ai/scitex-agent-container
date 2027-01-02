@@ -48,7 +48,7 @@ def test_claude_code_account_is_accepted_and_folded_to_the_runtime_boundary():
             "runtime": "tui",
             "comms": _comms(),
             "available_harnesses": {
-                "claude-code": _claude_code_entry(account="scitex-01-scitex-ai")
+                "claude-code": _claude_code_entry(account="team-example-com")
             },
         }
     }
@@ -58,7 +58,7 @@ def test_claude_code_account_is_accepted_and_folded_to_the_runtime_boundary():
     # Assert
     assert (errors, normalized["spec"]["claude"]["account"]) == (
         [],
-        "scitex-01-scitex-ai",
+        "team-example-com",
     )
 
 
@@ -85,7 +85,7 @@ def test_claude_code_account_must_be_a_non_empty_string(account):
 
 def test_claude_code_account_rejects_ambiguous_surrounding_whitespace():
     # Arrange
-    entry = _claude_code_entry(account=" scitex-01-scitex-ai ")
+    entry = _claude_code_entry(account=" team-example-com ")
     raw = {
         "spec": {
             "harness": "claude-code",
@@ -106,7 +106,7 @@ def test_claude_code_account_rejects_ambiguous_surrounding_whitespace():
 def test_account_is_rejected_on_a_harness_that_does_not_own_claude_oauth():
     # Arrange
     entry = _hermes_entry()
-    entry["account"] = "scitex-01-scitex-ai"
+    entry["account"] = "team-example-com"
     raw = {
         "spec": {
             "harness": "hermes",

@@ -16,6 +16,7 @@ import itertools
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -101,6 +102,38 @@ def ssh_finds_nobody(tmp_path, env_save_restore):  # noqa: F811
     )
     program.chmod(0o755)
     env_save_restore.set("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+
+
+# The default tmux server holds the sessions of the person who runs the suite,
+# for example running agents. TMUX goes as well: inside a tmux window it names
+# that server and wins over TMUX_TMPDIR. This folder serves collection and the
+# fixtures of a module; each test gets one of its own below. It must exist: tmux
+# goes back to /tmp when TMUX_TMPDIR names a folder that is not there.
+os.environ.pop("TMUX", None)
+os.environ["TMUX_TMPDIR"] = str(_EMPTY_HOME)
+
+
+@pytest.fixture(autouse=True)
+def tmux_server_of_the_tests() -> Iterator[Path]:
+    """Every tmux that a test starts runs on a server of this test alone.
+
+    The folder lies directly below /tmp, because the path of a socket has at
+    most about 100 characters.
+    """
+    kept = {name: os.environ.pop(name, None) for name in ("TMUX", "TMUX_TMPDIR")}
+    folder = Path(tempfile.mkdtemp(prefix="sac-tmux-", dir="/tmp"))
+    os.environ["TMUX_TMPDIR"] = str(folder)
+    yield folder
+    for socket in folder.glob("tmux-*/*"):
+        subprocess.run(
+            ["tmux", "-S", str(socket), "kill-server"],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+    shutil.rmtree(folder, ignore_errors=True)
+    os.environ.pop("TMUX_TMPDIR", None)
+    os.environ.update({name: value for name, value in kept.items() if value})
 
 
 def _take_remote_calls() -> str:

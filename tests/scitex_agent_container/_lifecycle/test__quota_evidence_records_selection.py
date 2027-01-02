@@ -1,7 +1,7 @@
 """Every boot must leave a record of WHICH account it chose, and on what evidence.
 
 MEASURED 2026-08-21, ywata-note-win. Agent ``business`` booted onto
-``scitex-01-scitex-ai`` at ``d7=100%`` and answered "You've hit your weekly
+``team-example-com`` at ``d7=100%`` and answered "You've hit your weekly
 limit" on every turn. sac printed ``SUCC``, tmux was alive, and all three
 startup prompts reported ``idle-gated submit verified``.
 
@@ -51,16 +51,16 @@ from scitex_agent_container._lifecycle._quota_evidence import (
 
 _LOGGER = "scitex_agent_container._lifecycle._quota_evidence"
 
-# The account from the incident. Its first dash-segment is "scitex", which is
+# The account from the incident. Its first dash-segment is "team", which is
 # the quota cache's per-account match key (``short``) — spelled out here
 # because a cache entry keyed on the wrong segment reads as "no entry" and
 # every percentage would silently render "?", passing a weaker assertion.
-_CAPPED = "scitex-01-scitex-ai"
-_CAPPED_SHORT = "scitex"
+_CAPPED = "team-example-com"
+_CAPPED_SHORT = "team"
 
 # The only stored account that still had weekly budget that night.
-_HEALTHY = "ywata1989-gmail-com"
-_HEALTHY_SHORT = "ywata1989"
+_HEALTHY = "user2-example-com"
+_HEALTHY_SHORT = "user2"
 
 
 def _write_cache(path: Path, entries: dict[str, dict]) -> Path:

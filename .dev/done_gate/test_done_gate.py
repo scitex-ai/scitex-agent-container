@@ -23,7 +23,7 @@ MISSING_PATH = {
     "card": "infra-ci-critical-reliability-20261008",
     "step": "pg18 org-var path restored on 02",
     "placement": {"host": "scitex-compute-02",
-                  "workdir": "/home/ywatanabe/proj/scitex-agent-container",
+                  "workdir": "/home/developer/code/scitex-agent-container",
                   "trigger": "manual incident response"},
     "path_proof": [
         {"host": "scitex-compute-02", "path": "/org/var/pg18/primary",
@@ -36,7 +36,7 @@ EVIDENCED = {
     "card": "infra-ci-critical-reliability-20261008",
     "step": "pg18 org-var path restored on 02",
     "placement": {"host": "scitex-compute-02",
-                  "workdir": "/home/ywatanabe/proj/scitex-agent-container",
+                  "workdir": "/home/developer/code/scitex-agent-container",
                   "trigger": "manual incident response"},
     "path_proof": [
         {"host": "scitex-compute-02", "path": "/org/var/pg18/primary",

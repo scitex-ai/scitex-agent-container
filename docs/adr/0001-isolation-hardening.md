@@ -231,7 +231,7 @@ Inside the container nothing under `/home/$USER` appears, so:
 **Rationale, beyond the technical fix.** Container-canonical paths
 match Docker / OCI best practice and break the "works on my
 machine" failure mode (every agent that hardcodes
-`/home/ywatanabe/proj/...` is operator-bound). The shared-path
+`/home/<user>/proj/...` is operator-bound). The shared-path
 convention was an HPC convenience artifact; Clew's reproducibility
 context inverts it.
 
@@ -277,7 +277,7 @@ sac auto-injects `--home /home/agent` (skipped only under
 Inside the container:
 
 - `$HOME == /home/agent`, operator-independent.
-- Bind targets use the canonical HOME: `~/proj/X:/home/agent/proj/X`.
+- Bind targets use the canonical HOME: `~/proj/X:/home/agent/X`.
 - The operator's actual host home is never scaffolded inside the
   container.
 - `sac-base.sif` is rebuilt so UID-1000's passwd entry reads `agent`

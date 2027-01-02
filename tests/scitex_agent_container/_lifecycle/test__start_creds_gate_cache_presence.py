@@ -82,11 +82,11 @@ def test_boot_fails_loud_when_cache_present_but_pick_is_blind(
     # Arrange: a token-fresh pinned account, plus a quota cache FILE that
     # exists but carries NO entry for it (a populator that produced nothing).
     home = _isolate_home
-    _write_fresh_snapshot(home, "ywatanabe-scitex-ai")
+    _write_fresh_snapshot(home, "work-example-com")
     cache = tmp_path / "present-quota-cache.json"
     cache.write_text(json.dumps({"written_at": 1_784_530_000.0, "accounts": {}}))
     os.environ["SAC_QUOTA_CACHE_PATH"] = str(cache)
-    cfg = _make_pinned_config("cards", "ywatanabe-scitex-ai")
+    cfg = _make_pinned_config("cards", "work-example-com")
 
     # Act
     # Assert: a present-but-blind cache is a populator failure — boot refuses.
@@ -100,12 +100,12 @@ def test_boot_degrades_and_keeps_pin_when_no_cache_file_exists(
     # Arrange: the same token-fresh pinned account, but NO quota cache file
     # anywhere the reader looks (a fresh / CI / quota-cron-less host).
     home = _isolate_home
-    _write_fresh_snapshot(home, "ywatanabe-scitex-ai")
+    _write_fresh_snapshot(home, "work-example-com")
     os.environ["SAC_QUOTA_CACHE_PATH"] = str(tmp_path / "absent-quota-cache.json")
-    cfg = _make_pinned_config("cards", "ywatanabe-scitex-ai")
+    cfg = _make_pinned_config("cards", "work-example-com")
 
     # Act: a cache-less host must never be blocked on a quota system it lacks.
     _rotate_to_healthy_account(cfg, log_stream=io.StringIO())
 
     # Assert: the pinned account is kept (degrade to freshness-only, no raise).
-    assert cfg.claude.account == "ywatanabe-scitex-ai"
+    assert cfg.claude.account == "work-example-com"

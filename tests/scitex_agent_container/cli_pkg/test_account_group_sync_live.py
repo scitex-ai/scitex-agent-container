@@ -77,7 +77,7 @@ def test_sync_live_reports_saved_store_name(sandbox_home):
 
 def test_sync_live_json_action_saved(sandbox_home):
     # Arrange
-    _write_live(sandbox_home, "ywatanabe@scitex.ai", int((time.time() + 3_600) * 1_000))
+    _write_live(sandbox_home, "work@example.com", int((time.time() + 3_600) * 1_000))
     runner = CliRunner()
     # Act
     result = runner.invoke(account, ["sync-live", "--yes", "--json"])

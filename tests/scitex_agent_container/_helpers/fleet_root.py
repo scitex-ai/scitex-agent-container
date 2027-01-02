@@ -56,7 +56,7 @@ spec:
   runtime: tui
   host: test-host
   # The --pwd the agent opens at.
-  workdir: {home}/proj/{name}
+  workdir: {home}/code/{name}
 
   apptainer:
     image: sac-base
@@ -314,7 +314,7 @@ def seed_identity_and_history(name: str) -> None:
     # ``workdir`` carries the name as a whole path component on purpose: it is
     # the PATH half of the rename, rewritten component-wise by
     # ``rename_instance_rows``, and the only seeded field that proves it.
-    record_instance_start(name, workdir=f"/home/u/proj/{name}")
+    record_instance_start(name, workdir=f"/home/u/code/{name}")
     persist_event(target=name, event={"msg_id": f"seed-{name}", "content": "hi"})
     # A THIRD half, added 2026-08-29 with the ``acl-grants`` step. It is here
     # rather than in one test because the rollback matrix photographs whatever

@@ -1,27 +1,27 @@
 """Is a stored account still ENTITLED to run Claude Code?
 
-INCIDENT 2026-08-25. The operator cancelled the ``wyusuuke@gmail.com``
-subscription. Nothing noticed. Agents kept being routed onto it and
-failed mid-turn with::
+INCIDENT. The subscription behind one stored account (here
+``user@example.com``) ended. Nothing noticed. Agents kept being routed
+onto it and failed mid-turn with::
 
     Your organization has disabled Claude subscription access for
     Claude Code - Use an Anthropic API key instead, or ask your admin
     to enable access
 
-Measured that morning, one read-only request per stored account::
+Measured with one read-only request per stored account::
 
-    scitex-01-scitex-ai   200 OK
-    ywata1989-gmail-com   200 OK
-    ywatanabe-scitex-ai   200 OK
-    wyusuuke-gmail-com    403 permission_error
-                          "OAuth authentication is currently not
-                           allowed for this organization"
+    team-example-com    200 OK
+    user2-example-com   200 OK
+    work-example-com    200 OK
+    user-example-com    403 permission_error
+                        "OAuth authentication is currently not
+                         allowed for this organization"
 
 WHY EVERY EXISTING GATE PASSED IT. Account health is snapshot
 FRESHNESS -- a non-expired ``claudeAiOauth.expiresAt`` (see
 :mod:`._account_health`). **OAuth refresh is independent of
-entitlement**: the headless refresh kept succeeding, most recently at
-09:17 UTC that same morning with a new expiry of 17:17, so the account
+entitlement**: the headless refresh kept succeeding, most recently
+after the subscription had ended, so the account
 read ``VALID`` to every gate while being unusable for an actual turn.
 
 Freshness is not entitlement. They are different questions and only
@@ -59,9 +59,8 @@ the host timer that already walks every account, and writes a small
 record next to the credential. The boot path only ever
 :func:`read_entitlement`\\ s that record -- a local file read.
 
-AUTO-HEAL IS THE POINT. The operator's workflow is to cancel a
-subscription and restore it later ("I put the subscription back when I
-need the account again"). Because the timer rewrites this record on
+AUTO-HEAL IS THE POINT. An operator may cancel a subscription and
+restore it later. Because the timer rewrites this record on
 every pass, a restored subscription flips FORBIDDEN -> ENTITLED on its
 own and the account rejoins the pool with no spec edit, no symlink
 rename, and no human step. That is the whole reason this is a cached

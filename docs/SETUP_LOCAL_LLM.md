@@ -1,7 +1,7 @@
 <!-- ---
 !-- Timestamp: 2026-09-09 09:58:12
 !-- Author: ywatanabe
-!-- File: /ssh:ywatanabe@scitex-compute-04:/home/ywatanabe/proj/scitex-agent-container/docs/SETUP_LOCAL_LLM.md
+!-- File: docs/SETUP_LOCAL_LLM.md
 !-- --- -->
 
 # Using the local Qwen engine from agents

@@ -36,12 +36,12 @@ FOSSIL_INFO = {
     "version": "0.21.24",
     "declared": "0.21.21",
     "version_source": "content",
-    "executable": "/home/ywatanabe/proj/scitex-agent-container/.venv/bin/python",
+    "executable": "/home/developer/code/scitex-agent-container/.venv/bin/python",
     "commit": "a" * 40,
     "code_hash": None,
     "built_at": None,
     "install": "src",
-    "origin": "/home/ywatanabe/proj/scitex-agent-container/src/scitex_agent_container",
+    "origin": "/home/developer/code/scitex-agent-container/src/scitex_agent_container",
 }
 
 # The same install, but the primitive was unavailable so the number is the

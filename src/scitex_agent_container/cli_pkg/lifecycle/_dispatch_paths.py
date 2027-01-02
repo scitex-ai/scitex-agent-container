@@ -64,7 +64,7 @@ def remote_spec_dir(name: str, peer: str, peers: "Mapping[str, PeerSpec]") -> st
     ``$HOME`` rather than the historical bare-relative ``.scitex/...``: a
     relative path resolves against the remote CWD, and that is not always the
     home directory. Measured 2026-08-15 — a non-interactive
-    ``ssh scitex-nas-03 pwd`` answers ``/home/ywatanabe/proj/scitex-hub``, so
+    ``ssh scitex-nas-03 pwd`` answers ``/home/<user>/proj/scitex-hub``, so
     the old destination aimed the spec (and, back when the handoff still
     passed ``--delete``, a mirroring delete) at an unrelated repository.
 

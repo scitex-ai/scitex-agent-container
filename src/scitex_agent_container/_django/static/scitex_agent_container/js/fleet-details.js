@@ -434,10 +434,10 @@ function initFleet() {
 
 /* Pinned agents (operator 2026-10-26): favorites float above the state
    bands. Client-side (localStorage per browser) — no server state. */
-const PIN_KEY = "sac-fleet-pinned-v1";
+const PINNED_ITEM = "sac-fleet-pinned-v1";
 function getPinned() {
   try {
-    const raw = window.localStorage.getItem(PIN_KEY);
+    const raw = window.localStorage.getItem(PINNED_ITEM);
     const arr = raw ? JSON.parse(raw) : [];
     return new Set(Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : []);
   } catch {
@@ -446,7 +446,7 @@ function getPinned() {
 }
 function setPinned(set) {
   try {
-    window.localStorage.setItem(PIN_KEY, JSON.stringify(Array.from(set)));
+    window.localStorage.setItem(PINNED_ITEM, JSON.stringify(Array.from(set)));
   } catch {
     /* storage unavailable: pins last for the page view */
   }

@@ -1022,7 +1022,7 @@ def test_tui_runtime_send_turn_skips_send_when_no_session(
 # so a tidied-up imitation would test the imitation.
 _BUSY_PANE = """\
 ● Showing recent commits on hm01-audit branch
-  ⎿  $ timeout 7 git -C /home/ywatanabe/proj/scitex-cards log --oneline -8
+  ⎿  $ timeout 7 git -C /home/developer/code/scitex-cards log --oneline -8
 ✻ Slithering… (5m 39s · ↓ 12.2k tokens)
   ⎿  Tip: Use /btw to ask a quick side question without interrupting Claude's
      current work

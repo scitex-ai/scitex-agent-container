@@ -46,10 +46,10 @@ def _parent_doc() -> dict:
         "spec": {
             "runtime": "apptainer",
             "host": "local",
-            "workdir": "/home/agent/proj/x",
+            "workdir": "/home/agent/code/x",
             "apptainer": {
                 "image": "/x.sif",
-                "binds": ["~/proj:/home/agent/proj:rw"],
+                "binds": ["~/proj:/home/agent/code:rw"],
             },
             "claude": {
                 "model": "opus",
@@ -236,7 +236,7 @@ def test_derive_inherits_workdir_verbatim():
     # Act
     out = derive_twin_spec(doc, twin_name="parent-twin", parent_name="parent", persist=False)
     # Assert
-    assert out["spec"]["workdir"] == "/home/agent/proj/x"
+    assert out["spec"]["workdir"] == "/home/agent/code/x"
 
 
 def test_derive_inherits_image_verbatim():
@@ -330,7 +330,7 @@ def _write_parent_spec(agents_dir: Path, name: str) -> None:
         # 'host: local' is BANNED (operator directive 2026-07-10) and a
         # hardcoded hostname would break on any other machine (incl. CI).
         "  host: ${HOSTNAME}\n"
-        "  workdir: /home/agent/proj/x\n"
+        "  workdir: /home/agent/code/x\n"
         "  apptainer:\n"
         "    image: /x.sif\n"
         "    binds: []\n"
@@ -350,7 +350,7 @@ def _write_parent_spec(agents_dir: Path, name: str) -> None:
 def _seed_parent_session(state_root: Path, name: str, uuid: str) -> Path:
     """Write the parent's session_id marker + a transcript; return the jsonl."""
     write_session_id(state_root / name, uuid)
-    proj = state_root / name / "home" / ".claude" / "projects" / "-home-agent-proj-x"
+    proj = state_root / name / "home" / ".claude" / "projects" / "-home-agent-code-x"
     proj.mkdir(parents=True, exist_ok=True)
     jsonl = proj / f"{uuid}.jsonl"
     jsonl.write_text('{"type":"user","message":{"content":"hi"}}\n', encoding="utf-8")
@@ -428,7 +428,7 @@ def test_seed_copies_transcript_into_twin_home(_twin_env):
         / "home"
         / ".claude"
         / "projects"
-        / "-home-agent-proj-x"
+        / "-home-agent-code-x"
         / f"{_UUID}.jsonl"
     ).is_file()
 

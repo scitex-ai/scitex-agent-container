@@ -40,7 +40,7 @@ _CODEX_PENDING = (
     "› You are a handyman. Say plainly what you are uncertain about.\n"
     "  Start or continue.[sac-deliver:8bc1778892eb] CHANNEL CHECK: answer\n"
     "  with the single word ARRIVED and stop.\n"
-    "  qwen38-27b default · /home/ywatanabe/proj/local-coder\n"
+    "  qwen38-27b default · /home/developer/code/local-coder\n"
 )
 
 # After the Enter lands: the message moved into the TRANSCRIPT (which keeps
@@ -50,7 +50,7 @@ _CODEX_SUBMITTED = (
     "  with the single word ARRIVED and stop.\n"
     "• Working (12s • esc to interrupt)\n"
     "› Write tests for @filename\n"
-    "  qwen38-27b default · /home/ywatanabe/proj/local-coder\n"
+    "  qwen38-27b default · /home/developer/code/local-coder\n"
 )
 
 _TOKEN = "[sac-deliver:8bc1778892eb]"
@@ -135,7 +135,7 @@ def test_a_payload_hard_wrapped_mid_word_still_reads_as_pending():
     pane = (
         "› CHANNEL CHECK: answer with the single word ARRI\n"
         "  VED and stop.\n"
-        "  qwen38-27b default · /home/ywatanabe/proj/local-coder\n"
+        "  qwen38-27b default · /home/developer/code/local-coder\n"
     )
     # Act
     held = composer_holds_fragment(pane, "the single word ARRIVED and stop.")

@@ -6,7 +6,7 @@ transport tools backed by the in-process bridge, default-on registration
 (`SCITEX_AGENT_CONTAINER_TELEGRAM_FOLD=0` to opt out). Phase 1 scaffolding
 landed at commit `c877354` on develop; Phase 2+3 in
 `feature/telegram-fold-phase2`.
-Audit reference: `/home/ywatanabe/proj/lead/GITIGNORED/dev/05_sac-mcp-telegram.md`.
+Audit reference: `/home/<user>/proj/lead/GITIGNORED/dev/05_sac-mcp-telegram.md`.
 
 ## Launcher dependency (READ THIS FIRST)
 

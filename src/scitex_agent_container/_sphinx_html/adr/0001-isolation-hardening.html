@@ -749,7 +749,7 @@ stable sha256; no meta-verification required.</p></li>
 <p><strong>Rationale, beyond the technical fix.</strong> Container-canonical paths
 match Docker / OCI best practice and break the “works on my
 machine” failure mode (every agent that hardcodes
-<code class="docutils literal notranslate"><span class="pre">/home/ywatanabe/proj/...</span></code> is operator-bound). The shared-path
+<code class="docutils literal notranslate"><span class="pre">/home/&lt;user&gt;/proj/...</span></code> is operator-bound). The shared-path
 convention was an HPC convenience artifact; Clew’s reproducibility
 context inverts it.</p>
 <p><strong>sac-side enforcement (planned).</strong> <code class="docutils literal notranslate"><span class="pre">sac</span> <span class="pre">agents</span> <span class="pre">check</span> <span class="pre">&lt;name&gt;</span></code> will
@@ -796,7 +796,7 @@ breaks.</p></li>
 Inside the container:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">$HOME</span> <span class="pre">==</span> <span class="pre">/home/agent</span></code>, operator-independent.</p></li>
-<li><p>Bind targets use the canonical HOME: <code class="docutils literal notranslate"><span class="pre">~/proj/X:/home/agent/proj/X</span></code>.</p></li>
+<li><p>Bind targets use the canonical HOME: <code class="docutils literal notranslate"><span class="pre">~/proj/X:/home/agent/X</span></code>.</p></li>
 <li><p>The operator’s actual host home is never scaffolded inside the
 container.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">sac-base.sif</span></code> is rebuilt so UID-1000’s passwd entry reads <code class="docutils literal notranslate"><span class="pre">agent</span></code>

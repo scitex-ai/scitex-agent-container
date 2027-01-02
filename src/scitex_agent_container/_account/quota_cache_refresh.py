@@ -63,7 +63,7 @@ def _short_of(account_name: str) -> str:
     """First dash-segment of the account slug — the reader's match key.
 
     Mirrors :func:`_account.quota_cache.read_quota_entry`'s rule
-    (``ywatanabe-scitex-ai`` → ``ywatanabe``) so a written entry's ``short``
+    (``work-example-com`` → ``work``) so a written entry's ``short``
     is exactly what the reader looks up ``$CLAUDE_AGENT_ACCOUNT`` against.
     """
     return account_name.split("-", 1)[0]

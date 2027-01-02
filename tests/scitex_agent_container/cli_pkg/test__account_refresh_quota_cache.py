@@ -164,7 +164,7 @@ def test_stored_account_does_not_get_the_no_accounts_code(
     tmp_path: Path, sandbox_home: Path
 ) -> None:
     # Arrange
-    save_account("a-gmail-com", {"email_address": "a@x"}, home=sandbox_home)
+    save_account("a-example-com", {"email_address": "a@x"}, home=sandbox_home)
     cache = tmp_path / "quota-cache.json"
     # Act
     result = _invoke(cache)
@@ -176,7 +176,7 @@ def test_stored_account_still_writes_the_cache(
     tmp_path: Path, sandbox_home: Path
 ) -> None:
     # Arrange — the write must survive for the merge to keep meaning anything.
-    save_account("a-gmail-com", {"email_address": "a@x"}, home=sandbox_home)
+    save_account("a-example-com", {"email_address": "a@x"}, home=sandbox_home)
     cache = tmp_path / "quota-cache.json"
     # Act
     _invoke(cache)
@@ -188,7 +188,7 @@ def test_stored_account_output_is_not_the_no_accounts_message(
     tmp_path: Path, sandbox_home: Path
 ) -> None:
     # Arrange
-    save_account("a-gmail-com", {"email_address": "a@x"}, home=sandbox_home)
+    save_account("a-example-com", {"email_address": "a@x"}, home=sandbox_home)
     cache = tmp_path / "quota-cache.json"
     # Act
     result = _invoke(cache)

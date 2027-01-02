@@ -31,16 +31,19 @@ spec:
 Every key is required once the block is present (except the optional
 `egress.forward`, below, `tools` and `run.in_memory`); unknown keys are refused.
 
-**`run.in_memory: true`** keeps the run and its sign-in off every disk. `run.root` and sac's state folder
+**`run.in_memory: true`** keeps the run folder, and each file into which sac writes the sign-in, off every disk; the
+`claude.token_file` itself stays where it is. `run.root` and sac's state folder
 (`SCITEX_AGENT_CONTAINER_RUNTIME_DIR`) must lie on a tmpfs mounted with `noswap` (Linux 6.4 or newer), also on
 a machine without swap. Each file with the sign-in or with the agent's token for `sac listen` is written by one
 function, which opens the folder, asks the kernel which mount that open folder is on, and creates the file in that
 same open folder; anything else is refused. Only Claude Code with `claude.token_file`, `to_home_layers: []` and
 `mcp_servers: {}` may use it. `sac agents explain` and `--dry-run` write neither file. Every way to start or to show
-a sealed agent begins with the same check (`admit_sealed_run`); when it refuses, no file has been written.
-For a run in memory, `--dry-run` and `explain` prepare no home and write no file at all: they print the command, with
-its secret values masked.
-Neither ever builds or pulls an image, for any agent: one that is not there is named as `would be built from ...`.
+a sealed agent begins with the same check (`admit_sealed_run`); when it refuses, no file of the agent has been written.
+For a run in memory, `--dry-run` and `explain` prepare no home and write no file of the agent: they print the command,
+with its secret values masked. Two files of sac itself can still appear when they are not there yet: the log file of the
+day (`~/.scitex/logging/runtime/`), which every `sac` command opens at its start and which gets no line
+here, and the list of known hosts (`~/.scitex/dev/hosts.yaml`). Neither holds a sign-in or a token.
+`--dry-run` and `explain` never build or pull an image, for any agent: one that is not there is named as `would be built from ...`.
 Once as root: `mount -t tmpfs -o noswap,size=4g,mode=700,uid=1000,gid=1000 tmpfs /dev/shm/sac-runs`.
 
 **`tools`** is required for Claude Code and refused for every other harness.

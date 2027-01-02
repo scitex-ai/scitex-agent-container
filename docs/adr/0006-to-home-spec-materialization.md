@@ -71,7 +71,7 @@ Container layout after migration:
 
 - `/home/agent/` = mirror of `to_home/`.
 - `/work` = bind-mounted source repo (canonical workdir).
-- `/home/agent/proj/<pkg>/` = symlink to `/work` for shell muscle
+- `~/proj/<pkg>/` = symlink to `/work` for shell muscle
   memory (`cd ~/proj/<pkg>` still works).
 
 The symlink is created by a per-spec `startup_command`:

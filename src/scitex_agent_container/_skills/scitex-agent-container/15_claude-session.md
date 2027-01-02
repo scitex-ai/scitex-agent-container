@@ -62,7 +62,7 @@ metadata:
 
 spec:
   runtime: apptainer
-  workdir: /home/me/proj/my-project
+  workdir: ~/proj/my-project
 
   apptainer:
     image: sac-base

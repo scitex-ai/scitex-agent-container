@@ -12,7 +12,7 @@ tags: [scitex-agent-container-host-passthrough]
 The default sac SDK runner is **isolated**: only ``/work`` (workspace)
 and ``/state`` (sac state) plus the agent's auth credentials are mounted
 inside the container. Spawn an agent with a prompt that says "open
-``/home/me/proj/foo/README.md``" and it'll fail with "No such file or
+``/home/<user>/proj/foo/README.md``" and it'll fail with "No such file or
 directory" because that path doesn't exist inside the container.
 
 Three YAML primitives give an SDK agent host-shaped access. Use them

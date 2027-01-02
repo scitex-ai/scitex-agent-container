@@ -1,10 +1,10 @@
 """Verify that a stored account's credential really belongs to that account.
 
-INCIDENT 2026-08-12 — `sac accounts list` reported ``ywatanabe-scitex-ai``
-at 2 % weekly while the Anthropic console showed 92 % for that account. The
+INCIDENT — `sac accounts list` reported ``work-example-com`` nearly
+unused while the Anthropic console showed it nearly used up. The
 number was not stale and not miscomputed: it was **truthful about a
-different account**. ``accounts/anthropic/ywatanabe-scitex-ai/`` held a
-credential that authenticates as ``ywata1989@gmail.com``, so one account was
+different account**. ``accounts/anthropic/work-example-com/`` held a
+credential that authenticates as ``user2@example.com``, so one account was
 rendered as two rows with two labels, and a capacity plan was built on the
 resulting phantom headroom.
 
@@ -275,8 +275,8 @@ def mark_duplicates(identities: Iterable[AccountIdentity]) -> list[AccountIdenti
 
     The owner is the group's ``verified`` member where there is one, and only
     otherwise the first seen. Order alone would be the wrong rule: in the
-    2026-08-12 store the two directories were ``ywata1989-gmail-com``
-    (correctly labelled) and ``ywatanabe-scitex-ai`` (holding the same
+    store of that incident the two directories were ``user2-example-com``
+    (correctly labelled) and ``work-example-com`` (holding the same
     account under the wrong name), and had they sorted the other way the
     MISLABELLED row would have become the owner — suppressing the usage of
     the account that was named correctly and keeping the one that was not.

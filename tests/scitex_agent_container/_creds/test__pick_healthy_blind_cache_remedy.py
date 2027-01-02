@@ -66,9 +66,9 @@ def test_populated_cache_is_never_blamed_on_an_unrun_populator(
     cache = _write_cache(
         tmp_path / "quota-cache.json",
         {
-            "wyusuuke-gmail-com": {"h5": 5.0, "d7": 58.0},
-            "ywata1989-gmail-com": {"h5": 21.0, "d7": 20.0},
-            "ywatanabe-scitex-ai": {"h5": 28.0, "d7": 42.0},
+            "user-example-com": {"h5": 5.0, "d7": 58.0},
+            "user2-example-com": {"h5": 21.0, "d7": 20.0},
+            "work-example-com": {"h5": 28.0, "d7": 42.0},
         },
     )
 

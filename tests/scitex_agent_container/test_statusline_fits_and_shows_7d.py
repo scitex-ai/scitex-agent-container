@@ -48,7 +48,7 @@ from scitex_agent_container.statusline import (
 # ~/.scitex/agent-container/statusline/scitex-agent-container.json.
 _LIVE = {
     "model": {"id": "claude-opus-5[1m]", "display_name": "Opus 5 (1M context)"},
-    "workspace": {"current_dir": "/home/ywatanabe/proj/scitex-agent-container"},
+    "workspace": {"current_dir": "/home/developer/code/scitex-agent-container"},
     "context_window": {"used_percentage": 47},
     "rate_limits": {
         "five_hour": {"used_percentage": 6},
@@ -281,7 +281,7 @@ def test_a_workdir_that_differs_from_the_agent_is_kept_when_there_is_room(
     data = {
         "model": {"display_name": "M"},
         "context_window": {"used_percentage": 5},
-        "workspace": {"current_dir": "/home/ywatanabe/proj/scitex-scholar"},
+        "workspace": {"current_dir": "/home/developer/code/scitex-scholar"},
     }
     # Act
     line = _render(data)
@@ -298,7 +298,7 @@ def test_under_pressure_the_workdir_goes_before_the_numbers(env_save_restore):
     # Arrange
     env_save_restore.set("SAC_AGENT", "some-agent")
     data = dict(_LIVE)
-    data["workspace"] = {"current_dir": "/home/ywatanabe/proj/scitex-scholar"}
+    data["workspace"] = {"current_dir": "/home/developer/code/scitex-scholar"}
     # Act
     line = _render(data)
     # Assert
@@ -354,15 +354,15 @@ def test_the_account_is_shortened_to_the_fleets_own_key():
     """Not an invention: the quota cache already indexes accounts by this segment.
 
     It calls it `short`, and the four stored accounts are distinct in it
-    (scitex, ywatanabe, wyusuuke, ywata1989), so the pane and the quota cache
+    (team, work, user, user2), so the pane and the quota cache
     name an account the same way.
     """
     # Arrange
-    account = "wyusuuke-gmail-com"
+    account = "user-example-com"
     # Act
     short = _short_account(account)
     # Assert
-    assert short == "wyusuuke"
+    assert short == "user"
 
 
 # ---------------------------------------------------------------------------

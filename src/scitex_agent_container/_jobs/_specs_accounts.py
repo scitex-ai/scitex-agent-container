@@ -223,11 +223,11 @@ def accounts_jobs(*, executable: str | None = None) -> "list[JobSpec]":
                 "list` rendered every bar with `! snapshot older than the "
                 "refresh window` and `(stale 1d)` — it detected its own "
                 "staleness and did not fix it. On that day-old snapshot "
-                "scitex-01 read 7d=23% and wyusuuke read 7d=100%; the truth "
-                "after a manual refresh was scitex-01 94% and wyusuuke 0% — "
+                "account A read nearly free and account B read used up; the "
+                "truth after a manual refresh was the reverse — "
                 "INVERTED. An agent was repointed at the nearly-exhausted "
                 "account on the strength of it, and the operator's own "
-                "diagnosis was that an account reaches 94% precisely because "
+                "diagnosis was that an account runs out precisely because "
                 "no one is refreshing the numbers that would have shown it "
                 "climbing. A cache that reports its own staleness without "
                 "repairing it is a record, not a gate."
@@ -267,11 +267,11 @@ def accounts_jobs(*, executable: str | None = None) -> "list[JobSpec]":
             ),
             description=(
                 "Asks each stored account the question FRESHNESS CANNOT "
-                "ANSWER: may it still RUN? INCIDENT 2026-08-25 — the "
-                "operator cancelled a subscription and nothing noticed. "
+                "ANSWER: may it still RUN? INCIDENT — a "
+                "subscription had ended and nothing noticed. "
                 "OAuth refresh is independent of entitlement, so that "
-                "account kept refreshing successfully (09:17 UTC, new "
-                "expiry 17:17) and read VALID to every gate while every "
+                "account kept refreshing successfully "
+                "and read VALID to every gate while every "
                 "real turn on it returned 403 'OAuth authentication is "
                 "currently not allowed for this organization'. Agents were "
                 "routed onto it and died mid-turn. This job writes a "
@@ -301,8 +301,7 @@ def accounts_jobs(*, executable: str | None = None) -> "list[JobSpec]":
             #     The incident that motivated this ran UNBOUNDED.
             #   restored -> not yet noticed: up to 30min before the account
             #     rejoins the pool. Costs nothing but a little capacity, and
-            #     THIS is the direction the operator actually exercises —
-            #     「私はよくまたアカウントが必要ならサブスク戻すので」.
+            #     THIS is the direction an operator exercises on purpose.
             #
             # Both are comfortably inside the 24h staleness horizon in
             # _creds/_entitlement.py, so a verdict is never believed past

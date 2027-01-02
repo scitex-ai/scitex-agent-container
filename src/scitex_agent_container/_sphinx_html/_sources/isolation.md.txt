@@ -260,7 +260,7 @@ sac auto-injects `--home /home/agent` (skipped only when
 `apptainer.relaxed: true`). Inside the container:
 
 - `$HOME == /home/agent`, regardless of the operator's host username.
-- Bind targets use the canonical HOME: `~/proj/foo:/home/agent/proj/foo:ro`.
+- Bind targets use the canonical HOME: `~/proj/foo:/home/agent/foo:ro`.
 - The host operator's home (`/home/ywatanabe`, `/home/alice`, …) is
   never created inside the container.
 - spec.yaml is operator-agnostic — the same file runs identically on
@@ -274,7 +274,7 @@ visible:
       # Source side: ~ expands to operator's host home (sac expands it
       # before passing to apptainer). Target side: canonical
       # /home/agent/... — operator-independent.
-      - ~/proj/<one-package>:/home/agent/proj/<one-package>:ro
+      - ~/proj/<one-package>:/home/agent/<one-package>:ro
       # NEVER bind ~/.ssh, ~/.gitconfig, ~/.claude unless the agent
       # provably needs them — reduces blast radius of indirect leaks (§9).
 ```
